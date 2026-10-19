@@ -17,24 +17,48 @@ export type Study = {
   pubTypes: string[];
 };
 
-export type SearchResult = { total: number; studies: Study[] };
+export type SearchResult = { total: number; studies: Study[]; usedTerm?: string; broadened?: boolean };
 
-export async function searchPubMed(term: string, start = 0, max = 10): Promise<SearchResult> {
-  const q = new URLSearchParams({
-    db: "pubmed",
-    term,
-    retmode: "json",
-    retstart: String(start),
-    retmax: String(max),
-    sort: "relevance",
-  });
+const STOP = new Set(["the", "a", "an", "of", "in", "on", "for", "and", "or", "not", "with", "to", "by", "vs", "versus", "is", "are", "does", "do", "what", "how", "effect", "effects", "patients"]);
+
+/** Broader fallback queries, from mild to wide. Pure; exported for tests. */
+export function broaderQueries(term: string): string[] {
+  const plain = term
+    .replace(/\[[^\]]*\]/g, " ")
+    .replace(/["()*]/g, " ")
+    .replace(/\b(AND|OR|NOT)\b/g, " ")
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const words = plain.split(" ").filter((w) => w.length > 1 && !STOP.has(w.toLowerCase()));
+  const out: string[] = [];
+  const add = (q: string) => { if (q && q !== term.trim() && !out.includes(q)) out.push(q); };
+  add(words.join(" "));
+  if (words.length > 2) add(words.slice(0, Math.ceil(words.length / 2) + 1).join(" "));
+  if (words.length > 1) add(words.map((w) => `${w}[tiab]`).join(" OR "));
+  return out;
+}
+
+async function esearch(term: string, start: number, max: number) {
+  const q = new URLSearchParams({ db: "pubmed", term, retmode: "json", retstart: String(start), retmax: String(max), sort: "relevance" });
   const res = await fetch(`${BASE}/esearch.fcgi?${q}&${TOOL}`);
   if (!res.ok) throw new Error(`PubMed search failed (HTTP ${res.status}). Please try again.`);
   const data = await res.json();
-  const ids: string[] = data?.esearchresult?.idlist ?? [];
-  const total = Number(data?.esearchresult?.count ?? 0);
-  if (!ids.length) return { total, studies: [] };
-  return { total, studies: await fetchStudies(ids) };
+  return { ids: (data?.esearchresult?.idlist ?? []) as string[], total: Number(data?.esearchresult?.count ?? 0) };
+}
+
+export async function searchPubMed(term: string, start = 0, max = 10): Promise<SearchResult> {
+  let used = term;
+  let r = await esearch(term, start, max);
+  if (r.total === 0) {
+    for (const alt of broaderQueries(term)) {
+      const b = await esearch(alt, start, max);
+      if (b.total > 0) { r = b; used = alt; break; }
+    }
+  }
+  const broadened = used !== term;
+  if (!r.ids.length) return { total: r.total, studies: [], usedTerm: used, broadened };
+  return { total: r.total, studies: await fetchStudies(r.ids), usedTerm: used, broadened };
 }
 
 export async function fetchStudies(ids: string[]): Promise<Study[]> {
