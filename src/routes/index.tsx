@@ -1,24 +1,55 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { BookMarked, GitCompare, NotebookPen, Search, ShieldCheck } from "lucide-react";
+import { useSaved } from "@/lib/library";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({
+    meta: [
+      { title: "MedResearch AI — Medical research assistant" },
+      { name: "description", content: "Search real PubMed studies, compare evidence, plan research and format Vancouver citations." },
+      { property: "og:title", content: "MedResearch AI — Medical research assistant" },
+      { property: "og:description", content: "Search real PubMed studies, compare evidence, plan research and format Vancouver citations." },
+    ],
+  }),
+  component: Dashboard,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+const sections = [
+  { to: "/search", title: "Search Studies", desc: "Query PubMed for real, peer-indexed publications.", icon: Search, status: "Live" },
+  { to: "/compare", title: "Compare Evidence", desc: "View saved studies side by side.", icon: GitCompare, status: "Basic" },
+  { to: "/planner", title: "Research Planner", desc: "Structure a PICO question and objectives.", icon: NotebookPen, status: "Basic" },
+  { to: "/saved", title: "Saved References", desc: "Your library with Vancouver citations.", icon: BookMarked, status: "Live" },
+] as const;
+
+function Dashboard() {
+  const saved = useSaved();
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div>
+      <section className="rounded-xl bg-primary p-6 text-primary-foreground md:p-10">
+        <p className="text-sm font-medium text-accent">For clinicians, students & researchers</p>
+        <h1 className="mt-2 max-w-2xl text-3xl font-semibold md:text-4xl">Evidence you can trace back to the source.</h1>
+        <p className="mt-3 max-w-xl text-primary-foreground/75">Every study shown comes directly from PubMed. Nothing is invented.</p>
+        <Link to="/search" className="mt-6 inline-flex items-center gap-2 rounded-md bg-accent px-5 py-2.5 font-medium text-accent-foreground">
+          <Search className="h-4 w-4" /> Start searching
+        </Link>
+      </section>
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        {sections.map((s) => (
+          <Link key={s.to} to={s.to} className="group rounded-lg border bg-card p-5 transition hover:border-accent">
+            <div className="flex items-center justify-between">
+              <s.icon className="h-6 w-6 text-accent" />
+              <span className="rounded-full bg-secondary px-2 py-0.5 text-xs">{s.status}</span>
+            </div>
+            <h2 className="mt-3 text-lg font-semibold group-hover:text-accent">{s.title}</h2>
+            <p className="text-sm text-muted-foreground">{s.desc}</p>
+            {s.to === "/saved" && <p className="mt-2 text-sm font-medium">{saved.length} saved</p>}
+          </Link>
+        ))}
+      </div>
+      <div className="mt-6 flex gap-3 rounded-lg border p-4 text-sm text-muted-foreground">
+        <ShieldCheck className="h-5 w-5 shrink-0 text-accent" />
+        <p>Research integrity: this tool helps you find and organize published evidence. It does not write papers for you, and AI summaries are not yet enabled — any future AI output will be clearly labeled and never presented as published findings.</p>
+      </div>
     </div>
   );
 }

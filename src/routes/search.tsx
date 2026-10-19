@@ -1,0 +1,101 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { useState } from "react";
+import { z } from "zod";
+import { AlertCircle, Loader2, Search } from "lucide-react";
+import { searchPubMed } from "@/lib/pubmed";
+import { StudyCard } from "@/components/StudyCard";
+import { PageHeader } from "@/components/AppShell";
+
+const PAGE = 10;
+
+export const Route = createFileRoute("/search")({
+  validateSearch: z.object({ q: z.string().optional(), page: z.number().int().min(1).optional() }),
+  head: () => ({
+    meta: [
+      { title: "Search Studies — MedResearch AI" },
+      { name: "description", content: "Search real PubMed publications by topic or clinical question." },
+      { property: "og:title", content: "Search Studies — MedResearch AI" },
+      { property: "og:description", content: "Search real PubMed publications by topic or clinical question." },
+    ],
+  }),
+  component: SearchPage,
+});
+
+const examples = ["SGLT2 inhibitors heart failure", "metformin cancer risk", "pediatric asthma inhaled corticosteroids"];
+
+function SearchPage() {
+  const { q = "", page = 1 } = Route.useSearch();
+  const navigate = useNavigate({ from: "/search" });
+  const [input, setInput] = useState(q);
+  const { data, isFetching, error, refetch } = useQuery({
+    queryKey: ["pubmed", q, page],
+    queryFn: () => searchPubMed(q, (page - 1) * PAGE, PAGE),
+    enabled: q.trim().length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+  const go = (term: string, p = 1) => {
+    if (!term.trim()) return;
+    navigate({ search: { q: term.trim(), page: p } });
+    window.scrollTo({ top: 0 });
+  };
+  const pages = data ? Math.ceil(Math.min(data.total, 9990) / PAGE) : 0;
+
+  return (
+    <div>
+      <PageHeader title="Search Studies" sub="Enter a topic or research question. Results come live from PubMed." />
+      <form onSubmit={(e) => { e.preventDefault(); go(input); }} className="flex gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="e.g. vitamin D supplementation fracture prevention"
+            className="h-11 w-full rounded-md border bg-background pl-9 pr-3 outline-none focus:ring-2 focus:ring-ring" />
+        </div>
+        <button disabled={isFetching} className="h-11 rounded-md bg-primary px-5 font-medium text-primary-foreground disabled:opacity-60">Search</button>
+      </form>
+      <p className="mt-2 text-xs text-muted-foreground">Tip: PubMed syntax works, e.g. <code>asthma[tiab] AND randomized controlled trial[pt]</code></p>
+
+      {!q && (
+        <div className="mt-6 flex flex-wrap gap-2">
+          {examples.map((e) => (
+            <button key={e} onClick={() => { setInput(e); go(e); }} className="rounded-full border px-3 py-1 text-sm hover:border-accent hover:text-accent">{e}</button>
+          ))}
+        </div>
+      )}
+
+      {q && isFetching && !data && (
+        <div className="mt-10 flex items-center justify-center gap-2 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Searching PubMed…</div>
+      )}
+      {q && error && (
+        <div className="mt-6 flex gap-3 rounded-md border border-destructive/30 p-4 text-sm">
+          <AlertCircle className="h-5 w-5 shrink-0 text-destructive" />
+          <div><p className="font-medium">Couldn't reach PubMed.</p><p className="text-muted-foreground">{(error as Error).message || "Check your connection and try again."}</p>
+            <button onClick={() => refetch()} className="mt-2 font-medium text-accent">Retry</button></div>
+        </div>
+      )}
+      {q && data && !error && (
+        <div className="mt-6">
+          <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+            {data.total.toLocaleString()} results for “{q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
+          </p>
+          {data.studies.length === 0 ? (
+            <div className="rounded-lg border p-6 text-center">
+              <p className="font-medium">No studies found.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Try fewer or broader terms, check spelling, or use synonyms (e.g. “MI” → “myocardial infarction”).</p>
+            </div>
+          ) : (
+            <div className="space-y-4">{data.studies.map((s) => <StudyCard key={s.pmid} s={s} />)}</div>
+          )}
+          {pages > 1 && (
+            <div className="mt-6 flex items-center justify-center gap-3 text-sm">
+              <button disabled={page <= 1 || isFetching} onClick={() => go(q, page - 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Previous</button>
+              <span>Page {page} of {pages.toLocaleString()}</span>
+              <button disabled={page >= pages || isFetching} onClick={() => go(q, page + 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Next</button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
