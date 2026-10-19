@@ -17,6 +17,8 @@ export const Route = createFileRoute("/search")({
       { name: "description", content: "Search real PubMed publications by topic or clinical question." },
       { property: "og:title", content: "Search Studies — MedResearch AI" },
       { property: "og:description", content: "Search real PubMed publications by topic or clinical question." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: SearchPage,

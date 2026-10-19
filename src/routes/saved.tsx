@@ -12,6 +12,8 @@ export const Route = createFileRoute("/saved")({
       { name: "description", content: "Your saved PubMed references, formatted in Vancouver style." },
       { property: "og:title", content: "Saved References — MedResearch AI" },
       { property: "og:description", content: "Your saved PubMed references, formatted in Vancouver style." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Saved,

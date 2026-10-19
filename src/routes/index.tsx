@@ -9,6 +9,8 @@ export const Route = createFileRoute("/")({
       { name: "description", content: "Search real PubMed studies, compare evidence, plan research and format Vancouver citations." },
       { property: "og:title", content: "MedResearch AI — Medical research assistant" },
       { property: "og:description", content: "Search real PubMed studies, compare evidence, plan research and format Vancouver citations." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Dashboard,
@@ -17,7 +19,7 @@ export const Route = createFileRoute("/")({
 const sections = [
   { to: "/search", title: "Search Studies", desc: "Query PubMed for real, peer-indexed publications.", icon: Search, status: "Live" },
   { to: "/compare", title: "Compare Evidence", desc: "View saved studies side by side.", icon: GitCompare, status: "Basic" },
-  { to: "/planner", title: "Research Planner", desc: "Structure a PICO question and objectives.", icon: NotebookPen, status: "Basic" },
+  { to: "/planner", title: "Research Planner", desc: "Draft PICO questions and review AI planning suggestions.", icon: NotebookPen, status: "AI-powered" },
   { to: "/saved", title: "Saved References", desc: "Your library with Vancouver citations.", icon: BookMarked, status: "Live" },
 ] as const;
 
@@ -48,7 +50,7 @@ function Dashboard() {
       </div>
       <div className="mt-6 flex gap-3 rounded-lg border p-4 text-sm text-muted-foreground">
         <ShieldCheck className="h-5 w-5 shrink-0 text-accent" />
-        <p>Research integrity: this tool helps you find and organize published evidence. It does not write papers for you, and AI summaries are not yet enabled — any future AI output will be clearly labeled and never presented as published findings.</p>
+        <p>Research integrity: PubMed results are published sources. AI question and objective suggestions in the Planner are planning support only — not evidence, clinical advice, or completed papers.</p>
       </div>
     </div>
   );
