@@ -78,8 +78,13 @@ function SearchPage() {
       )}
       {q && data && !error && (
         <div className="mt-6">
+          {data.broadened && (
+            <div className="mb-3 rounded-md border border-accent/40 bg-accent/5 p-3 text-sm">
+              No exact matches for “{q}”. Showing broader results for <code>{data.usedTerm}</code> — check relevance carefully.
+            </div>
+          )}
           <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-            {data.total.toLocaleString()} results for “{q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
+            {data.total.toLocaleString()} results for “{data.broadened ? data.usedTerm : q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
           </p>
           {data.studies.length === 0 ? (
             <div className="rounded-lg border p-6 text-center">
