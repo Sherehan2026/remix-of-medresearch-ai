@@ -1,0 +1,43 @@
+import { useState } from "react";
+import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
+import type { Study } from "@/lib/pubmed";
+import { toggleSaved, useSaved } from "@/lib/library";
+
+export function StudyCard({ s }: { s: Study }) {
+  const saved = useSaved().some((x) => x.pmid === s.pmid);
+  const [open, setOpen] = useState(false);
+  const authors = s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
+  return (
+    <article className="rounded-lg border bg-card p-4 md:p-5">
+      <div className="flex gap-3">
+        <h3 className="flex-1 text-base font-semibold leading-snug md:text-lg">{s.title}</h3>
+        <button onClick={() => toggleSaved(s)} aria-label={saved ? "Remove from saved" : "Save reference"}
+          className={`h-fit rounded-md p-1.5 ${saved ? "text-accent" : "text-muted-foreground hover:text-foreground"}`}>
+          {saved ? <BookmarkCheck className="h-5 w-5" /> : <Bookmark className="h-5 w-5" />}
+        </button>
+      </div>
+      <p className="mt-1 text-sm text-muted-foreground">{authors || "No authors listed"}</p>
+      <p className="mt-1 text-sm"><span className="italic">{s.journalFull || s.journal}</span>{s.year && ` · ${s.year}`}</p>
+      {s.pubTypes.filter((t) => t !== "Journal Article").slice(0, 3).map((t) => (
+        <span key={t} className="mr-1 mt-2 inline-block rounded bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{t}</span>
+      ))}
+      {s.abstract.length ? (
+        <div className="mt-3 text-sm leading-relaxed">
+          <div className={open ? "" : "line-clamp-3"}>
+            {s.abstract.map((p, i) => (
+              <p key={i} className="mb-2">{p.label && <strong className="mr-1">{p.label}:</strong>}{p.text}</p>
+            ))}
+          </div>
+          <button onClick={() => setOpen(!open)} className="text-sm font-medium text-accent">{open ? "Show less" : "Show full abstract"}</button>
+        </div>
+      ) : <p className="mt-3 text-sm italic text-muted-foreground">No abstract available in PubMed.</p>}
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
+        <span>PMID: {s.pmid}</span>
+        {s.doi && <a className="hover:text-accent" href={`https://doi.org/${s.doi}`} target="_blank" rel="noreferrer">DOI: {s.doi}</a>}
+        <a className="inline-flex items-center gap-1 font-medium text-accent" href={`https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/`} target="_blank" rel="noreferrer">
+          View on PubMed <ExternalLink className="h-3 w-3" />
+        </a>
+      </div>
+    </article>
+  );
+}
