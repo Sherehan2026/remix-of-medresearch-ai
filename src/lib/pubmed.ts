@@ -52,6 +52,7 @@ export async function searchPubMed(term: string, start = 0, max = 10): Promise<S
   let r = await esearch(term, start, max);
   if (r.total === 0) {
     for (const alt of broaderQueries(term)) {
+      await new Promise((r) => setTimeout(r, 400)); // PubMed allows ~3 requests/sec without a key
       const b = await esearch(alt, start, max);
       if (b.total > 0) { r = b; used = alt; break; }
     }
