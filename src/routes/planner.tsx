@@ -1,15 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
-import { NotYet, PageHeader } from "@/components/AppShell";
+import { PageHeader } from "@/components/AppShell";
+import { PicoRefinement } from "@/components/PicoRefinement";
 
 export const Route = createFileRoute("/planner")({
   head: () => ({
     meta: [
       { title: "Research Planner — MedResearch AI" },
-      { name: "description", content: "Structure your research question with PICO and outline objectives." },
+      { name: "description", content: "Draft a PICO question and review AI-generated research-planning suggestions, clearly distinguished from evidence." },
       { property: "og:title", content: "Research Planner — MedResearch AI" },
-      { property: "og:description", content: "Structure your research question with PICO and outline objectives." },
+      { property: "og:description", content: "Draft a PICO question and review AI-generated research-planning suggestions, clearly distinguished from evidence." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Planner,
@@ -42,7 +45,6 @@ function Planner() {
   return (
     <div>
       <PageHeader title="Research Planner" sub="Frame your own question with PICO and outline your objectives. Saved in this browser." />
-      <NotYet>AI suggestions for refining questions or objectives. All text here is written by you.</NotYet>
       <div className="mt-6 grid gap-6 md:grid-cols-2">
         <section className="space-y-4">
           {fields.map(([k, label, ph]) => (
@@ -76,6 +78,7 @@ function Planner() {
           )}
         </section>
       </div>
+      <PicoRefinement question={question} onUseObjectives={(objectives) => setPlan({ ...plan, objectives })} />
     </div>
   );
 }

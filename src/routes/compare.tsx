@@ -10,6 +10,8 @@ export const Route = createFileRoute("/compare")({
       { name: "description", content: "Compare saved PubMed studies side by side." },
       { property: "og:title", content: "Compare Evidence — MedResearch AI" },
       { property: "og:description", content: "Compare saved PubMed studies side by side." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Compare,
