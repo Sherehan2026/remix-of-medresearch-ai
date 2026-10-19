@@ -1,5 +1,13 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1792394939001,
+      "tag": "0000_ai_access_blocks",
+      "breakpoints": true
+    }
+  ]
 }
