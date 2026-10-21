@@ -1,0 +1,86 @@
+import { z } from "zod";
+import type { Study } from "./pubmed";
+
+const studySchema = z.object({
+  pmid: z.string().regex(/^\d{1,10}$/, "A valid PubMed ID is required."),
+  title: z.string().trim().min(1).max(3000),
+  journal: z.string().max(1000),
+  year: z.string().max(20),
+  pubTypes: z.array(z.string().max(200)).max(30),
+  abstract: z.array(z.object({ label: z.string().max(200), text: z.string().max(30000) }).strict()).max(40),
+}).strict();
+
+export const evidenceInputSchema = z.object({
+  studies: z.array(studySchema).min(2, "Select at least 2 saved studies.").max(4, "Select no more than 4 studies."),
+}).strict().superRefine(({ studies }, ctx) => {
+  if (new Set(studies.map((s) => s.pmid)).size !== studies.length) ctx.addIssue({ code: "custom", message: "Select distinct studies." });
+  if (JSON.stringify(studies).length > 80000) ctx.addIssue({ code: "custom", message: "These abstracts are too long for one analysis. Select shorter records." });
+});
+
+export type EvidenceStudy = z.infer<typeof studySchema>;
+export function toEvidenceStudy(s: Study): EvidenceStudy {
+  return { pmid: s.pmid, title: s.title, journal: s.journalFull || s.journal, year: s.year, pubTypes: s.pubTypes, abstract: s.abstract };
+}
+
+export function toggleComparisonSelection(current: string[], pmid: string): string[] {
+  if (current.includes(pmid)) return current.filter((id) => id !== pmid);
+  return current.length < 4 ? [...current, pmid] : current;
+}
+
+const sourceSchema = z.object({ pmid: z.string(), quote: z.string() }).strict();
+const interpretationSchema = z.object({ text: z.string(), sources: z.array(sourceSchema) }).strict();
+export const evidenceAnalysisSchema = z.object({
+  studies: z.array(z.object({
+    pmid: z.string(),
+    objective: z.string().nullable(),
+    design: z.string().nullable(),
+    methods: z.string().nullable(),
+    findings: z.string().nullable(),
+    reportedLimitations: z.string().nullable(),
+    evidenceType: z.enum(["in-vitro", "animal", "clinical", "mixed", "review", "unclear"]),
+    evidenceQuote: z.string().nullable(),
+  }).strict()),
+  agreements: z.array(interpretationSchema),
+  disagreements: z.array(interpretationSchema),
+  limitations: z.array(interpretationSchema),
+  clinicalImplications: z.array(interpretationSchema),
+}).strict();
+
+export type EvidenceAnalysis = z.infer<typeof evidenceAnalysisSchema> & { kind: "ai-interpretation"; publishedEvidence: false };
+export type EvidenceInterpretation = z.infer<typeof interpretationSchema>;
+export const evidenceLabels = { "in-vitro": "In vitro · non-clinical", animal: "Animal · non-clinical", clinical: "Clinical · human participants", mixed: "Mixed evidence", review: "Review · not a primary trial", unclear: "Evidence setting unavailable" };
+export const studyFields = { objective: "Research objective", design: "Study design", methods: "Methods", findings: "Key findings", reportedLimitations: "Reported limitations" } as const;
+
+const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
+function corpus(study: EvidenceStudy) {
+  return [study.title, ...study.pubTypes, ...study.abstract.flatMap((p) => [p.label, p.text])].map(normalize).filter(Boolean).join("\n");
+}
+
+// Publish only extractive study details and interpretations with verifiable source excerpts.
+export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[]): EvidenceAnalysis {
+  const parsed = evidenceAnalysisSchema.parse(input);
+  const sources = new Map(studies.map((s) => [s.pmid, corpus(s)]));
+  const fail = () => { throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed."); };
+  const isQuote = (pmid: string, quote: string) => Boolean(normalize(quote) && sources.get(pmid)?.includes(normalize(quote)));
+  if (parsed.studies.length !== studies.length || new Set(parsed.studies.map((s) => s.pmid)).size !== studies.length) fail();
+  for (const study of parsed.studies) {
+    if (!sources.has(study.pmid)) fail();
+    for (const key of Object.keys(studyFields) as (keyof typeof studyFields)[]) {
+      const quote = study[key];
+      if (quote !== null && !isQuote(study.pmid, quote)) fail();
+    }
+    if (study.evidenceQuote !== null && !isQuote(study.pmid, study.evidenceQuote)) fail();
+    if (study.evidenceType !== "unclear" && study.evidenceQuote === null) fail();
+  }
+  for (const items of [parsed.agreements, parsed.disagreements, parsed.limitations, parsed.clinicalImplications]) {
+    if (items.length > 6) fail();
+    for (const item of items) {
+      if (!item.text.trim() || item.sources.length === 0 || item.sources.some((s) => !isQuote(s.pmid, s.quote))) fail();
+      // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
+      const quotedNumbers = new Set(item.sources.flatMap((s) => s.quote.match(/\d+(?:[.,]\d+)*%?/g) ?? []));
+      if ((item.text.match(/\d+(?:[.,]\d+)*%?/g) ?? []).some((n) => !quotedNumbers.has(n))) fail();
+      if ((items === parsed.agreements || items === parsed.disagreements) && new Set(item.sources.map((s) => s.pmid)).size < 2) fail();
+    }
+  }
+  return { ...parsed, kind: "ai-interpretation", publishedEvidence: false };
+}
