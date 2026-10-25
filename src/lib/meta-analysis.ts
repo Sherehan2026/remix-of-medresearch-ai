@@ -1,0 +1,106 @@
+import jstat from "jstat";
+import { z } from "zod";
+
+export type EffectMeasure = "RR" | "OR" | "MD" | "SMD";
+export type PoolModel = "fixed" | "random";
+export type DataMode = "binary" | "continuous" | "estimate";
+export const numericFields = ["nTreatment", "nControl", "eventsTreatment", "eventsControl", "meanTreatment", "meanControl", "sdTreatment", "sdControl", "estimate", "se", "lower", "upper"] as const;
+export type NumericField = typeof numericFields[number];
+export type VerifiedRow = {
+  pmid: string; outcome: string; definition: string; units: string; population: string; intervention: string; comparator: string; followUp: string; design: string;
+  sourceUrl: string; sourceLocation: string; sourceQuote: string; verified: boolean; independent: boolean; compatible: boolean; provenance: "user-entered" | "imported";
+} & Record<NumericField, string>;
+export const rowSchema = z.object({
+  pmid: z.string().regex(/^\d{1,10}$/), outcome: z.string(), definition: z.string(), units: z.string(), population: z.string(), intervention: z.string(), comparator: z.string(), followUp: z.string(), design: z.string(),
+  sourceUrl: z.string(), sourceLocation: z.string(), sourceQuote: z.string(), verified: z.boolean(), independent: z.boolean(), compatible: z.boolean(), provenance: z.enum(["user-entered", "imported"]),
+  nTreatment: z.string(), nControl: z.string(), eventsTreatment: z.string(), eventsControl: z.string(), meanTreatment: z.string(), meanControl: z.string(), sdTreatment: z.string(), sdControl: z.string(), estimate: z.string(), se: z.string(), lower: z.string(), upper: z.string(),
+}).strict();
+export const importSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).min(1).max(4) }).strict();
+export function emptyVerifiedRow(pmid: string): VerifiedRow {
+  return { pmid, outcome: "", definition: "", units: "", population: "", intervention: "", comparator: "", followUp: "", design: "", sourceUrl: "", sourceLocation: "", sourceQuote: "", verified: false, independent: false, compatible: false, provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "", meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "" };
+}
+export function safeSourceUrl(value: string): string | null {
+  try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password ? url.href : null; } catch { return null; }
+}
+const z95 = jstat.jStat.normal.inv(0.975, 0, 1);
+const number = (value: string, name: string): number => {
+  if (!value.trim()) throw new Error(`${name} is missing.`);
+  const n = Number(value);
+  if (!Number.isFinite(n)) throw new Error(`${name} must be a finite number.`);
+  return n;
+};
+const nCount = (value: string, name: string, minimum = 1) => { const n = number(value, name); if (!Number.isInteger(n) || n < minimum) throw new Error(`${name} must be an integer of at least ${minimum}.`); return n; };
+export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMeasure): { y: number; variance: number } {
+  if (mode === "binary") {
+    if (!["RR", "OR"].includes(measure)) throw new Error("Binary arms require RR or OR.");
+    const nt = nCount(row.nTreatment, "Treatment sample size"), nc = nCount(row.nControl, "Control sample size");
+    const a = nCount(row.eventsTreatment, "Treatment events", 0), c = nCount(row.eventsControl, "Control events", 0);
+    if (a > nt || c > nc) throw new Error("Events cannot exceed the arm sample size.");
+    const b = nt - a, d = nc - c;
+    if ([a, b, c, d].some((x) => x === 0)) throw new Error("Zero cells are not supported by this inverse-variance method. No continuity correction is applied.");
+    return measure === "RR" ? { y: Math.log((a / nt) / (c / nc)), variance: 1 / a - 1 / nt + 1 / c - 1 / nc } : { y: Math.log((a * d) / (b * c)), variance: 1 / a + 1 / b + 1 / c + 1 / d };
+  }
+  if (mode === "continuous") {
+    if (!["MD", "SMD"].includes(measure)) throw new Error("Continuous arms require MD or SMD.");
+    const nt = nCount(row.nTreatment, "Treatment sample size", 2), nc = nCount(row.nControl, "Control sample size", 2);
+    const mt = number(row.meanTreatment, "Treatment mean"), mc = number(row.meanControl, "Control mean");
+    const st = number(row.sdTreatment, "Treatment SD"), sc = number(row.sdControl, "Control SD");
+    if (st <= 0 || sc <= 0) throw new Error("Arm SDs must be positive, not standard errors.");
+    if (measure === "MD") return { y: mt - mc, variance: st * st / nt + sc * sc / nc };
+    const df = nt + nc - 2, pooledSd = Math.sqrt(((nt - 1) * st * st + (nc - 1) * sc * sc) / df);
+    const d = (mt - mc) / pooledSd, J = 1 - 3 / (4 * df - 1);
+    return { y: J * d, variance: J * J * ((nt + nc) / (nt * nc) + d * d / (2 * df)) };
+  }
+  const estimate = number(row.estimate, "Effect estimate"), ratio = measure === "RR" || measure === "OR";
+  if (ratio && estimate <= 0) throw new Error("Ratio estimates must be positive.");
+  const y = ratio ? Math.log(estimate) : estimate;
+  let se: number;
+  if (row.se.trim()) se = number(row.se, ratio ? "SE of log effect" : "Effect SE");
+  else {
+    const lo = number(row.lower, "95% CI lower bound"), hi = number(row.upper, "95% CI upper bound");
+    if (!(lo < estimate && estimate < hi) || (ratio && lo <= 0)) throw new Error("The 95% CI must surround the estimate and ratio bounds must be positive.");
+    const lower = ratio ? Math.log(lo) : lo, upper = ratio ? Math.log(hi) : hi;
+    if (Math.abs((y - lower) - (upper - y)) > 0.1 * (upper - lower)) throw new Error("CI is not symmetric on the analysis scale; enter the publication's appropriate SE instead.");
+    se = (upper - lower) / (2 * z95);
+  }
+  if (se <= 0) throw new Error("Effect SE must be positive.");
+  return { y, variance: se * se };
+}
+const normalized = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: EffectMeasure, justified: boolean): string[] {
+  const issues: string[] = [];
+  if (rows.length < 2 || rows.length > 4 || new Set(rows.map((r) => r.pmid)).size !== rows.length) issues.push("Include 2–4 distinct selected studies.");
+  if (!justified) issues.push("Record a scientific justification for the chosen pooling model.");
+  for (const row of rows) {
+    const prefix = `PMID ${row.pmid}: `;
+    for (const key of ["outcome", "definition", "units", "population", "intervention", "comparator", "followUp", "design", "sourceLocation", "sourceQuote"] as const) if (!row[key].trim()) issues.push(prefix + `${key} is missing.`);
+    if (!safeSourceUrl(row.sourceUrl)) issues.push(prefix + "provide an HTTPS publication/data source link.");
+    if (!row.verified) issues.push(prefix + "verify numerical inputs against a full-text table, supplement, or original dataset; an abstract alone is insufficient.");
+    if (!row.independent) issues.push(prefix + "confirm independent, non-overlapping groups and participants.");
+    if (!row.compatible) issues.push(prefix + "confirm compatible outcomes, populations, contrasts, design and follow-up.");
+    try { studyEffect(row, mode, measure); } catch (e) { issues.push(prefix + (e instanceof Error ? e.message : "Invalid numerical inputs.")); }
+  }
+  if (rows.length > 1) {
+    for (const key of ["outcome", "definition", "intervention", "comparator", "design"] as const) if (new Set(rows.map((r) => normalized(r[key]))).size > 1) issues.push(`Harmonize ${key} across studies or use narrative comparison.`);
+    if (measure === "MD" && new Set(rows.map((r) => normalized(r.units))).size > 1) issues.push("MD requires the same measurement units.");
+  }
+  return issues;
+}
+export type MetaResult = ReturnType<typeof poolStudies>;
+export function poolStudies(rows: VerifiedRow[], mode: DataMode, measure: EffectMeasure, model: PoolModel, justification: string) {
+  const issues = poolingIssues(rows, mode, measure, justification.trim().length >= 10);
+  if (issues.length) throw new Error(issues.join("\n"));
+  const effects = rows.map((r) => ({ ...studyEffect(r, mode, measure), pmid: r.pmid }));
+  const fw = effects.map((e) => 1 / e.variance), sw = fw.reduce((a, b) => a + b, 0);
+  const fixed = effects.reduce((a, e, i) => a + e.y * fw[i], 0) / sw;
+  const Q = effects.reduce((a, e, i) => a + fw[i] * (e.y - fixed) ** 2, 0), df = effects.length - 1;
+  const C = sw - fw.reduce((a, w) => a + w * w, 0) / sw;
+  const tau2 = Math.max(0, (Q - df) / C), I2 = Q > 0 ? Math.max(0, (Q - df) / Q) * 100 : 0;
+  const weights = effects.map((e) => 1 / (e.variance + (model === "random" ? tau2 : 0))), total = weights.reduce((a, b) => a + b, 0);
+  const pooled = effects.reduce((a, e, i) => a + weights[i] * e.y, 0) / total, se = Math.sqrt(1 / total);
+  const transform = (v: number) => measure === "RR" || measure === "OR" ? Math.exp(v) : v;
+  const included = effects.map((e, i) => ({ ...e, estimate: transform(e.y), lower: transform(e.y - z95 * Math.sqrt(e.variance)), upper: transform(e.y + z95 * Math.sqrt(e.variance)), weight: weights[i] / total * 100 }));
+  const values = [pooled, se, Q, tau2, ...included.flatMap((e) => [e.estimate, e.lower, e.upper])];
+  if (values.some((v) => !Number.isFinite(v))) throw new Error("Numerical overflow. Check the input scales and values.");
+  return { estimate: transform(pooled), lower: transform(pooled - z95 * se), upper: transform(pooled + z95 * se), pooled, se, Q, df, qP: Math.max(0, 1 - jstat.jStat.chisquare.cdf(Q, df)), I2, tau2, included, measure, model, mode, justification };
+}

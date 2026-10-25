@@ -35,6 +35,17 @@ export const evidenceAnalysisSchema = z.object({
     objective: z.string().nullable(),
     design: z.string().nullable(),
     methods: z.string().nullable(),
+    population: z.string().nullable(),
+    sampleSize: z.string().nullable(),
+    inclusionCriteria: z.string().nullable(),
+    followUp: z.string().nullable(),
+    intervention: z.string().nullable(),
+    comparator: z.string().nullable(),
+    outcomes: z.string().nullable(),
+    numericalResults: z.string().nullable(),
+    effectEstimates: z.string().nullable(),
+    confidenceIntervals: z.string().nullable(),
+    pValues: z.string().nullable(),
     findings: z.string().nullable(),
     reportedLimitations: z.string().nullable(),
     evidenceType: z.enum(["in-vitro", "animal", "clinical", "mixed", "review", "unclear"]),
@@ -49,7 +60,7 @@ export const evidenceAnalysisSchema = z.object({
 export type EvidenceAnalysis = z.infer<typeof evidenceAnalysisSchema> & { kind: "ai-interpretation"; publishedEvidence: false };
 export type EvidenceInterpretation = z.infer<typeof interpretationSchema>;
 export const evidenceLabels = { "in-vitro": "In vitro · non-clinical", animal: "Animal · non-clinical", clinical: "Clinical · human participants", mixed: "Mixed evidence", review: "Review · not a primary trial", unclear: "Evidence setting unavailable" };
-export const studyFields = { objective: "Research objective", design: "Study design", methods: "Methods", findings: "Key findings", reportedLimitations: "Reported limitations" } as const;
+export const studyFields = { objective: "Research objective", design: "Study design", population: "Population", sampleSize: "Sample size", inclusionCriteria: "Inclusion criteria", followUp: "Follow-up duration", intervention: "Intervention / exposure", comparator: "Comparator", outcomes: "Outcomes measured", methods: "Methods", numericalResults: "Numerical results", effectEstimates: "Effect estimates", confidenceIntervals: "Confidence intervals", pValues: "P-values", findings: "Key findings", reportedLimitations: "Reported limitations" } as const;
 
 const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
 function corpus(study: EvidenceStudy) {
@@ -60,6 +71,7 @@ function corpus(study: EvidenceStudy) {
 export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[]): EvidenceAnalysis {
   const parsed = evidenceAnalysisSchema.parse(input);
   const sources = new Map(studies.map((s) => [s.pmid, corpus(s)]));
+  const abstracts = new Map(studies.map((s) => [s.pmid, s.abstract.map((p) => normalize(p.text)).join("\n")]));
   const fail = () => { throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed."); };
   const isQuote = (pmid: string, quote: string) => Boolean(normalize(quote) && sources.get(pmid)?.includes(normalize(quote)));
   if (parsed.studies.length !== studies.length || new Set(parsed.studies.map((s) => s.pmid)).size !== studies.length) fail();
@@ -68,6 +80,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
     for (const key of Object.keys(studyFields) as (keyof typeof studyFields)[]) {
       const quote = study[key];
       if (quote !== null && !isQuote(study.pmid, quote)) fail();
+      if (quote !== null && !["objective", "design"].includes(key) && !abstracts.get(study.pmid)?.includes(normalize(quote))) fail();
     }
     if (study.evidenceQuote !== null && !isQuote(study.pmid, study.evidenceQuote)) fail();
     if (study.evidenceType !== "unclear" && study.evidenceQuote === null) fail();
