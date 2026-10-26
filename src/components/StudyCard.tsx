@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
 import type { Study } from "@/lib/pubmed";
 import { toggleSaved, useSaved } from "@/lib/library";
+import { Button } from "@/components/ui/button";
 
 export function StudyCard({ s }: { s: Study }) {
   const saved = useSaved().some((x) => x.pmid === s.pmid);
@@ -11,10 +12,9 @@ export function StudyCard({ s }: { s: Study }) {
     <article className="rounded-lg border bg-card p-4 md:p-5">
       <div className="flex gap-3">
         <h3 className="flex-1 text-base font-semibold leading-snug md:text-lg">{s.title}</h3>
-        <button onClick={() => toggleSaved(s)} aria-label={saved ? "Remove from saved" : "Save reference"}
-          className={`h-fit rounded-md p-1.5 ${saved ? "text-accent" : "text-muted-foreground hover:text-foreground"}`}>
-          {saved ? <BookmarkCheck className="h-5 w-5" /> : <Bookmark className="h-5 w-5" />}
-        </button>
+        <Button onClick={() => toggleSaved(s)} aria-label={saved ? "Unsave study" : "Save Study"} aria-pressed={saved} variant={saved ? "secondary" : "outline"} size="sm" className="h-fit shrink-0 px-2 py-2" title={saved ? "Remove from Saved References" : "Save to Saved References"}>
+          {saved ? <BookmarkCheck /> : <Bookmark />}<span>{saved ? "Saved" : "Save Study"}</span>
+        </Button>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">{authors || "No authors listed"}</p>
       <p className="mt-1 text-sm"><span className="italic">{s.journalFull || s.journal}</span>{s.year && ` · ${s.year}`}</p>

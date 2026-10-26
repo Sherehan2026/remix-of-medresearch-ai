@@ -14,7 +14,7 @@ function read(): Study[] {
   } catch {
     cache = [];
   }
-  return cache!;
+  return cache ?? EMPTY;
 }
 function write(next: Study[]) {
   cache = next;

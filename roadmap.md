@@ -13,3 +13,7 @@
 - [ ] Add manual verified-data entry/import and compatibility checks.
 - [ ] Implement tested inverse-variance fixed/random-effects pooling, heterogeneity, weights, and forest plot.
 - [ ] Verify the complete comparison-to-analysis workflow and document full-text requirements and remaining limitations.
+
+# Save Study controls
+- [ ] Add clear save/unsave controls and status to every search result using the existing local library.
+- [ ] Verify refresh persistence and the existing Saved page without changing search behavior.

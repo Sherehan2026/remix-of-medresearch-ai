@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { emptyVerifiedRow, importSchema, poolStudies, poolingIssues, studyEffect, type VerifiedRow } from "@/lib/meta-analysis";
+
+function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
+  return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
+}
+const estimates = [row("1", { estimate: ".2", se: ".2" }), row("2", { estimate: ".5", se: ".3" }), row("3", { estimate: "-.1", se: ".25" })];
+describe("Verified inverse-variance pooling", () => {
+  it("matches independently calculated fixed and DL random-effect fixtures", () => {
+    const fixed = poolStudies(estimates, "estimate", "MD", "fixed", "Common-effect test fixture");
+    expect(fixed.estimate).toBeCloseTo(.1718550106609808, 8);
+    expect(fixed.Q).toBeCloseTo(2.398720682302771, 8);
+    expect(fixed.tau2).toBeCloseTo(.012142857142857, 8);
+    expect(fixed.included.reduce((sum, r) => sum + r.weight, 0)).toBeCloseTo(100, 10);
+    const random = poolStudies(estimates, "estimate", "MD", "random", "Different true effects test fixture");
+    expect(random.estimate).toBeCloseTo(.174458514, 7);
+    expect(random.se).toBeCloseTo(.153636440, 7);
+    expect(random.lower).toBeLessThan(random.estimate);
+    expect(random.upper).toBeGreaterThan(random.estimate);
+  });
+  it("calculates binary RR from events and denominators on the log scale", () => {
+    const rows = [row("1", { nTreatment: "100", eventsTreatment: "10", nControl: "100", eventsControl: "20" }), row("2", { nTreatment: "80", eventsTreatment: "5", nControl: "90", eventsControl: "10" }), row("3", { nTreatment: "120", eventsTreatment: "20", nControl: "110", eventsControl: "15" })];
+    expect(studyEffect(rows[0], "binary", "RR").y).toBeCloseTo(Math.log(.5), 10);
+    expect(studyEffect(rows[0], "binary", "RR").variance).toBeCloseTo(.13, 10);
+    const result = poolStudies(rows, "binary", "RR", "fixed", "Compatible binary outcome fixture");
+    expect(result.estimate).toBeCloseTo(.777167, 5);
+    expect(result.Q).toBeCloseTo(3.940079, 5);
+    expect(result.lower).toBeGreaterThan(0);
+  });
+  it("calculates OR without silently substituting RR", () => {
+    const effect = studyEffect(row("1", { nTreatment: "100", eventsTreatment: "10", nControl: "100", eventsControl: "20" }), "binary", "OR");
+    expect(Math.exp(effect.y)).toBeCloseTo(4 / 9, 10);
+    expect(effect.variance).toBeCloseTo(1 / 10 + 1 / 90 + 1 / 20 + 1 / 80, 10);
+  });
+  it("calculates MD pooling and Hedges g with documented sampling variance", () => {
+    const rows = [row("1", { nTreatment: "40", meanTreatment: "10", sdTreatment: "2", nControl: "40", meanControl: "8", sdControl: "2" }), row("2", { nTreatment: "35", meanTreatment: "12", sdTreatment: "3", nControl: "35", meanControl: "10", sdControl: "3" }), row("3", { nTreatment: "50", meanTreatment: "9", sdTreatment: "2", nControl: "50", meanControl: "8", sdControl: "2" })];
+    const result = poolStudies(rows, "continuous", "MD", "fixed", "Same unit compatible outcomes");
+    expect(result.estimate).toBeCloseTo(1.582857143, 8);
+    expect(result.Q).toBeCloseTo(2.008163265, 8);
+    expect(result.tau2).toBeCloseTo(.000612245, 8);
+    expect(studyEffect(rows[0], "continuous", "SMD").y).toBeCloseTo(1 - 3 / 311, 10);
+  });
+  it("derives SE from a symmetric log-scale 95% CI only", () => {
+    const effect = studyEffect(row("1", { estimate: "2", lower: "1", upper: "4" }), "estimate", "RR");
+    expect(effect.y).toBeCloseTo(Math.log(2), 10);
+    expect(Math.sqrt(effect.variance)).toBeCloseTo(Math.log(4) / (2 * 1.959963984540054), 8);
+    expect(() => studyEffect(row("1", { estimate: "2", lower: "1.9", upper: "4" }), "estimate", "RR")).toThrow();
+  });
+  it("refuses pooling abstracts-only, unverified, missing, incompatible or p-value-only data", () => {
+    expect(() => poolStudies([estimates[0]], "estimate", "MD", "fixed", "Test rationale")).toThrow();
+    expect(poolingIssues([row("1", { verified: false }), row("2", {})], "binary", "RR", true).join(" ")).toContain("verify numerical inputs");
+    expect(() => poolStudies([estimates[0], { ...estimates[1], definition: "Different" }], "estimate", "MD", "fixed", "Test rationale")).toThrow();
+    expect(() => studyEffect(row("1", {}), "estimate", "MD")).toThrow("missing");
+    expect(() => studyEffect(row("1", { estimate: "1", se: "0" }), "estimate", "MD")).toThrow();
+  });
+  it("rejects zero cells and impossible event counts without automatic correction", () => {
+    expect(() => studyEffect(row("1", { nTreatment: "100", eventsTreatment: "0", nControl: "100", eventsControl: "10" }), "binary", "RR")).toThrow("Zero cells");
+    expect(() => studyEffect(row("1", { nTreatment: "10", eventsTreatment: "20", nControl: "100", eventsControl: "10" }), "binary", "OR")).toThrow();
+  });
+  it("sets I² and DL tau² to zero when there is no excess heterogeneity", () => {
+    const result = poolStudies([row("1", { estimate: "2", se: "1" }), row("2", { estimate: "2", se: "2" })], "estimate", "MD", "random", "Homogeneous test fixture");
+    expect(result.Q).toBe(0); expect(result.I2).toBe(0); expect(result.tau2).toBe(0);
+  });
+  it("validates imports and preserves explicit provenance", () => {
+    expect(importSchema.safeParse({ version: 1, rows: [row("1", { provenance: "imported" })] }).success).toBe(true);
+    expect(importSchema.safeParse({ version: 1, rows: [{ pmid: "1", pValue: ".01" }] }).success).toBe(false);
+  });
+});

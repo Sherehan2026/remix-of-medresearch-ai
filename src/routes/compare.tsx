@@ -1,15 +1,20 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useSaved } from "@/lib/library";
-import { NotYet, PageHeader } from "@/components/AppShell";
+import { PageHeader } from "@/components/AppShell";
+import { Button } from "@/components/ui/button";
+import { EvidenceAnalysis } from "@/components/EvidenceAnalysis";
+import { StudyComparison } from "@/components/StudyComparison";
+import { MetaAnalysisWorkbench } from "@/components/MetaAnalysisWorkbench";
+import { toggleComparisonSelection, type EvidenceAnalysis as Analysis } from "@/lib/evidence";
 
 export const Route = createFileRoute("/compare")({
   head: () => ({
     meta: [
       { title: "Compare Evidence — MedResearch AI" },
-      { name: "description", content: "Compare saved PubMed studies side by side." },
+      { name: "description", content: "Compare source-linked PubMed studies, verify extracted data and pool compatible numerical outcomes transparently." },
       { property: "og:title", content: "Compare Evidence — MedResearch AI" },
-      { property: "og:description", content: "Compare saved PubMed studies side by side." },
+      { property: "og:description", content: "Compare source-linked PubMed studies, verify extracted data and pool compatible numerical outcomes transparently." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -20,47 +25,32 @@ export const Route = createFileRoute("/compare")({
 function Compare() {
   const saved = useSaved();
   const [sel, setSel] = useState<string[]>([]);
+  const [step, setStep] = useState<"characteristics" | "data" | "eligibility" | "results">("characteristics");
+  const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const chosen = saved.filter((s) => sel.includes(s.pmid));
-  const toggle = (id: string) => setSel((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id].slice(-4)));
+  const toggle = (id: string) => { setSel((c) => toggleComparisonSelection(c, id)); setAnalysis(null); };
   return (
     <div>
-      <PageHeader title="Compare Evidence" sub="Select up to 4 saved studies to view their published details side by side." />
-      <NotYet>AI-generated comparison and evidence synthesis. This view shows only the original PubMed data — the appraisal is yours.</NotYet>
-      {saved.length < 2 ? (
+      <PageHeader title="Compare Evidence" sub="Source-linked study characteristics, reviewed numerical data and transparent evidence synthesis." />
+      {saved.length === 0 ? (
         <p className="mt-6 rounded-lg border p-6 text-center text-sm text-muted-foreground">
-          Save at least two studies from <Link to="/search" className="font-medium text-accent">Search</Link> to compare them.
+          Save studies from <Link to="/search" className="font-medium text-accent">Search</Link> to compare them. AI analysis and statistical pooling require at least two.
         </p>
       ) : (
         <>
-          <div className="mt-6 space-y-2">
+          <h2 className="text-lg font-semibold">1. Select studies <span className="ml-2 text-sm font-normal text-muted-foreground">{chosen.length} / 4</span></h2>
+          <div className="mt-3 space-y-2">
             {saved.map((s) => (
               <label key={s.pmid} className="flex cursor-pointer gap-3 rounded-md border p-3 text-sm has-[:checked]:border-accent">
-                <input type="checkbox" checked={sel.includes(s.pmid)} onChange={() => toggle(s.pmid)} className="mt-1 accent-[var(--accent)]" />
-                <span><span className="font-medium">{s.title}</span> <span className="text-muted-foreground">({s.year})</span></span>
+                <input type="checkbox" checked={sel.includes(s.pmid)} disabled={!sel.includes(s.pmid) && chosen.length >= 4} onChange={() => toggle(s.pmid)} className="mt-1 shrink-0 accent-accent" />
+                <span className="min-w-0 break-words"><span className="font-medium">{s.title}</span> <span className="text-muted-foreground">({s.year || "Year unavailable"}) · PMID {s.pmid}</span></span>
               </label>
             ))}
           </div>
-          {chosen.length > 0 && (
-            <div className="mt-6 overflow-x-auto">
-              <table className="w-full min-w-[640px] border-collapse text-sm">
-                <tbody>
-                  {([
-                    ["Title", (s) => s.title],
-                    ["Year", (s) => s.year],
-                    ["Journal", (s) => s.journalFull || s.journal],
-                    ["Study type", (s) => s.pubTypes.join(", ")],
-                    ["Authors", (s) => s.authors.slice(0, 3).join(", ") + (s.authors.length > 3 ? ", et al." : "")],
-                    ["Abstract", (s) => s.abstract.map((a) => (a.label ? `${a.label}: ` : "") + a.text).join(" ") || "Not available"],
-                  ] as [string, (s: (typeof chosen)[number]) => string][]).map(([label, fn]) => (
-                    <tr key={label} className="border-b align-top">
-                      <th className="w-28 bg-muted p-3 text-left font-medium">{label}</th>
-                      {chosen.map((s) => <td key={s.pmid} className="p-3 leading-relaxed">{fn(s)}</td>)}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          {chosen.length === 4 && <p className="mt-2 text-xs text-muted-foreground">Four selected. Deselect one to include another study.</p>}
+          <nav className="mt-6 flex flex-wrap gap-2 border-b pb-3" aria-label="Evidence workflow">{([["characteristics", "2. Characteristics"], ["data", "3. Evidence data"], ["eligibility", "4. Eligibility"], ["results", "5. Results"]] as const).map(([key, label]) => <Button key={key} variant={step === key ? "default" : "outline"} aria-pressed={step === key} onClick={() => setStep(key)}>{label}</Button>)}</nav>
+          <div hidden={step !== "characteristics"}><EvidenceAnalysis studies={chosen} onAnalysis={setAnalysis} /><StudyComparison studies={chosen} analysis={analysis} /></div>
+          <div hidden={step === "characteristics"}><MetaAnalysisWorkbench studies={chosen} step={step === "characteristics" ? "data" : step} onStep={setStep} /></div>
         </>
       )}
     </div>
