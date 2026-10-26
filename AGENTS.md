@@ -14,3 +14,5 @@
 - Keep generated planning suggestions separate from editable outlines until users explicitly adopt them, preserving authorship and original drafts.
 - Keep evidence validation browser-safe and evidence model calls in a separate server-only helper invoked by a POST server function; this preserves the PICO contract and keeps prompts and credentials off the client.
 - Validate evidence output against selected-record verbatim excerpts and source PMIDs before display; separate extractive study details from AI interpretation and invalidate results when the selection changes to prevent misattribution.
+- Keep verified numerical extraction in separate browser storage from the PubMed library; never feed abstract-derived AI values directly into statistical pooling, so manual corrections cannot alter original records.
+- Calculate supported independent-group meta-analysis locally with auditable inverse-variance formulas and jStat distributions; require source verification and compatibility checks, and invalidate results after input/model changes to prevent stale or unsupported pooling.

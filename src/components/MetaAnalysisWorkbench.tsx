@@ -1,0 +1,102 @@
+import { useEffect, useRef, useState } from "react";
+import { Calculator, Download, Upload } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ForestPlot } from "./ForestPlot";
+import type { Study } from "@/lib/pubmed";
+import { emptyVerifiedRow, importSchema, numericFields, poolStudies, poolingIssues, safeSourceUrl, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
+
+const numericLabels: Record<NumericField, string> = { nTreatment: "Intervention N", nControl: "Comparator N", eventsTreatment: "Intervention events", eventsControl: "Comparator events", meanTreatment: "Intervention mean", meanControl: "Comparator mean", sdTreatment: "Intervention SD", sdControl: "Comparator SD", estimate: "Effect estimate", se: "Effect SE", lower: "95% CI lower", upper: "95% CI upper" };
+const contextFields = { outcome: "Outcome name", definition: "Outcome definition / measurement", units: "Measurement units", population: "Population", intervention: "Intervention / exposure", comparator: "Comparator", followUp: "Follow-up / outcome time point", design: "Study design" } as const;
+type Step = "data" | "eligibility" | "results";
+const storageKey = "medresearch.extraction.v1";
+
+export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Study[]; step: Step; onStep: (step: Step) => void }) {
+  const [records, setRecords] = useState<Record<string, VerifiedRow>>({});
+  const [hydrated, setHydrated] = useState(false);
+  const [mode, setMode] = useState<DataMode>("binary");
+  const [measure, setMeasure] = useState<EffectMeasure>("RR");
+  const [model, setModel] = useState<PoolModel>("fixed");
+  const [justification, setJustification] = useState("");
+  const [result, setResult] = useState<MetaResult | null>(null);
+  const [error, setError] = useState("");
+  const fileInput = useRef<HTMLInputElement | null>(null);
+  const rows = studies.map((s) => records[s.pmid] ?? emptyVerifiedRow(s.pmid));
+  const signature = JSON.stringify(rows);
+  useEffect(() => {
+    try {
+      const value = localStorage.getItem(storageKey);
+      if (value) { const parsed = importSchema.parse(JSON.parse(value)); setRecords(Object.fromEntries(parsed.rows.map((r) => [r.pmid, r]))); }
+    } catch { setError("Stored extraction data could not be read. Your saved PubMed studies are unchanged."); }
+    setHydrated(true);
+  }, []);
+  useEffect(() => { setResult(null); }, [signature, mode, measure, model, justification]);
+  // Persist extraction separately; never overwrite the saved PubMed library.
+  function update(row: VerifiedRow, key: keyof VerifiedRow, value: string | boolean) {
+    setError(""); setResult(null);
+    const checks = ["verified", "independent", "compatible"];
+    const next = { ...row, [key]: value, ...(checks.includes(key) ? {} : { verified: false, compatible: false }), provenance: "user-entered" as const };
+    setRecords((old) => ({ ...old, [row.pmid]: next }));
+  }
+  function exportRows() {
+    const blob = new Blob([JSON.stringify({ version: 1, rows }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = "medresearch-evidence-data.json"; a.click(); URL.revokeObjectURL(url);
+  }
+  function saveDraft() {
+    try { localStorage.setItem(storageKey, JSON.stringify({ version: 1, rows })); setError(""); }
+    catch { setError("Could not save extraction data in this browser. Export the data instead."); }
+  }
+  async function importRows(file: File | undefined) {
+    if (!file) return;
+    try {
+      if (file.size > 200000) throw new Error("Import file is too large; keep it under 200 KB.");
+      const parsed = importSchema.parse(JSON.parse(await file.text()));
+      if (new Set(parsed.rows.map((r) => r.pmid)).size !== parsed.rows.length || parsed.rows.some((r) => !studies.some((s) => s.pmid === r.pmid))) throw new Error("Imported rows must have unique PMIDs matching selected studies.");
+      setRecords((old) => ({ ...old, ...Object.fromEntries(parsed.rows.map((r) => [r.pmid, { ...r, provenance: "imported" as const, verified: false, independent: false, compatible: false }])) }));
+      setResult(null); setError(""); onStep("data");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not import the evidence data."); }
+    if (fileInput.current) fileInput.current.value = "";
+  }
+  const visibleNumbers: NumericField[] = mode === "binary" ? ["nTreatment", "eventsTreatment", "nControl", "eventsControl"] : mode === "continuous" ? ["nTreatment", "meanTreatment", "sdTreatment", "nControl", "meanControl", "sdControl"] : ["nTreatment", "nControl", "estimate", "se", "lower", "upper"];
+  const issues = poolingIssues(rows, mode, measure, justification.trim().length >= 10);
+  const setDataMode = (next: DataMode) => { setMode(next); setMeasure(next === "continuous" ? "MD" : "RR"); setResult(null); };
+  function calculate() {
+    try { setResult(poolStudies(rows, mode, measure, model, justification)); setError(""); onStep("results"); }
+    catch (cause) { setResult(null); setError(cause instanceof Error ? cause.message : "Analysis could not be calculated."); }
+  }
+  return <section className="mt-5" aria-label="Verified numerical evidence workflow">
+    <h2 className="text-xl font-semibold">{step === "data" ? "Review extracted data" : step === "eligibility" ? "Check eligibility for pooling" : "Statistical results"}</h2>
+    <p className="mt-2 text-sm text-muted-foreground">Abstract excerpts are not pooling inputs. Enter or import verified full-text table, supplement or original dataset values below. AI extraction requires publication verification; statistical pooling does not replace critical appraisal.</p>
+    <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={exportRows} disabled={!studies.length}><Download />Export data / template</Button><Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!studies.length}><Upload />Import JSON</Button><Button variant="secondary" onClick={saveDraft} disabled={!hydrated || !studies.length}>Save extraction draft</Button><input ref={fileInput} type="file" accept="application/json,.json" className="hidden" aria-label="Import verified evidence JSON" onChange={(e) => importRows(e.target.files?.[0])} /></div>
+    {error && <p role="alert" className="mt-3 whitespace-pre-line rounded-md border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
+    <div className="mt-5 grid gap-4 sm:grid-cols-3">
+      <label className="text-sm font-medium">Data input type<select aria-label="Data input type" value={mode} onChange={(e) => setDataMode(e.target.value as DataMode)} className="mt-1 h-10 w-full rounded-md border bg-background px-2"><option value="binary">Binary: events / participants</option><option value="continuous">Continuous: N / mean / SD</option><option value="estimate">Reported effect + SE / 95% CI</option></select></label>
+      <label className="text-sm font-medium">Effect measure<select aria-label="Effect measure" value={measure} onChange={(e) => setMeasure(e.target.value as EffectMeasure)} className="mt-1 h-10 w-full rounded-md border bg-background px-2">{(mode === "continuous" ? ["MD", "SMD"] : mode === "binary" ? ["RR", "OR"] : ["RR", "OR", "MD", "SMD"]).map((m) => <option key={m}>{m}</option>)}</select></label>
+      <label className="text-sm font-medium">Pooling model<select aria-label="Pooling model" value={model} onChange={(e) => setModel(e.target.value as PoolModel)} className="mt-1 h-10 w-full rounded-md border bg-background px-2"><option value="fixed">Fixed-effect inverse variance</option><option value="random">Random-effects (DerSimonian–Laird)</option></select></label>
+    </div>
+    {mode === "estimate" && <p className="mt-2 text-xs text-muted-foreground">RR / OR: enter the ratio estimate and the SE of its natural logarithm. MD / SMD: enter the estimate and SE on the difference scale. Alternatively enter a symmetric, normal-based 95% CI. Do not derive SE from a p-value.</p>}
+    {step === "data" && <>
+      {!studies.length && <p className="mt-6 text-sm text-muted-foreground">No studies selected. Select up to four saved records first.</p>}
+      {rows.map((row) => <fieldset key={row.pmid} className="mt-6 min-w-0 border-b pb-6" aria-label={`Data for PMID ${row.pmid}`}><legend className="text-lg font-semibold">PMID {row.pmid}</legend><p className="mt-1 text-sm">{studies.find((s) => s.pmid === row.pmid)?.title}</p><p className="mt-1 text-xs text-accent">{row.provenance === "imported" ? "Imported data · requires verification" : "User-entered data · not automatically verified"}</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{(Object.entries(contextFields) as [keyof typeof contextFields, string][]).map(([key, label]) => <label key={key} className="min-w-0 text-xs font-medium">{label}<input aria-label={`${label} — ${row.pmid}`} value={row[key]} onChange={(e) => update(row, key, e.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm" /></label>)}</div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{visibleNumbers.map((key) => <label key={key} className="text-xs font-medium">{numericLabels[key]}<input aria-label={`${numericLabels[key]} — ${row.pmid}`} type="number" step="any" value={row[key]} onChange={(e) => update(row, key, e.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm" /></label>)}</div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Publication / data source URL<input aria-label={`Source URL — ${row.pmid}`} type="url" value={row.sourceUrl} onChange={(e) => update(row, "sourceUrl", e.target.value)} placeholder="https://…" className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm" /></label><label className="text-xs font-medium">Source location (table, page, row)<input aria-label={`Source location — ${row.pmid}`} value={row.sourceLocation} onChange={(e) => update(row, "sourceLocation", e.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm" /></label></div>
+        <label className="mt-3 block text-xs font-medium">Source excerpt / verification note<textarea aria-label={`Source excerpt — ${row.pmid}`} rows={2} value={row.sourceQuote} onChange={(e) => update(row, "sourceQuote", e.target.value)} className="mt-1 w-full rounded-md border bg-background p-2 text-sm" /></label>
+      </fieldset>)}
+      {rows.length > 0 && <div className="mt-5 overflow-x-auto" tabIndex={0} role="region" aria-label="Evidence extraction table"><table className="w-full min-w-[1000px] border-collapse text-xs"><caption className="mb-2 text-left text-sm font-semibold">Structured evidence extraction · User-entered / imported values</caption><thead><tr className="border-b bg-muted">{["PMID", "Outcome / definition", "Units", "Population", "Contrast", "Design / follow-up", ...visibleNumbers.map((key) => numericLabels[key]), "Source"].map((h) => <th key={h} className="p-2 text-left">{h}</th>)}</tr></thead><tbody>{rows.map((r) => <tr key={r.pmid} className="border-b align-top"><td className="p-2">{r.pmid}</td><td className="p-2">{r.outcome || "Unavailable"}<br />{r.definition}</td><td className="p-2">{r.units || "Unavailable"}</td><td className="p-2">{r.population || "Unavailable"}</td><td className="p-2">{r.intervention || "Unavailable"} / {r.comparator || "Unavailable"}</td><td className="p-2">{r.design || "Unavailable"}<br />{r.followUp}</td>{visibleNumbers.map((key) => <td key={key} className="p-2 tabular-nums">{r[key] || "Unavailable"}</td>)}<td className="p-2">{safeSourceUrl(r.sourceUrl) ? <a href={safeSourceUrl(r.sourceUrl) ?? ""} target="_blank" rel="noreferrer" className="text-accent">{r.sourceLocation || "Source"}</a> : "Unavailable"}</td></tr>)}</tbody></table></div>}
+      <Button className="mt-5" onClick={() => onStep("eligibility")}>Check pooling eligibility</Button>
+    </>}
+    {step === "eligibility" && <>
+      <p className="mt-3 text-sm text-muted-foreground">One independent, two-arm comparison per study and one compatible outcome per analysis. Repeated measurements, cluster/crossover designs, overlapping cohorts, time-to-event outcomes and zero-cell data require methods not implemented here. Harmonized labels do not establish scientific comparability.</p>
+      {rows.map((r) => <fieldset key={r.pmid} className="mt-5 border-b pb-4"><legend className="font-semibold">PMID {r.pmid}</legend><div className="mt-2 space-y-2 text-sm">{([["verified", "I verified the numerical values against the full-text table, supplement or original dataset — not just the abstract."], ["independent", "This comparison uses independent groups and does not duplicate participants in the other included studies."], ["compatible", "Populations, design, outcome construct/definition, contrast, direction, units and follow-up are scientifically compatible."]] as ["verified" | "independent" | "compatible", string][]).map(([key, label]) => <label key={key} className="flex items-start gap-2"><input type="checkbox" checked={r[key]} aria-label={`${key} — ${r.pmid}`} onChange={(e) => update(r, key, e.target.checked)} className="mt-1 shrink-0 accent-accent" /><span>{label}</span></label>)}</div></fieldset>)}
+      <label className="mt-5 block text-sm font-medium">Scientific justification for {model === "random" ? "random-effects" : "fixed-effect"} pooling<textarea aria-label="Pooling justification" rows={3} value={justification} onChange={(e) => setJustification(e.target.value)} className="mt-1 w-full rounded-md border bg-background p-3 text-sm" /></label>
+      <div className="mt-4" role="status"><h3 className="font-semibold">{issues.length ? "Insufficient / unverified data — narrative comparison remains available" : "Numerical eligibility checks passed · User verification required"}</h3>{issues.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">{issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">The app checks input completeness and mathematical compatibility, not risk of bias or review eligibility.</p>}</div>
+      <div className="mt-5 flex flex-wrap gap-2"><Button variant="outline" onClick={() => onStep("data")}>Review / correct data</Button><Button onClick={calculate} disabled={issues.length > 0}><Calculator />Run meta-analysis</Button></div>
+    </>}
+    {step === "results" && (result ? <div aria-label="Calculated meta-analysis results">
+      <div className="mt-5 border-l-2 border-accent pl-4"><p className="text-xs font-medium uppercase text-accent">Calculated statistics · Not AI-generated</p><h3 className="mt-1 text-2xl font-semibold">{result.measure} {result.estimate.toFixed(3)} <span className="text-base font-normal">[95% CI {result.lower.toFixed(3)}–{result.upper.toFixed(3)}]</span></h3><p className="mt-2 text-sm">{result.model === "random" ? "Random-effects, DerSimonian–Laird τ²" : "Fixed-effect"} · inverse-variance weighting · {result.included.length} studies · normal-Wald 95% intervals</p><p className="mt-1 text-sm">I² {result.I2.toFixed(1)}% · Cochran’s Q {result.Q.toFixed(3)} (df {result.df}, p {result.qP.toPrecision(3)}) · τ² {result.tau2.toFixed(5)}</p></div>
+      <ForestPlot result={result} />
+      <div className="mt-5 overflow-x-auto" role="region" aria-label="Statistical results table" tabIndex={0}><table className="w-full min-w-[700px] border-collapse text-sm"><thead><tr className="border-b bg-muted">{["PMID", "Analysis-scale effect", "Within-study variance", result.measure, "95% CI", "Weight", "Input source"].map((h) => <th key={h} className="p-3 text-left">{h}</th>)}</tr></thead><tbody>{result.included.map((r) => { const source = rows.find((s) => s.pmid === r.pmid); return <tr key={r.pmid} className="border-b"><td className="p-3">{r.pmid}</td><td className="p-3 tabular-nums">{r.y.toFixed(5)}</td><td className="p-3 tabular-nums">{r.variance.toFixed(5)}</td><td className="p-3">{r.estimate.toFixed(3)}</td><td className="p-3">{r.lower.toFixed(3)}–{r.upper.toFixed(3)}</td><td className="p-3">{r.weight.toFixed(1)}%</td><td className="p-3">{source && safeSourceUrl(source.sourceUrl) ? <a className="text-accent" href={source.sourceUrl} target="_blank" rel="noreferrer">{source.sourceLocation}</a> : "Unavailable"}</td></tr>; })}</tbody></table></div>
+      <details className="mt-5 text-sm"><summary className="cursor-pointer font-semibold text-accent">Calculation method, justification and inputs</summary><div className="mt-3 space-y-2 text-muted-foreground"><p>Justification: {result.justification}</p><p>Fixed: w = 1 / variance; pooled = Σ(w × effect) / Σw; SE = √(1 / Σw). Q = Σw(effect − fixed pooled)²; I² = max(0, (Q − df) / Q) × 100. DL τ² = max(0, (Q − df) / (Σw − Σw² / Σw)). Random weights = 1 / (variance + τ²).</p><p>RR and OR are pooled on the natural-log scale and exponentiated. MD = intervention mean − comparator mean. SMD uses Hedges’ g with J = 1 − 3 / (4df − 1) and the documented approximate independent-groups sampling variance. SE from a symmetric 95% CI uses width / (2 × 1.959964) on the analysis scale. No p-value conversions or continuity corrections.</p><p>With only 2–4 studies, heterogeneity and random-effects intervals may be unreliable. DL and normal-Wald intervals are not REML or Hartung–Knapp. No significance claim or clinical recommendation is generated.</p><a className="text-accent" href="https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-10" target="_blank" rel="noreferrer">Cochrane Handbook · Analysing data</a><pre className="max-w-full overflow-x-auto rounded-md bg-muted p-3 text-xs">{JSON.stringify({ mode, measure, model, rows }, null, 2)}</pre></div></details><Button className="mt-5" variant="outline" onClick={() => onStep("data")}>Review / correct inputs</Button>
+    </div> : <p role="status" className="mt-5 text-sm text-muted-foreground">No current analysis. Review verified data and run eligibility checks. Changing data or the model clears old results.</p>)}
+  </section>;
+}

@@ -18,7 +18,7 @@ export const Route = createFileRoute("/")({
 
 const sections = [
   { to: "/search", title: "Search Studies", desc: "Query PubMed for real, peer-indexed publications.", icon: Search, status: "Live" },
-  { to: "/compare", title: "Compare Evidence", desc: "View saved studies side by side.", icon: GitCompare, status: "Basic" },
+  { to: "/compare", title: "Compare Evidence", desc: "Compare study data and pool verified, compatible outcomes.", icon: GitCompare, status: "Live" },
   { to: "/planner", title: "Research Planner", desc: "Draft PICO questions and review AI planning suggestions.", icon: NotebookPen, status: "AI-powered" },
   { to: "/saved", title: "Saved References", desc: "Your library with Vancouver citations.", icon: BookMarked, status: "Live" },
 ] as const;
@@ -50,7 +50,7 @@ function Dashboard() {
       </div>
       <div className="mt-6 flex gap-3 rounded-lg border p-4 text-sm text-muted-foreground">
         <ShieldCheck className="h-5 w-5 shrink-0 text-accent" />
-        <p>Research integrity: PubMed results are published sources. AI question and objective suggestions in the Planner are planning support only — not evidence, clinical advice, or completed papers.</p>
+        <p>Research integrity: PubMed records are published sources. AI extraction and interpretations require source verification; planning suggestions are not evidence. Statistical pooling requires reviewed, compatible data and does not replace critical appraisal.</p>
       </div>
     </div>
   );
