@@ -35,9 +35,9 @@ describe("Verified inverse-variance pooling", () => {
   it("calculates MD pooling and Hedges g with documented sampling variance", () => {
     const rows = [row("1", { nTreatment: "40", meanTreatment: "10", sdTreatment: "2", nControl: "40", meanControl: "8", sdControl: "2" }), row("2", { nTreatment: "35", meanTreatment: "12", sdTreatment: "3", nControl: "35", meanControl: "10", sdControl: "3" }), row("3", { nTreatment: "50", meanTreatment: "9", sdTreatment: "2", nControl: "50", meanControl: "8", sdControl: "2" })];
     const result = poolStudies(rows, "continuous", "MD", "fixed", "Same unit compatible outcomes");
-    expect(result.estimate).toBeCloseTo(1.582857143, 8);
-    expect(result.Q).toBeCloseTo(2.008163265, 8);
-    expect(result.tau2).toBeCloseTo(.000612245, 8);
+    expect(result.estimate).toBeCloseTo(1.526315789, 8);
+    expect(result.Q).toBeCloseTo(3.289473684, 8);
+    expect(result.tau2).toBeCloseTo(.160130719, 8);
     expect(studyEffect(rows[0], "continuous", "SMD").y).toBeCloseTo(1 - 3 / 311, 10);
   });
   it("derives SE from a symmetric log-scale 95% CI only", () => {
