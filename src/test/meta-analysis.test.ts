@@ -1,4 +1,4 @@
-عimport { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { emptyVerifiedRow, importSchema, poolStudies, poolingIssues, studyEffect, type VerifiedRow } from "@/lib/meta-analysis";
 
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
