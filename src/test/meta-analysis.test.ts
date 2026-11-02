@@ -115,4 +115,6 @@ it("pools Hedges g across three continuous studies", () => {
 
   expect(
     random.included.reduce((sum, study) => sum + study.weight, 0)
-  ).toBeCloseTo(100, 8);});
+  ).toBeCloseTo(100, 8);
+});
+});
