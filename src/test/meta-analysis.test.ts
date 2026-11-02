@@ -53,9 +53,8 @@ describe("Verified inverse-variance pooling", () => {
     expect(() => studyEffect(row("1", {}), "estimate", "MD")).toThrow("missing");
     expect(() => studyEffect(row("1", { estimate: "1", se: "0" }), "estimate", "MD")).toThrow();
   });
-  it("rejects zero cells and impossible event counts without automatic correction", () => {it("allows zero non-event cells for RR but rejects them for OR", () => {
-  const study = row("1", {
-    nTreatment: "100",
+  it("rejects zero cells and impossible event counts without automatic correction", () =>{
+    nTreatment: "100"
     eventsTreatment: "100",
     nControl: "100",
     eventsControl: "50",
