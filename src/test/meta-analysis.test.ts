@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+عimport { describe, expect, it } from "vitest";
 import { emptyVerifiedRow, importSchema, poolStudies, poolingIssues, studyEffect, type VerifiedRow } from "@/lib/meta-analysis";
 
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
@@ -65,4 +65,54 @@ describe("Verified inverse-variance pooling", () => {
     expect(importSchema.safeParse({ version: 1, rows: [row("1", { provenance: "imported" })] }).success).toBe(true);
     expect(importSchema.safeParse({ version: 1, rows: [{ pmid: "1", pValue: ".01" }] }).success).toBe(false);
   });
-});
+it("pools Hedges g across three continuous studies", () => {
+  const rows = [
+    row("1", {
+      nTreatment: "40",
+      meanTreatment: "10",
+      sdTreatment: "2",
+      nControl: "40",
+      meanControl: "8",
+      sdControl: "2",
+    }),
+    row("2", {
+      nTreatment: "35",
+      meanTreatment: "12",
+      sdTreatment: "3",
+      nControl: "35",
+      meanControl: "10",
+      sdControl: "3",
+    }),
+    row("3", {
+      nTreatment: "50",
+      meanTreatment: "9",
+      sdTreatment: "2",
+      nControl: "50",
+      meanControl: "8",
+      sdControl: "2",
+    }),
+  ];
+
+  const fixed = poolStudies(
+    rows, "continuous", "SMD", "fixed",
+    "Three-study SMD validation fixture"
+  );
+
+  expect(fixed.estimate).toBeCloseTo(0.692344908, 7);
+  expect(fixed.Q).toBeCloseTo(2.570579913, 7);
+  expect(fixed.I2).toBeCloseTo(22.19654445, 6);
+  expect(fixed.tau2).toBeCloseTo(0.014570311, 7);
+
+  const random = poolStudies(
+    rows, "continuous", "SMD", "random",
+    "Three-study random-effects validation fixture"
+  );
+
+  expect(random.estimate).toBeCloseTo(0.698032647, 7);
+  expect(random.se).toBeCloseTo(0.147449544, 7);
+  expect(random.lower).toBeCloseTo(0.409036852, 7);
+  expect(random.upper).toBeCloseTo(0.987028443, 7);
+
+  expect(
+    random.included.reduce((sum, study) => sum + study.weight, 0)
+  ).toBeCloseTo(100, 8);});
