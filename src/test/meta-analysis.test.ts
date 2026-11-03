@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyVerifiedRow, importSchema, poolStudies, poolingIssues, studyEffect, type VerifiedRow } from "@/lib/meta-analysis";
-
+import { emptyVerifiedRow, importSchema, poolStudies, poolingIssues, studyEffect, type 
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
@@ -131,3 +130,4 @@ it("pools Hedges g across three continuous studies", () => {
   ).toBeCloseTo(100, 8);
 });
 });
+                                                                                                             
