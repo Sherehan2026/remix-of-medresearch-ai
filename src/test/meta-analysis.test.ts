@@ -3,7 +3,7 @@ import { emptyVerifiedRow, importSchema, poolStudies, poolingIssues, studyEffect
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
-const estimates = [row("1", { estimate: ".2", se: ".2" }), row("2", { estimate: ".5", se: ".3" }), row("3", { estimate: "-.1", se: ".25" })];
+const estimates: [VerifiedRow, VerifiedRow, VerifiedRow] = [row("1", { estimate: ".2", se: ".2" }), row("2", { estimate: ".5", se: ".3" }), row("3", { estimate: "-.1", se: ".25" })];
 describe("Verified inverse-variance pooling", () => {
   it("matches independently calculated fixed and DL random-effect fixtures", () => {
     const fixed = poolStudies(estimates, "estimate", "MD", "fixed", "Common-effect test fixture");
@@ -18,7 +18,7 @@ describe("Verified inverse-variance pooling", () => {
     expect(random.upper).toBeGreaterThan(random.estimate);
   });
   it("calculates binary RR from events and denominators on the log scale", () => {
-    const rows = [row("1", { nTreatment: "100", eventsTreatment: "10", nControl: "100", eventsControl: "20" }), row("2", { nTreatment: "80", eventsTreatment: "5", nControl: "90", eventsControl: "10" }), row("3", { nTreatment: "120", eventsTreatment: "20", nControl: "110", eventsControl: "15" })];
+    const rows: [VerifiedRow, VerifiedRow, VerifiedRow] = [row("1", { nTreatment: "100", eventsTreatment: "10", nControl: "100", eventsControl: "20" }), row("2", { nTreatment: "80", eventsTreatment: "5", nControl: "90", eventsControl: "10" }), row("3", { nTreatment: "120", eventsTreatment: "20", nControl: "110", eventsControl: "15" })];
     expect(studyEffect(rows[0], "binary", "RR").y).toBeCloseTo(Math.log(.5), 10);
     expect(studyEffect(rows[0], "binary", "RR").variance).toBeCloseTo(.13, 10);
     const result = poolStudies(rows, "binary", "RR", "fixed", "Compatible binary outcome fixture");
@@ -32,7 +32,7 @@ describe("Verified inverse-variance pooling", () => {
     expect(effect.variance).toBeCloseTo(1 / 10 + 1 / 90 + 1 / 20 + 1 / 80, 10);
   });
   it("calculates MD pooling and Hedges g with documented sampling variance", () => {
-    const rows = [row("1", { nTreatment: "40", meanTreatment: "10", sdTreatment: "2", nControl: "40", meanControl: "8", sdControl: "2" }), row("2", { nTreatment: "35", meanTreatment: "12", sdTreatment: "3", nControl: "35", meanControl: "10", sdControl: "3" }), row("3", { nTreatment: "50", meanTreatment: "9", sdTreatment: "2", nControl: "50", meanControl: "8", sdControl: "2" })];
+    const rows: [VerifiedRow, VerifiedRow, VerifiedRow] = [row("1", { nTreatment: "40", meanTreatment: "10", sdTreatment: "2", nControl: "40", meanControl: "8", sdControl: "2" }), row("2", { nTreatment: "35", meanTreatment: "12", sdTreatment: "3", nControl: "35", meanControl: "10", sdControl: "3" }), row("3", { nTreatment: "50", meanTreatment: "9", sdTreatment: "2", nControl: "50", meanControl: "8", sdControl: "2" })];
     const result = poolStudies(rows, "continuous", "MD", "fixed", "Same unit compatible outcomes");
     expect(result.estimate).toBeCloseTo(1.526315789, 8);
     expect(result.Q).toBeCloseTo(3.289473684, 8);
@@ -52,20 +52,10 @@ describe("Verified inverse-variance pooling", () => {
     expect(() => studyEffect(row("1", {}), "estimate", "MD")).toThrow("missing");
     expect(() => studyEffect(row("1", { estimate: "1", se: "0" }), "estimate", "MD")).toThrow();
   });
-  it("rejects zero cells and impossible event counts without automatic correction", () =>{
-    nTreatment: "100"
-    eventsTreatment: "100",
-    nControl: "100",
-    eventsControl: "50",
-  });
-
-  const rr = studyEffect(study, "binary", "RR");
-
-  expect(Math.exp(rr.y)).toBeCloseTo(2, 10);
-  expect(rr.variance).toBeCloseTo(0.01, 10);
-
-  expect(() => studyEffect(study, "binary", "OR")).toThrow("Zero cells");
-});
+  it("rejects zero cells and impossible event counts without automatic correction", () => {
+    const study = row("1", { nTreatment: "100", eventsTreatment: "100", nControl: "100", eventsControl: "50" });
+    expect(() => studyEffect(study, "binary", "RR")).toThrow("Zero cells");
+    expect(() => studyEffect(study, "binary", "OR")).toThrow("Zero cells");
     expect(() => studyEffect(row("1", { nTreatment: "100", eventsTreatment: "0", nControl: "100", eventsControl: "10" }), "binary", "RR")).toThrow("Zero cells");
     expect(() => studyEffect(row("1", { nTreatment: "10", eventsTreatment: "20", nControl: "100", eventsControl: "10" }), "binary", "OR")).toThrow();
   });
