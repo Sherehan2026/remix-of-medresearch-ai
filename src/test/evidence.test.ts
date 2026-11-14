@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { evidenceInputSchema, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
 
-const studies: EvidenceStudy[] = [
+function required<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Required evidence test fixture is missing.");
+  return value;
+}
+const studies: [EvidenceStudy, EvidenceStudy] = [
   { pmid: "123", title: "Cell study", year: "2020", journal: "Journal", pubTypes: [], abstract: [{ label: "Methods", text: "Cultured human cells were exposed to compound A. The sample included 20 cultures." }] },
   { pmid: "456", title: "Human study", year: "2021", journal: "Journal", pubTypes: ["Randomized Controlled Trial"], abstract: [{ label: "Methods", text: "Adults were randomly assigned to treatment or placebo. The sample included 40 adults." }] },
 ];
 function output() {
-  return { studies: studies.map((s, i) => ({ pmid: s.pmid, ...Object.fromEntries(Object.keys(studyFields).map((key) => [key, null])), evidenceType: i ? "clinical" : "in-vitro", evidenceQuote: s.abstract[0].text })), agreements: [], disagreements: [], limitations: [], clinicalImplications: [] };
+  return { studies: studies.map((s, i) => ({ pmid: s.pmid, ...Object.fromEntries(Object.keys(studyFields).map((key) => [key, null])), evidenceType: i ? "clinical" : "in-vitro", evidenceQuote: required(s.abstract[0]).text })), agreements: [], disagreements: [], limitations: [], clinicalImplications: [] };
 }
 describe("Evidence safeguards", () => {
   it("accepts exactly 2–4 distinct saved studies, not 1 or 5", () => {
@@ -28,26 +32,26 @@ describe("Evidence safeguards", () => {
   });
   it("preserves missing sample sizes as unavailable and rejects invented numbers in study data", () => {
     const result = validateEvidenceAnalysis(output(), studies);
-    expect(result.studies[0].sampleSize).toBeNull();
-    const bad = output(); Object.assign(bad.studies[0], { sampleSize: "1000 participants" });
+    expect(required(result.studies[0]).sampleSize).toBeNull();
+    const bad = output(); Object.assign(required(bad.studies[0]), { sampleSize: "1000 participants" });
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
   it("rejects unknown study IDs and fabricated source excerpts", () => {
-    const bad = output(); bad.studies[0].pmid = "999";
+    const bad = output(); const first = required(bad.studies[0]); first.pmid = "999";
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
-    bad.studies[0].pmid = "123"; bad.studies[0].evidenceQuote = "A clinical trial proved benefit.";
+    first.pmid = "123"; first.evidenceQuote = "A clinical trial proved benefit.";
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
   it("does not accept title-only claims as reported numerical results", () => {
-    const bad = output(); Object.assign(bad.studies[0], { numericalResults: "Cell study" });
+    const bad = output(); Object.assign(required(bad.studies[0]), { numericalResults: "Cell study" });
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
   it("requires two studies to support a claimed agreement", () => {
-    const bad = { ...output(), agreements: [{ text: "Similar designs.", sources: [{ pmid: "123", quote: studies[0].abstract[0].text }] }] };
+    const bad = { ...output(), agreements: [{ text: "Similar designs.", sources: [{ pmid: "123", quote: required(studies[0].abstract[0]).text }] }] };
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
   it("rejects unsupported statistics in interpretations", () => {
-    const bad = { ...output(), clinicalImplications: [{ text: "There were 999 participants.", sources: [{ pmid: "456", quote: studies[1].abstract[0].text }] }] };
+    const bad = { ...output(), clinicalImplications: [{ text: "There were 999 participants.", sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }] }] };
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
   it("rejects empty, refused or unexpected result structures", () => {
