@@ -35,12 +35,47 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_request_limits: {
+        Row: {
+          identifier_hash: string
+          hour_window_start: string
+          hour_count: number
+          day_window_start: string
+          day_count: number
+          updated_at: string
+        }
+        Insert: {
+          identifier_hash: string
+          hour_window_start: string
+          hour_count: number
+          day_window_start: string
+          day_count: number
+          updated_at?: string
+        }
+        Update: {
+          identifier_hash?: string
+          hour_window_start?: string
+          hour_count?: number
+          day_window_start?: string
+          day_count?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      consume_ai_request_limit: {
+        Args: {
+          p_identifier_hash: string
+        }
+        Returns: {
+          allowed: boolean
+          retry_after_seconds: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
