@@ -49,7 +49,7 @@ function AuthPage() {
       } else {
         const { error } = await supabase.auth.updateUser({ password });
         if (error) throw error;
-        setPassword(""); setMode("login"); setMessage("Your password has been updated. You can now sign in with the new password.");
+        await supabase.auth.signOut(); setAccountEmail(""); setPassword(""); setMode("login"); setMessage("Your password has been updated. Sign in with your new password.");
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Authentication failed. Please try again.");
@@ -72,7 +72,7 @@ function AuthPage() {
         <button type="button" onClick={() => { setMode("signup"); setMessage(""); setError(""); }} className={mode === "signup" ? "rounded-md bg-primary px-3 py-2 text-primary-foreground" : "rounded-md border px-3 py-2"}>Create account</button>
         <button type="button" onClick={() => { setMode("reset"); setMessage(""); setError(""); }} className={mode === "reset" ? "rounded-md bg-primary px-3 py-2 text-primary-foreground" : "rounded-md border px-3 py-2"}>Reset password</button>
       </div>}
-      {!accountEmail && <form onSubmit={submit} className="space-y-4">
+      {(!accountEmail || mode === "update") && <form onSubmit={submit} className="space-y-4">
         {mode !== "update" && <label className="block text-sm font-medium">Email address
           <input type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className="mt-1 h-11 w-full rounded-md border bg-background px-3 font-normal" />
         </label>}
