@@ -34,7 +34,20 @@ function ensureLoaded() {
 }
 export function useSaved() {
   return useSyncExternalStore(
-    (listener) => { listeners.add(listener); void ensureLoaded(); return () => listeners.delete(listener); },
+    (listener) => {
+      listeners.add(listener);
+      void ensureLoaded();
+      const { data } = supabase.auth.onAuthStateChange((event, session) => {
+        if (event === "SIGNED_OUT" || event === "SIGNED_IN" || event === "USER_UPDATED") {
+          cache = [];
+          loaded = false;
+          loading = null;
+          emit();
+          if (session?.user) void Promise.resolve().then(() => ensureLoaded());
+        }
+      });
+      return () => { listeners.delete(listener); data.subscription.unsubscribe(); };
+    },
     () => loaded ? cache : EMPTY,
     () => EMPTY,
   );
@@ -73,13 +86,3 @@ export async function removeSaved(pmid: string) {
   loaded = true;
   emit();
 }
-
-supabase.auth.onAuthStateChange((event, session) => {
-  if (event === "SIGNED_OUT" || event === "SIGNED_IN" || event === "USER_UPDATED") {
-    cache = [];
-    loaded = false;
-    loading = null;
-    emit();
-    if (session?.user) void Promise.resolve().then(() => ensureLoaded());
-  }
-});
