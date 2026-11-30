@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { BookMarked, GitCompare, LayoutDashboard, NotebookPen, Search, Microscope } from "lucide-react";
+import { BookMarked, GitCompare, LayoutDashboard, NotebookPen, Search, Microscope, UserRound } from "lucide-react";
 
 const nav = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -8,6 +8,7 @@ const nav = [
   { to: "/compare", label: "Compare", icon: GitCompare },
   { to: "/planner", label: "Planner", icon: NotebookPen },
   { to: "/saved", label: "Saved", icon: BookMarked },
+  { to: "/auth", label: "Account", icon: UserRound },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -33,7 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <footer className="mx-auto max-w-6xl px-4 pb-8 text-xs text-muted-foreground">
         Data from PubMed (U.S. National Library of Medicine). MedResearch AI supports research — it does not replace critical appraisal or clinical judgment.
       </footer>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t bg-background md:hidden">
         {nav.map((n) => (
           <Link key={n.to} to={n.to} activeOptions={{ exact: true }}
             className="flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground"
