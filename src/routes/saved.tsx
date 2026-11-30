@@ -22,6 +22,7 @@ export const Route = createFileRoute("/saved")({
 function Saved() {
   const saved = useSaved();
   const [copied, setCopied] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState("");
   const copy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
     setCopied(id);
@@ -30,7 +31,8 @@ function Saved() {
   const all = saved.map((s, i) => `${i + 1}. ${vancouver(s)}`).join("\n");
   return (
     <div>
-      <PageHeader title="Saved References" sub="Stored in this browser. Citations are built from PubMed metadata — verify before submission." />
+      <PageHeader title="Saved References" sub="Synced to your MedResearch account. Citations are built from PubMed metadata — verify before submission." />
+      {removeError && <p role="alert" className="mb-3 text-sm text-destructive">{removeError}</p>}
       {saved.length === 0 ? (
         <div className="rounded-lg border p-6 text-center text-sm text-muted-foreground">
           No saved references yet. <Link to="/search" className="font-medium text-accent">Search PubMed</Link> and tap the bookmark icon.
@@ -51,7 +53,7 @@ function Saved() {
                   <button aria-label="Copy citation" onClick={() => copy(s.pmid, vancouver(s))} className="p-1 text-muted-foreground hover:text-accent">
                     {copied === s.pmid ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                   </button>
-                  <button aria-label="Remove" onClick={() => removeSaved(s.pmid)} className="p-1 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
+                  <button aria-label="Remove" onClick={async () => { setRemoveError(""); try { await removeSaved(s.pmid); } catch (cause) { setRemoveError(cause instanceof Error ? cause.message : "Could not remove this study."); } }} className="p-1 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
                 </div>
               </li>
             ))}

@@ -1,36 +1,88 @@
 import { useSyncExternalStore } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import type { Study } from "./pubmed";
 
-// Saved references live in this browser (localStorage) — simple, free, no account needed.
-const KEY = "medresearch.saved.v1";
 const listeners = new Set<() => void>();
-let cache: Study[] | null = null;
+let cache: Study[] = [];
+let loaded = false;
+let loading: Promise<void> | null = null;
 const EMPTY: Study[] = [];
 
-function read(): Study[] {
-  if (cache) return cache;
-  try {
-    cache = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-  } catch {
-    cache = [];
+function emit() { listeners.forEach((listener) => listener()); }
+function decodeStudy(row: { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null }): Study {
+  if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
+    try { return JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length)) as Study; } catch { /* use columns below */ }
   }
-  return cache ?? EMPTY;
+  return {
+    pmid: row.pmid ?? "", title: row.title, authors: row.authors ? row.authors.split("; ").filter(Boolean) : [],
+    journal: row.journal ?? "", journalFull: row.journal ?? "", year: row.publication_year ?? "",
+    volume: "", issue: "", pages: "", doi: "", abstract: row.abstract ? [{ label: "", text: row.abstract }] : [], pubTypes: [],
+  };
 }
-function write(next: Study[]) {
-  cache = next;
-  localStorage.setItem(KEY, JSON.stringify(next));
-  listeners.forEach((l) => l());
+async function loadSaved() {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) { cache = []; loaded = true; emit(); return; }
+  const { data, error } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
+  if (error) throw error;
+  cache = (data ?? []).map(decodeStudy).filter((study) => study.pmid);
+  loaded = true;
+  emit();
 }
-
+function ensureLoaded() {
+  if (!loaded && !loading) loading = loadSaved().catch((error) => { console.error("[MedResearch] Could not load saved studies:", error); }).finally(() => { loading = null; });
+  return loading ?? Promise.resolve();
+}
 export function useSaved() {
   return useSyncExternalStore(
-    (l) => (listeners.add(l), () => listeners.delete(l)),
-    read,
+    (listener) => {
+      listeners.add(listener);
+      void ensureLoaded();
+      const { data } = supabase.auth.onAuthStateChange((event, session) => {
+        if (event === "SIGNED_OUT" || event === "SIGNED_IN" || event === "USER_UPDATED") {
+          cache = [];
+          loaded = false;
+          loading = null;
+          emit();
+          if (session?.user) void Promise.resolve().then(() => ensureLoaded());
+        }
+      });
+      return () => { listeners.delete(listener); data.subscription.unsubscribe(); };
+    },
+    () => loaded ? cache : EMPTY,
     () => EMPTY,
   );
 }
-export const toggleSaved = (s: Study) => {
-  const cur = read();
-  write(cur.some((x) => x.pmid === s.pmid) ? cur.filter((x) => x.pmid !== s.pmid) : [...cur, s]);
-};
-export const removeSaved = (pmid: string) => write(read().filter((x) => x.pmid !== pmid));
+export async function toggleSaved(study: Study) {
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!auth.user) throw new Error("Sign in to save references to your account.");
+  const { data: existing, error: findError } = await supabase.from("saved_studies").select("id").eq("user_id", auth.user.id).eq("pmid", study.pmid).maybeSingle();
+  if (findError) throw findError;
+  if (existing) {
+    const { error } = await supabase.from("saved_studies").delete().eq("id", existing.id).eq("user_id", auth.user.id);
+    if (error) throw error;
+    cache = cache.filter((item) => item.pmid !== study.pmid);
+  } else {
+    const { error } = await supabase.from("saved_studies").insert({
+      user_id: auth.user.id, pmid: study.pmid, title: study.title,
+      authors: study.authors.join("; "), journal: study.journalFull || study.journal,
+      publication_year: study.year, abstract: study.abstract.map((part) => part.text).join("\n\n"),
+      url: `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/`,
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(study),
+    });
+    if (error) throw error;
+    cache = [study, ...cache.filter((item) => item.pmid !== study.pmid)];
+  }
+  loaded = true;
+  emit();
+}
+export async function removeSaved(pmid: string) {
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!auth.user) throw new Error("Sign in to manage saved references.");
+  const { error } = await supabase.from("saved_studies").delete().eq("user_id", auth.user.id).eq("pmid", pmid);
+  if (error) throw error;
+  cache = cache.filter((item) => item.pmid !== pmid);
+  loaded = true;
+  emit();
+}

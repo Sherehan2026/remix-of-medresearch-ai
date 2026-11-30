@@ -10,30 +10,92 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.18"
+    PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
-      ai_access_blocks: {
+      research_projects: {
         Row: {
-          created_at: string
-          feature: string
-          message: string
-          status: number
+          created_at: string | null
+          description: string | null
+          id: string
+          query: string | null
+          status: string | null
+          title: string
+          user_id: string | null
         }
         Insert: {
-          created_at?: string
-          feature: string
-          message: string
-          status: number
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          query?: string | null
+          status?: string | null
+          title: string
+          user_id?: string | null
         }
         Update: {
-          created_at?: string
-          feature?: string
-          message?: string
-          status?: number
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          query?: string | null
+          status?: string | null
+          title?: string
+          user_id?: string | null
         }
         Relationships: []
+      }
+      saved_studies: {
+        Row: {
+          abstract: string | null
+          authors: string | null
+          created_at: string | null
+          id: string
+          journal: string | null
+          notes: string | null
+          pmid: string | null
+          project_id: string | null
+          publication_year: string | null
+          title: string
+          url: string | null
+          user_id: string | null
+        }
+        Insert: {
+          abstract?: string | null
+          authors?: string | null
+          created_at?: string | null
+          id?: string
+          journal?: string | null
+          notes?: string | null
+          pmid?: string | null
+          project_id?: string | null
+          publication_year?: string | null
+          title: string
+          url?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          abstract?: string | null
+          authors?: string | null
+          created_at?: string | null
+          id?: string
+          journal?: string | null
+          notes?: string | null
+          pmid?: string | null
+          project_id?: string | null
+          publication_year?: string | null
+          title?: string
+          url?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_studies_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "research_projects"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
