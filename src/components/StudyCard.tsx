@@ -23,6 +23,15 @@ export function StudyCard({ s }: { s: UnifiedStudy }) {
       {saveError && <p role="alert" className="mt-2 text-xs text-destructive">{saveError} <Link to="/auth" className="underline">Sign in</Link></p>}
       <p className="mt-1 text-sm text-muted-foreground">{authors || "No authors listed"}</p>
       <p className="mt-1 text-sm"><span className="italic">{s.journalFull || s.journal}</span>{s.year && ` · ${s.year}`}</p>
+      <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+        <span className="rounded bg-secondary px-2 py-0.5 text-secondary-foreground">
+          {s.recordType === "clinical-trial-registry" ? "Registered clinical trial" : s.recordType === "systematic-review" ? "Systematic review / meta-analysis" : s.recordType === "other" ? "Other record" : "Published literature"}
+        </span>
+        <span className="rounded bg-secondary px-2 py-0.5 text-secondary-foreground">
+          Abstract: {s.abstractAvailability === "available" || s.abstract.length ? "Available" : "Unavailable"}
+        </span>
+        {s.fullTextLinkAvailable && <span className="rounded bg-secondary px-2 py-0.5 text-secondary-foreground">Full-text link reported by source</span>}
+      </div>
       {s.pubTypes.filter((t) => t !== "Journal Article").slice(0, 3).map((t) => (
         <span key={t} className="mr-1 mt-2 inline-block rounded bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{t}</span>
       ))}
@@ -37,7 +46,7 @@ export function StudyCard({ s }: { s: UnifiedStudy }) {
         </div>
       ) : <p className="mt-3 text-sm italic text-muted-foreground">No abstract available from this record.</p>}
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
-        <span>Source: {s.source}</span>{(s.sourcesFoundIn ?? [s.source]).length > 1 && <span>Also indexed in: {(s.sourcesFoundIn ?? [s.source]).filter((source) => source !== s.source).join(", ")}</span>}<span>Record: {s.sourceId}</span>
+        <span>Primary record: {s.source}</span>{(s.sourcesFoundIn ?? [s.source]).length > 1 && <span>Also indexed in: {(s.sourcesFoundIn ?? [s.source]).filter((source) => source !== s.source).join(", ")}</span>}<span>Source record ID: {s.sourceId}</span>
         {s.doi && <a className="hover:text-accent" href={`https://doi.org/${s.doi}`} target="_blank" rel="noreferrer">DOI: {s.doi}</a>}
         <a className="inline-flex items-center gap-1 font-medium text-accent" href={s.url} target="_blank" rel="noreferrer">
           View at source <ExternalLink className="h-3 w-3" />
