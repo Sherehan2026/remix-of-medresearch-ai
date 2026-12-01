@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Copy, Check, Trash2 } from "lucide-react";
-import { removeSaved, useSaved } from "@/lib/library";
+import { removeSaved, savedStudyIdentity, useSaved } from "@/lib/library";
 import { vancouver } from "@/lib/pubmed";
 import { toBibTeX, toRis, type ExportableStudy } from "@/lib/reference-export";
 import { PageHeader } from "@/components/AppShell";
@@ -59,14 +59,14 @@ function Saved() {
           </div>
           <ol className="space-y-3">
             {saved.map((s, i) => (
-              <li key={s.pmid} className="flex gap-3 rounded-lg border bg-card p-4 text-sm">
+              <li key={savedStudyIdentity(s)} className="flex gap-3 rounded-lg border bg-card p-4 text-sm">
                 <span className="font-semibold text-accent">{i + 1}.</span>
                 <p className="flex-1 leading-relaxed">{vancouver(s)}</p>
                 <div className="flex flex-col gap-1">
                   <button aria-label="Copy citation" onClick={() => copy(s.pmid, vancouver(s))} className="p-1 text-muted-foreground hover:text-accent">
                     {copied === s.pmid ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                   </button>
-                  <button aria-label="Remove" onClick={async () => { setRemoveError(""); try { await removeSaved(s.pmid); } catch (cause) { setRemoveError(cause instanceof Error ? cause.message : "Could not remove this study."); } }} className="p-1 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
+                  <button aria-label="Remove" onClick={async () => { setRemoveError(""); try { await removeSaved(s); } catch (cause) { setRemoveError(cause instanceof Error ? cause.message : "Could not remove this study."); } }} className="p-1 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
                 </div>
               </li>
             ))}
