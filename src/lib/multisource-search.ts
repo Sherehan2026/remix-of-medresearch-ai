@@ -1,7 +1,17 @@
 import type { Study } from "./pubmed";
 
 export type LiteratureSource = "PubMed" | "Europe PMC" | "OpenAlex" | "Crossref" | "ClinicalTrials.gov";
-export type UnifiedStudy = Study & { source: LiteratureSource; sourcesFoundIn?: LiteratureSource[]; sourceId: string; url: string };
+export type EvidenceRecordType = "published-article" | "systematic-review" | "clinical-trial-registry" | "other";
+export type AbstractAvailability = "available" | "unavailable";
+export type UnifiedStudy = Study & {
+  source: LiteratureSource;
+  sourcesFoundIn?: LiteratureSource[];
+  sourceId: string;
+  url: string;
+  recordType?: EvidenceRecordType;
+  abstractAvailability?: AbstractAvailability;
+  fullTextLinkAvailable?: boolean;
+};
 export type SourceStatus = { source: LiteratureSource; status: "ok" | "error"; total: number; error?: string; queryNote?: string };
 export type UnifiedSearchResult = { total: number; studies: UnifiedStudy[]; sources: SourceStatus[] };
 
@@ -18,9 +28,19 @@ const yearOf = (value: unknown): string => {
 const emptyStudy = (id: string, title: string, source: LiteratureSource, url: string): UnifiedStudy => ({
   pmid: id, sourceId: id, source, sourcesFoundIn: [source], url, title: title || "Untitled record", authors: [], journal: "", journalFull: "",
   year: "", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [],
+  recordType: source === "ClinicalTrials.gov" ? "clinical-trial-registry" : "published-article",
+  abstractAvailability: "unavailable", fullTextLinkAvailable: false,
 });
 const normalizedTitle = (title: string) => title.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const normalizeDoi = (doi: string) => doi.toLowerCase().trim().replace(/^https?:\/\/(dx\.)?doi\.org\//, "").replace(/^doi:\s*/, "").replace(/[.,;:)\]]+$/, "");
+
+function classifyRecordType(types: string[], source: LiteratureSource): EvidenceRecordType {
+  if (source === "ClinicalTrials.gov") return "clinical-trial-registry";
+  const normalized = types.join(" ").toLowerCase();
+  if (/systematic review|meta-analysis|systematic-review/.test(normalized)) return "systematic-review";
+  if (/journal article|article|review|preprint|book/.test(normalized)) return "published-article";
+  return "other";
+}
 
 function abstractFromOpenAlex(index: Record<string, number[]> | null | undefined): string {
   if (!index) return "";
@@ -57,6 +77,8 @@ async function searchPubMed(term: string, limit: number): Promise<{ studies: Uni
       label: part.getAttribute("Label") ?? "", text: part.textContent?.trim() ?? "",
     }));
     s.pubTypes = Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).map((part) => part.textContent ?? "");
+    s.recordType = classifyRecordType(s.pubTypes, "PubMed");
+    s.abstractAvailability = s.abstract.length ? "available" : "unavailable";
     s.volume = txt(art, "JournalIssue Volume"); s.issue = txt(art, "JournalIssue Issue"); s.pages = txt(art, "Pagination MedlinePgn");
     return s;
   });
@@ -83,6 +105,9 @@ async function searchEuropePmc(term: string, limit: number) {
     s.authors = clean(item.authorString).split(/,\s*/).filter(Boolean);
     if (item.abstractText) s.abstract = [{ label: "", text: clean(item.abstractText) }];
     s.pubTypes = (item.pubTypeList?.pubType ?? []).map((v: any) => clean(v));
+    s.recordType = classifyRecordType(s.pubTypes, "Europe PMC");
+    s.abstractAvailability = s.abstract.length ? "available" : "unavailable";
+    s.fullTextLinkAvailable = Boolean(item.isOpenAccess === "Y" || (item.fullTextUrlList?.fullTextUrl ?? []).length);
     return s;
   });
   return { studies, total: Number(data?.hitCount ?? studies.length) };
@@ -102,6 +127,8 @@ async function searchOpenAlex(term: string, limit: number) {
     const abstract = abstractFromOpenAlex(item.abstract_inverted_index);
     if (abstract) s.abstract = [{ label: "", text: abstract }];
     s.pubTypes = [clean(item.type)].filter(Boolean);
+    s.recordType = classifyRecordType(s.pubTypes, "OpenAlex");
+    s.abstractAvailability = s.abstract.length ? "available" : "unavailable";
     s.volume = clean(item.biblio?.volume); s.issue = clean(item.biblio?.issue); s.pages = clean(item.biblio?.first_page) && clean(item.biblio?.last_page) ? `${item.biblio.first_page}-${item.biblio.last_page}` : clean(item.biblio?.first_page);
     return s;
   });
@@ -119,7 +146,10 @@ async function searchCrossref(term: string, limit: number) {
     s.journal = clean(item["container-title"]?.[0]); s.journalFull = s.journal;
     s.year = String(item["published-print"]?.["date-parts"]?.[0]?.[0] ?? item["published-online"]?.["date-parts"]?.[0]?.[0] ?? item.published?.["date-parts"]?.[0]?.[0] ?? "");
     if (item.abstract) s.abstract = [{ label: "", text: clean(item.abstract) }];
-    s.pubTypes = [clean(item.type)].filter(Boolean); s.volume = clean(item.volume); s.issue = clean(item.issue); s.pages = clean(item.page);
+    s.pubTypes = [clean(item.type)].filter(Boolean);
+    s.recordType = classifyRecordType(s.pubTypes, "Crossref");
+    s.abstractAvailability = s.abstract.length ? "available" : "unavailable";
+    s.volume = clean(item.volume); s.issue = clean(item.issue); s.pages = clean(item.page);
     return s;
   });
   return { studies, total: Number(data?.message?.["total-results"] ?? studies.length) };
@@ -141,6 +171,8 @@ async function searchClinicalTrials(term: string, limit: number) {
     const summary = clean(p.descriptionModule?.briefSummary);
     s.abstract = summary ? [{ label: "Study summary", text: summary }] : [];
     s.pubTypes = ["Clinical trial", status, ...conditions].filter(Boolean);
+    s.recordType = "clinical-trial-registry";
+    s.abstractAvailability = s.abstract.length ? "available" : "unavailable";
     return s;
   });
   return { studies, total: Number(data?.totalCount ?? studies.length) };
