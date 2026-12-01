@@ -11,7 +11,7 @@ const EMPTY: Study[] = [];
 function emit() { listeners.forEach((listener) => listener()); }
 export function savedStudyUrl(study: Study): string {
   if ("url" in study && typeof study.url === "string" && study.url.trim()) return study.url;
-  return /^\d+$/.test(study.pmid) ? \`https://pubmed.ncbi.nlm.nih.gov/\${study.pmid}/\` : "";
+  return /^\d+$/.test(study.pmid) ? "https://pubmed.ncbi.nlm.nih.gov/" + study.pmid + "/" : "";
 }
 export function decodeSavedStudy(row: { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null }): Study {
   if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
