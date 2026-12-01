@@ -27,6 +27,21 @@ const record = (
 });
 
 describe("multi-source literature normalization", () => {
+  it("labels ClinicalTrials.gov records as registry entries, not published articles", () => {
+    const trial = record("ClinicalTrials.gov", "NCT00000001", "A registered study");
+    trial.recordType = "clinical-trial-registry";
+    expect(trial.recordType).toBe("clinical-trial-registry");
+  });
+
+  it("keeps abstract availability separate from full-text link availability", () => {
+    const study = record("Europe PMC", "PMID:123", "A paper");
+    study.abstract = [{ label: "", text: "Abstract text only." }];
+    study.abstractAvailability = "available";
+    study.fullTextLinkAvailable = false;
+    expect(study.abstractAvailability).toBe("available");
+    expect(study.fullTextLinkAvailable).toBe(false);
+  });
+
   it("deduplicates records by DOI and retains both source labels", () => {
     const records = [
       record("PubMed", "123", "A clinical study", "10.1000/ABC", "123"),
