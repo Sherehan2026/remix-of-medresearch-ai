@@ -16,7 +16,7 @@ export const Route = createFileRoute("/search")({
       { title: "Search Studies — MedResearch AI" },
       { name: "description", content: "Search biomedical literature and clinical trial registries across multiple sources." },
       { property: "og:title", content: "Search Studies — MedResearch AI" },
-      { property: "og:description", content: "Search real PubMed publications by topic or clinical question." },
+      { property: "og:description", content: "Search biomedical literature and clinical trial registries across multiple sources." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -32,7 +32,7 @@ function SearchPage() {
   const [input, setInput] = useState(q);
   const { data, isFetching, error, refetch } = useQuery({
     queryKey: ["literature", q, page],
-    queryFn: () => searchAllSources(q, PAGE),
+    queryFn: () => searchAllSources(q, page * PAGE),
     enabled: q.trim().length > 0,
     placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
@@ -43,7 +43,7 @@ function SearchPage() {
     navigate({ search: { q: term.trim(), page: p } });
     window.scrollTo({ top: 0 });
   };
-  const pages = data ? Math.ceil(Math.min(data.total, 9990) / PAGE) : 0;
+  const pages = data ? Math.max(1, Math.ceil(Math.min(Math.max(...data.sources.map((source) => source.total), 0), 9990) / PAGE)) : 0;
 
   return (
     <div>
@@ -78,13 +78,8 @@ function SearchPage() {
       )}
       {q && data && !error && (
         <div className="mt-6">
-          {data.broadened && (
-            <div className="mb-3 rounded-md border border-accent/40 bg-accent/5 p-3 text-sm">
-              No exact matches for “{q}”. Showing broader results for <code>{data.usedTerm}</code> — check relevance carefully.
-            </div>
-          )}
           <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-            {data.total.toLocaleString()} unique records returned for “{q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
+            {data.total.toLocaleString()} unique records collected so far for “{q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
           </p>
           {data.studies.length === 0 ? (
             <div className="rounded-lg border p-6 text-center">
