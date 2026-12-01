@@ -28,7 +28,7 @@ export function StudyCard({ s }: { s: UnifiedStudy }) {
           {s.recordType === "clinical-trial-registry" ? "Registered clinical trial" : s.recordType === "systematic-review" ? "Systematic review / meta-analysis" : s.recordType === "other" ? "Other record" : "Published literature"}
         </span>
         <span className="rounded bg-secondary px-2 py-0.5 text-secondary-foreground">
-          Abstract: {s.abstractAvailability === "available" || s.abstract.length ? "Available" : "Unavailable"}
+          {s.contentLabel ?? "Abstract"}: {s.contentLabel === "Registry summary" ? (s.abstract.length ? "Available" : "Unavailable") : (s.abstractAvailability === "available" || s.abstract.length ? "Available" : "Unavailable")}
         </span>
         {s.fullTextLinkAvailable && <span className="rounded bg-secondary px-2 py-0.5 text-secondary-foreground">Full-text link reported by source</span>}
       </div>
