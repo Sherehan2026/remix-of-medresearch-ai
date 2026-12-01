@@ -64,7 +64,7 @@ async function searchPubMed(term: string, limit: number): Promise<{ studies: Uni
 }
 
 function broadQuery(term: string): string {
-  return term.replace(/\\[[^\\]]*\\]/g, " ").replace(/["(){}]/g, " ").replace(/\\b(?:AND|OR|NOT)\\b/gi, " ").replace(/[+]/g, " ").replace(/\\s+/g, " ").trim();
+  return term.replace(/\[[^\]]*\]/g, " ").replace(/["(){}]/g, " ").replace(/\b(?:AND|OR|NOT)\b/gi, " ").replace(/[+]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 async function searchEuropePmc(term: string, limit: number) {
