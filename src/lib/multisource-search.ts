@@ -20,7 +20,7 @@ const emptyStudy = (id: string, title: string, source: LiteratureSource, url: st
   year: "", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [],
 });
 const normalizedTitle = (title: string) => title.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-const normalizeDoi = (doi: string) => doi.toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, "").trim();
+const normalizeDoi = (doi: string) => doi.toLowerCase().trim().replace(/^https?:\/\/(dx\.)?doi\.org\//, "").replace(/^doi:\s*/, "").replace(/[.,;:)\]]+$/, "");
 
 function abstractFromOpenAlex(index: Record<string, number[]> | null | undefined): string {
   if (!index) return "";
@@ -170,7 +170,12 @@ export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
     const pmid = study.pmid.match(/^(?:PMID:)?(\d+)$/)?.[1];
     const pmcid = study.pmid.match(/^(?:PMCID:)?(PMC\d+)$/i)?.[1]?.toUpperCase();
     const strong = [doi && "doi:" + doi, pmid && "pmid:" + pmid, pmcid && "pmcid:" + pmcid].filter(Boolean) as string[];
-    return strong.length ? strong : ["title:" + normalizedTitle(study.title)];
+    if (strong.length) return strong;
+    const title = normalizedTitle(study.title);
+    // Short/generic titles (e.g. "Editorial", "Correction") are unsafe deduplication keys.
+    return title.length >= 36 && title.split(" ").length >= 6
+      ? ["title:" + title]
+      : ["source-record:" + study.source + ":" + study.sourceId];
   });
   identifiers.forEach((keys, index) => keys.forEach((key) => {
     const previous = owners.get(key);
