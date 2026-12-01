@@ -4,6 +4,24 @@ import { deduplicateStudies, type UnifiedStudy } from "@/lib/multisource-search"
 const record = (source: UnifiedStudy["source"], sourceId: string, title: string, doi = "", pmid = sourceId): UnifiedStudy => ({
   source, sourcesFoundIn: [source], sourceId, pmid, title, doi, url: "https://example.org/record", authors: [], journal: "", journalFull: "",
   year: "2024", volume: "", issue: "", pages: "", abstract: [], pubTypes: [],
+  it("merges transitive DOI and PMID matches without losing source provenance", () => {
+    const records = [
+      record("PubMed", "123", "Original title", "10.1000/chain", "123"),
+      record("Europe PMC", "PMID:123", "Original title", "", "PMID:123"),
+      record("OpenAlex", "W1", "Original title", "https://doi.org/10.1000/chain", "OPENALEX:W1"),
+    ];
+    const merged = deduplicateStudies(records);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].sourcesFoundIn).toEqual(["PubMed", "Europe PMC", "OpenAlex"]);
+  });
+
+  it("does not merge records with different strong identifiers solely because titles match", () => {
+    const records = [
+      record("PubMed", "123", "A shared generic title", "10.1000/first", "123"),
+      record("Crossref", "10.1000/second", "A shared generic title", "10.1000/second", "CROSSREF:10.1000/second"),
+    ];
+    expect(deduplicateStudies(records)).toHaveLength(2);
+  });
 });
 
 describe("multi-source literature normalization", () => {
