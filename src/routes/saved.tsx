@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Copy, Check, Trash2 } from "lucide-react";
 import { removeSaved, useSaved } from "@/lib/library";
 import { vancouver } from "@/lib/pubmed";
+import { toBibTeX, toRis, type ExportableStudy } from "@/lib/reference-export";
 import { PageHeader } from "@/components/AppShell";
 
 export const Route = createFileRoute("/saved")({
@@ -29,6 +30,16 @@ function Saved() {
     setTimeout(() => setCopied(null), 1500);
   };
   const all = saved.map((s, i) => `${i + 1}. ${vancouver(s)}`).join("\n");
+  const exportStudies = saved as ExportableStudy[];
+  const download = (filename: string, content: string, mime: string) => {
+    const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
   return (
     <div>
       <PageHeader title="Saved References" sub="Synced to your MedResearch account. Citations are formatted from available source metadata. Verify each reference against its original record before submission." />
@@ -39,7 +50,7 @@ function Saved() {
         </div>
       ) : (
         <>
-          <div className="mb-4 flex justify-end">
+          <div className="mb-4 flex flex-wrap justify-end gap-2">\n            <button onClick={() => download("medresearch-references.ris", toRis(exportStudies), "application/x-research-info-systems")} className="rounded-md border px-3 py-2 text-sm">Export RIS</button>\n            <button onClick={() => download("medresearch-references.bib", toBibTeX(exportStudies), "application/x-bibtex")} className="rounded-md border px-3 py-2 text-sm">Export BibTeX</button>
             <button onClick={() => copy("all", all)} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">
               {copied === "all" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} Copy all citations
             </button>
