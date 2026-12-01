@@ -1,7 +1,7 @@
 import type { Study } from "./pubmed";
 
 export type LiteratureSource = "PubMed" | "Europe PMC" | "OpenAlex" | "Crossref" | "ClinicalTrials.gov";
-export type UnifiedStudy = Study & { source: LiteratureSource; sourceId: string; url: string };
+export type UnifiedStudy = Study & { source: LiteratureSource; sourcesFoundIn: LiteratureSource[]; sourceId: string; url: string };
 export type SourceStatus = { source: LiteratureSource; status: "ok" | "error"; total: number; error?: string };
 export type UnifiedSearchResult = { total: number; studies: UnifiedStudy[]; sources: SourceStatus[] };
 
@@ -16,7 +16,7 @@ const yearOf = (value: unknown): string => {
   return match?.[0] ?? "";
 };
 const emptyStudy = (id: string, title: string, source: LiteratureSource, url: string): UnifiedStudy => ({
-  pmid: id, sourceId: id, source, url, title: title || "Untitled record", authors: [], journal: "", journalFull: "",
+  pmid: id, sourceId: id, source, sourcesFoundIn: [source], url, title: title || "Untitled record", authors: [], journal: "", journalFull: "",
   year: "", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [],
 });
 const normalizedTitle = (title: string) => title.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -63,9 +63,13 @@ async function searchPubMed(term: string, limit: number): Promise<{ studies: Uni
   return { studies, total };
 }
 
+function broadQuery(term: string): string {
+  return term.replace(/\\[[^\\]]*\\]/g, " ").replace(/["(){}]/g, " ").replace(/\\b(?:AND|OR|NOT)\\b/gi, " ").replace(/[+]/g, " ").replace(/\\s+/g, " ").trim();
+}
+
 async function searchEuropePmc(term: string, limit: number) {
   const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
-  url.search = new URLSearchParams({ query: term, format: "json", pageSize: String(limit), resultType: "core", synonym: "false" }).toString();
+  url.search = new URLSearchParams({ query: broadQuery(term), format: "json", pageSize: String(limit), resultType: "core", synonym: "false" }).toString();
   const data = await json(url);
   const studies = (data?.resultList?.result ?? []).map((item: any) => {
     const id = item.pmid ? `PMID:${item.pmid}` : item.pmcid ? `PMCID:${item.pmcid}` : `EPMC:${item.id}`;
@@ -83,7 +87,7 @@ async function searchEuropePmc(term: string, limit: number) {
 
 async function searchOpenAlex(term: string, limit: number) {
   const url = new URL("https://api.openalex.org/works");
-  url.search = new URLSearchParams({ search: term, per_page: String(limit), select: "id,doi,title,publication_year,authorships,primary_location,abstract_inverted_index,type,biblio" }).toString();
+  url.search = new URLSearchParams({ search: broadQuery(term), per_page: String(limit), select: "id,doi,title,publication_year,authorships,primary_location,abstract_inverted_index,type,biblio" }).toString();
   const data = await json(url);
   const studies = (data?.results ?? []).map((item: any) => {
     const id = String(item.id ?? "").split("/").pop() || "unknown";
@@ -103,7 +107,7 @@ async function searchOpenAlex(term: string, limit: number) {
 
 async function searchCrossref(term: string, limit: number) {
   const url = new URL("https://api.crossref.org/works");
-  url.search = new URLSearchParams({ query: term, rows: String(limit), select: "DOI,title,author,container-title,published-print,published-online,published,abstract,type,URL,volume,issue,page" }).toString();
+  url.search = new URLSearchParams({ query: broadQuery(term), rows: String(limit), select: "DOI,title,author,container-title,published-print,published-online,published,abstract,type,URL,volume,issue,page" }).toString();
   const data = await json(url);
   const studies = (data?.message?.items ?? []).map((item: any) => {
     const doi = clean(item.DOI);
@@ -120,7 +124,7 @@ async function searchCrossref(term: string, limit: number) {
 
 async function searchClinicalTrials(term: string, limit: number) {
   const url = new URL("https://clinicaltrials.gov/api/v2/studies");
-  url.search = new URLSearchParams({ "query.term": term, pageSize: String(limit), countTotal: "true", format: "json" }).toString();
+  url.search = new URLSearchParams({ "query.term": broadQuery(term), pageSize: String(limit), countTotal: "true", format: "json" }).toString();
   const data = await json(url);
   const studies = (data?.studies ?? []).map((record: any) => {
     const p = record.protocolSection ?? {};
@@ -148,20 +152,26 @@ const providers: { source: LiteratureSource; run: (term: string, limit: number) 
 ];
 
 export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
-  const seen = new Set<string>();
-  const result: UnifiedStudy[] = [];
+  const byIdentifier = new Map<string, UnifiedStudy>();
   for (const study of studies) {
+    if (!study.title || study.title === "Untitled record") continue;
     const doi = normalizeDoi(study.doi);
-    const pmid = study.pmid.match(/^(?:PMID:)?(\d+)$/)?.[1];
-    const pmcid = study.pmid.match(/^(?:PMCID:)?(PMC\d+)$/i)?.[1]?.toUpperCase();
-    const key = doi ? `doi:${doi}` : pmid ? `pmid:${pmid}` : pmcid ? `pmcid:${pmcid}` : `title:${normalizedTitle(study.title)}`;
-    if (!study.title || seen.has(key)) continue;
-    seen.add(key);
-    result.push(study);
+    const pmid = study.pmid.match(/^(?:PMID:)?(\\d+)$/)?.[1];
+    const pmcid = study.pmid.match(/^(?:PMCID:)?(PMC\\d+)$/i)?.[1]?.toUpperCase();
+    const title = normalizedTitle(study.title);
+    const key = doi ? "doi:" + doi : pmid ? "pmid:" + pmid : pmcid ? "pmcid:" + pmcid : "title:" + title;
+    const existing = byIdentifier.get(key);
+    if (!existing) { byIdentifier.set(key, { ...study, sourcesFoundIn: [...new Set(study.sourcesFoundIn ?? [study.source])] }); continue; }
+    existing.sourcesFoundIn = [...new Set([...existing.sourcesFoundIn, ...(study.sourcesFoundIn ?? [study.source])])];
+    if (!existing.doi && study.doi) existing.doi = study.doi;
+    if (!existing.abstract.length && study.abstract.length) existing.abstract = study.abstract;
+    if (!existing.authors.length && study.authors.length) existing.authors = study.authors;
+    if (!existing.year && study.year) existing.year = study.year;
+    if (!existing.journal && study.journal) existing.journal = study.journal;
+    if (!existing.journalFull && study.journalFull) existing.journalFull = study.journalFull;
   }
-  return result;
+  return [...byIdentifier.values()];
 }
-
 export async function searchAllSources(term: string, limit = 10): Promise<UnifiedSearchResult> {
   const settled = await Promise.allSettled(providers.map(async (provider) => ({
     source: provider.source, ...(await provider.run(term, limit)),
