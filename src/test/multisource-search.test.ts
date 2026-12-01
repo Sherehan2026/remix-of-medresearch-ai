@@ -27,6 +27,12 @@ const record = (
 });
 
 describe("multi-source literature normalization", () => {
+  it("preserves source records that have no usable title", () => {
+    const missingTitle = record("Crossref", "10.1000/no-title", "Untitled record");
+    const normal = record("PubMed", "456", "A separate clinical study");
+    expect(deduplicateStudies([missingTitle, normal])).toHaveLength(2);
+  });
+
   it("labels ClinicalTrials.gov records as registry entries, not published articles", () => {
     const trial = record("ClinicalTrials.gov", "NCT00000001", "A registered study");
     trial.recordType = "clinical-trial-registry";
