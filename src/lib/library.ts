@@ -24,6 +24,29 @@ export function savedStudyIdentity(study: Study): string {
   if (record.source && record.sourceId) return "source:" + record.source.toLowerCase() + ":" + record.sourceId.trim().toLowerCase();
   return "legacy:" + study.pmid.trim();
 }
+function savedStudyIdentifiers(study: Study): Set<string> {
+  const identifiers = new Set<string>();
+  const doi = typeof study.doi === "string" ? study.doi.toLowerCase().trim().replace(/^https?:\/\/(dx\.)?doi\.org\//, "").replace(/^doi:\s*/, "").replace(/[.,;:)\]]+$/, "") : "";
+  if (doi) identifiers.add("doi:" + doi);
+  const pmid = study.pmid.match(/^(?:PMID:)?(\d+)$/i)?.[1];
+  if (pmid) identifiers.add("pmid:" + pmid);
+  const pmcid = study.pmid.match(/^(?:PMCID:)?(PMC\d+)$/i)?.[1];
+  if (pmcid) identifiers.add("pmcid:" + pmcid.toUpperCase());
+  const record = study as Study & { source?: string; sourceId?: string };
+  if (record.source && record.sourceId) identifiers.add("source:" + record.source.toLowerCase() + ":" + record.sourceId.trim().toLowerCase());
+  return identifiers;
+}
+export function savedStudyMatches(a: Study, b: Study): boolean {
+  const aIds = savedStudyIdentifiers(a);
+  const bIds = savedStudyIdentifiers(b);
+  const aDoi = [...aIds].find((id) => id.startsWith("doi:"));
+  const bDoi = [...bIds].find((id) => id.startsWith("doi:"));
+  const aPmid = [...aIds].find((id) => id.startsWith("pmid:"));
+  const bPmid = [...bIds].find((id) => id.startsWith("pmid:"));
+  if (aDoi && bDoi && aDoi !== bDoi) return false;
+  if (aPmid && bPmid && aPmid !== bPmid) return false;
+  return [...aIds].some((id) => bIds.has(id));
+}
 export function decodeSavedStudy(row: { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null }): Study {
   if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
     try { return JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length)) as Study; } catch { /* use columns below */ }
@@ -74,11 +97,11 @@ export async function toggleSaved(study: Study) {
   const { data: rows, error: findError } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
   if (findError) throw findError;
   const identity = savedStudyIdentity(study);
-  const existing = (rows ?? []).find((row) => savedStudyIdentity(decodeSavedStudy(row)) === identity);
+  const existing = (rows ?? []).find((row) => savedStudyMatches(decodeSavedStudy(row), study));
   if (existing) {
     const { error } = await supabase.from("saved_studies").delete().eq("id", existing.id).eq("user_id", auth.user.id);
     if (error) throw error;
-    cache = cache.filter((item) => savedStudyIdentity(item) !== identity);
+    cache = cache.filter((item) => !savedStudyMatches(item, study));
   } else {
     const { error } = await supabase.from("saved_studies").insert({
       user_id: auth.user.id, pmid: study.pmid, title: study.title,
@@ -88,7 +111,7 @@ export async function toggleSaved(study: Study) {
       notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(study),
     });
     if (error) throw error;
-    cache = [study, ...cache.filter((item) => savedStudyIdentity(item) !== identity)];
+    cache = [study, ...cache.filter((item) => !savedStudyMatches(item, study))];
   }
   loaded = true;
   emit();
