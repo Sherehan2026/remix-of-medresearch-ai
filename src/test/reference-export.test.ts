@@ -41,7 +41,7 @@ describe("reference export", () => {
     expect(bib).toContain("\\&");
     expect(bib).toContain("@misc{");
     expect(bib).toContain("howpublished = {Journal of Testing}");
-    expect(bib).toContain("note = {Registry details.; NCT01234567; Sources: ClinicalTrials.gov}");
+    expect(bib).toContain("note = {Registry details.; NCT01234567; Sources: ClinicalTrials.gov, Europe PMC}");
     expect(bib).not.toContain("abstract = {Registry details.}");
   });
 
