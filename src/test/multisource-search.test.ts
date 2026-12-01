@@ -24,14 +24,6 @@ const record = (
   pages: "",
   abstract: [],
   pubTypes: [],
-  it("does not merge generic titles without a shared strong identifier", () => {
-    const records = [
-      record("PubMed", "100", "Editorial"),
-      record("Crossref", "10.1000/editorial", "Editorial", "10.1000/editorial"),
-    ];
-    expect(deduplicateStudies(records)).toHaveLength(2);
-  });
-
 });
 
 describe("multi-source literature normalization", () => {
@@ -53,7 +45,7 @@ describe("multi-source literature normalization", () => {
     expect(deduplicateStudies(records)).toHaveLength(1);
   });
 
-  it("keeps distinct records when no shared DOI, PMID, or title exists", () => {
+  it("keeps distinct records when no shared identifier or sufficiently specific title exists", () => {
     expect(deduplicateStudies([
       record("OpenAlex", "W1", "Study alpha"),
       record("ClinicalTrials.gov", "NCT1", "Trial beta"),
@@ -75,6 +67,14 @@ describe("multi-source literature normalization", () => {
     const records = [
       record("PubMed", "123", "A shared generic title", "10.1000/first", "123"),
       record("Crossref", "10.1000/second", "A shared generic title", "10.1000/second", "CROSSREF:10.1000/second"),
+    ];
+    expect(deduplicateStudies(records)).toHaveLength(2);
+  });
+
+  it("does not merge generic titles without a shared strong identifier", () => {
+    const records = [
+      record("PubMed", "100", "Editorial"),
+      record("Crossref", "10.1000/editorial", "Editorial", "10.1000/editorial"),
     ];
     expect(deduplicateStudies(records)).toHaveLength(2);
   });
