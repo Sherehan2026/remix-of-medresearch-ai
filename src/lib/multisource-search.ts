@@ -6,7 +6,7 @@ export type SourceStatus = { source: LiteratureSource; status: "ok" | "error"; t
 export type UnifiedSearchResult = { total: number; studies: UnifiedStudy[]; sources: SourceStatus[] };
 
 const json = async (url: URL): Promise<any> => {
-  const response = await fetch(url.toString(), { headers: { Accept: "application/json" } });
+  const response = await fetch(url.toString(), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
 };
@@ -38,7 +38,7 @@ async function searchPubMed(term: string, limit: number): Promise<{ studies: Uni
   if (!ids.length) return { studies: [], total };
   const fetchUrl = new URL("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi");
   fetchUrl.search = new URLSearchParams({ db: "pubmed", retmode: "xml", id: ids.join(",") }).toString();
-  const response = await fetch(fetchUrl);
+  const response = await fetch(fetchUrl, { signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const xml = new DOMParser().parseFromString(await response.text(), "text/xml");
   const txt = (el: Element | null | undefined, selector: string) => el?.querySelector(selector)?.textContent?.trim() ?? "";
