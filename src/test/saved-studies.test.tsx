@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudyCard } from "@/components/StudyCard";
-import { decodeSavedStudy, useSaved } from "@/lib/library";
+import { decodeSavedStudy, savedStudyUrl, useSaved } from "@/lib/library";
 import type { Study } from "@/lib/pubmed";
 import type { UnifiedStudy } from "@/lib/multisource-search";
 
@@ -48,6 +48,20 @@ function SavedMetadataReadback() {
   }) : ""}</span>;
 }
 afterEach(() => { cleanup(); mockState.rows = []; });
+
+describe("source-aware saved study URLs", () => {
+  it("preserves an explicit DOI or source URL", () => {
+    expect(savedStudyUrl({ ...study, pmid: "CROSSREF:10.1000/x", url: "https://doi.org/10.1000/x" } as Study)).toBe("https://doi.org/10.1000/x");
+  });
+  it("does not invent a PubMed URL for non-PubMed identifiers", () => {
+    expect(savedStudyUrl({ ...study, pmid: "NCT01234567" })).toBe("");
+    expect(savedStudyUrl({ ...study, pmid: "OPENALEX:W123" })).toBe("");
+  });
+  it("uses PubMed URL only for numeric PMID", () => {
+    expect(savedStudyUrl({ ...study, pmid: "123456" })).toBe("https://pubmed.ncbi.nlm.nih.gov/123456/");
+  });
+});
+
 describe("Saved multi-source metadata decoding", () => {
   it("restores provenance, source identifiers, record type, and URLs from the persisted payload", () => {
     const expected: UnifiedStudy = {
