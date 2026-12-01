@@ -82,7 +82,8 @@ function SearchPage() {
           <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
             {data.total.toLocaleString()} unique records retrieved for “{q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
           </p>
-          <p className="mb-3 text-xs text-muted-foreground">The current result set is limited to the first {MAX_RECORDS_PER_SOURCE} records retrieved from each source. Reported match counts are not the number of records loaded.</p>          {data.sources.some((source) => source.status === "error") && (
+          <p className="mb-3 text-xs text-muted-foreground">The current result set is limited to the first {MAX_RECORDS_PER_SOURCE} records retrieved from each source. Reported match counts are not the number of records loaded.</p>
+          {data.sources.some((source) => source.status === "error") && (
             <div role="status" className="mb-3 rounded-md border border-amber-500/40 p-3 text-sm">
               Some databases did not respond. Results include only successful sources; unavailable sources are listed below.
             </div>
