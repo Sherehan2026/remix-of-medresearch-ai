@@ -154,6 +154,21 @@ describe("Saved PubMed records", () => {
     await waitFor(() => expect(mockState.rows).toHaveLength(0));
     expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
   });
+
+  it("toggles off a legacy row when an enriched record shares its PMID", async () => {
+    mockState.rows = [{
+      id: "legacy-row", user_id: "test-user", pmid: "123456",
+      title: study.title, authors: "Smith AB", journal: "Journal",
+      publication_year: "2020", abstract: null, notes: null,
+      created_at: "2026-01-01T00:00:00Z",
+    }];
+    const enriched = { ...study, doi: "10.1000/legacy-match", source: "Crossref", sourceId: "10.1000/legacy-match" } as UnifiedStudy;
+    render(<><StudyCard s={enriched} /><SavedReadback /></>);
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("123456"));
+    fireEvent.click(screen.getByRole("button", { name: "Unsave study" }));
+    await waitFor(() => expect(mockState.rows).toHaveLength(0));
+  });
+
   it("round-trips multi-source provenance and record metadata through saved-study storage", async () => {
     const multiSourceStudy: UnifiedStudy = {
       ...study,
