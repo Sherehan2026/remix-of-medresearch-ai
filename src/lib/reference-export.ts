@@ -9,18 +9,18 @@ export type ExportableStudy = Study & {
 };
 
 const clean = (value: unknown): string => typeof value === "string" ? value.trim() : "";
-const risValue = (value: string): string => value.replace(/\\r?\\n/g, " ").replace(/\\s+/g, " ").trim();
+const risValue = (value: string): string => value.replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
 const bibValue = (value: string): string => value
-  .replace(/\\\\/g, "\\\\textbackslash{}")
-  .replace(/([{}])/g, "\\\\$1")
-  .replace(/([#$%&_])/g, "\\\\$1")
-  .replace(/\\^/g, "\\\\textasciicircum{}")
-  .replace(/~/g, "\\\\textasciitilde{}")
-  .replace(/\\s+/g, " ")
+  .replace(/\\/g, "\\textbackslash{}")
+  .replace(/([{}])/g, "\\$1")
+  .replace(/([#$%&_])/g, "\\$1")
+  .replace(/\^/g, "\\textasciicircum{}")
+  .replace(/~/g, "\\textasciitilde{}")
+  .replace(/\s+/g, " ")
   .trim();
 
 function identifier(s: ExportableStudy): string {
-  const pmid = /^\\d+$/.test(s.pmid) ? `PMID:${s.pmid}` : "";
+  const pmid = /^\d+$/.test(s.pmid) ? `PMID:${s.pmid}` : "";
   return pmid || clean(s.sourceId) || clean(s.pmid);
 }
 
@@ -37,20 +37,20 @@ export function toRis(studies: ExportableStudy[]): string {
     if (s.pages) lines.push(`SP  - ${risValue(s.pages)}`);
     if (s.doi) lines.push(`DO  - ${risValue(s.doi)}`);
     if (s.url) lines.push(`UR  - ${risValue(s.url)}`);
-    const abstract = (s.abstract ?? []).map((part) => part.text).filter(Boolean).join("\\n\\n");
+    const abstract = (s.abstract ?? []).map((part) => part.text).filter(Boolean).join("\n\n");
     if (abstract) lines.push(`${registry || s.contentLabel === "Registry summary" ? "N1" : "AB"}  - ${risValue(abstract)}`);
     const id = identifier(s);
     if (id) lines.push(`ID  - ${risValue(id)}`);
     if (s.source) lines.push(`DB  - ${risValue(s.source)}`);
     lines.push("ER  - ");
-    return lines.join("\\n");
-  }).join("\\n\\n") + (studies.length ? "\\n" : "");
+    return lines.join("\n");
+  }).join("\n\n") + (studies.length ? "\n" : "");
 }
 
 export function toBibTeX(studies: ExportableStudy[]): string {
   return studies.map((s, index) => {
     const registry = s.recordType === "clinical-trial-registry" || s.pmid.startsWith("NCT:");
-    const firstAuthor = (s.authors?.[0] ?? "MedResearch").split(/\\s+/).pop() || "MedResearch";
+    const firstAuthor = (s.authors?.[0] ?? "MedResearch").split(/\s+/).pop() || "MedResearch";
     const year = s.year || "nd";
     const slug = (s.title || "record").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 18) || "record";
     const key = `${firstAuthor.replace(/[^a-z0-9]/gi, "")}${year}${slug}${index + 1}`;
@@ -68,6 +68,6 @@ export function toBibTeX(studies: ExportableStudy[]): string {
     if (abstract) fields.push([registry || s.contentLabel === "Registry summary" ? "note" : "abstract", abstract]);
     const id = identifier(s);
     if (id) fields.push(["note", [id, s.source ? `Source: ${s.source}` : ""].filter(Boolean).join("; ")]);
-    return `@${registry ? "misc" : "article"}{${key},\\n${fields.map(([name, value]) => `  ${name} = {${bibValue(value)}}`).join(",\\n")}\\n}`;
-  }).join("\\n\\n") + (studies.length ? "\\n" : "");
+    return `@${registry ? "misc" : "article"}{${key},\n${fields.map(([name, value]) => `  ${name} = {${bibValue(value)}}`).join(",\n")}\n}`;
+  }).join("\n\n") + (studies.length ? "\n" : "");
 }
