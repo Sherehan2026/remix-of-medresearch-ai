@@ -148,10 +148,10 @@ async function searchClinicalTrials(term: string, limit: number) {
 
 const providers: { source: LiteratureSource; run: (term: string, limit: number) => Promise<{ studies: UnifiedStudy[]; total: number }>; queryNote?: string }[] = [
   { source: "PubMed", run: searchPubMed },
-  { source: "Europe PMC", run: searchEuropePmc, queryNote: "PubMed field tags are removed; Boolean operators remain in the submitted query, but PubMed field-specific semantics are not preserved." },
-  { source: "OpenAlex", run: searchOpenAlex, queryNote: "Query simplified to broad free text; PubMed field tags and Boolean logic are not preserved." },
-  { source: "Crossref", run: searchCrossref, queryNote: "Query simplified to broad free text; PubMed field tags and Boolean logic are not preserved." },
-  { source: "ClinicalTrials.gov", run: searchClinicalTrials, queryNote: "Query simplified to broad free text; these are registered trials, not published articles." },
+  { source: "Europe PMC", run: searchEuropePmc, queryNote: "PubMed field tags are removed. Boolean operators are retained, but PubMed field-specific semantics may differ from Europe PMC syntax." },
+  { source: "OpenAlex", run: searchOpenAlex, queryNote: "PubMed field tags and AND/OR/NOT operators are removed; this becomes a broader free-text discovery search, so exclusions and field restrictions may not apply." },
+  { source: "Crossref", run: searchCrossref, queryNote: "PubMed field tags and AND/OR/NOT operators are removed; this becomes broad metadata discovery, so exclusions and field restrictions may not apply." },
+  { source: "ClinicalTrials.gov", run: searchClinicalTrials, queryNote: "PubMed field tags and AND/OR/NOT operators are removed; this becomes broad trial-registry search, not a published-article search." },
 ];
 
 export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
