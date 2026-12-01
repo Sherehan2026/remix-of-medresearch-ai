@@ -156,8 +156,8 @@ export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
   for (const study of studies) {
     if (!study.title || study.title === "Untitled record") continue;
     const doi = normalizeDoi(study.doi);
-    const pmid = study.pmid.match(/^(?:PMID:)?(\\d+)$/)?.[1];
-    const pmcid = study.pmid.match(/^(?:PMCID:)?(PMC\\d+)$/i)?.[1]?.toUpperCase();
+    const pmid = study.pmid.match(/^(?:PMID:)?(\d+)$/)?.[1];
+    const pmcid = study.pmid.match(/^(?:PMCID:)?(PMC\d+)$/i)?.[1]?.toUpperCase();
     const title = normalizedTitle(study.title);
     const key = doi ? "doi:" + doi : pmid ? "pmid:" + pmid : pmcid ? "pmcid:" + pmcid : "title:" + title;
     const existing = byIdentifier.get(key);
