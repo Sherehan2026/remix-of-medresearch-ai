@@ -256,7 +256,11 @@ export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
   }));
   const merged = new Map<number, UnifiedStudy>();
   studies.forEach((study, index) => {
-    if (!study.title || study.title === "Untitled record") return;
+    // Preserve source records with missing titles; they are not safe to deduplicate.
+    if (!study.title || study.title === "Untitled record") {
+      merged.set(index, { ...study, sourcesFoundIn: [...new Set(study.sourcesFoundIn ?? [study.source])] });
+      return;
+    }
     const root = find(index);
     const existing = merged.get(root);
     if (!existing) {
