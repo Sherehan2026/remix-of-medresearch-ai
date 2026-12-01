@@ -11,12 +11,19 @@ export type ExportableStudy = Study & {
 const clean = (value: unknown): string => typeof value === "string" ? value.trim() : "";
 const risValue = (value: string): string => value.replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
 const bibValue = (value: string): string => value
-  .replace(/\\/g, "\\textbackslash{}")
-  .replace(/([{}])/g, "\\$1")
-  .replace(/([#$%&_])/g, "\\$1")
-  .replace(/\^/g, "\\textasciicircum{}")
-  .replace(/~/g, "\\textasciitilde{}")
-  .replace(/\s+/g, " ")
+  .replace(/[\\\\{}#$%&_~^]/g, (character) => ({
+    "\\\\": "\\\\textbackslash{}",
+    "{": "\\\\{",
+    "}": "\\\\}",
+    "#": "\\\\#",
+    "$": "\\\\$",
+    "%": "\\\\%",
+    "&": "\\\\&",
+    "_": "\\\\_",
+    "~": "\\\\textasciitilde{}",
+    "^": "\\\\textasciicircum{}",
+  })[character] ?? character)
+  .replace(/\\s+/g, " ")
   .trim();
 
 function identifier(s: ExportableStudy): string {
@@ -41,7 +48,7 @@ export function toRis(studies: ExportableStudy[]): string {
     if (abstract) lines.push(`${registry || s.contentLabel === "Registry summary" ? "N1" : "AB"}  - ${risValue(abstract)}`);
     const id = identifier(s);
     if (id) lines.push(`ID  - ${risValue(id)}`);
-    if (s.source) lines.push(`DB  - ${risValue(s.source)}`);
+    for (const source of s.sourcesFoundIn ?? (s.source ? [s.source] : [])) lines.push(`DB  - ${risValue(source)}`);
     lines.push("ER  - ");
     return lines.join("\n");
   }).join("\n\n") + (studies.length ? "\n" : "");
@@ -67,7 +74,8 @@ export function toBibTeX(studies: ExportableStudy[]): string {
     const abstract = (s.abstract ?? []).map((part) => part.text).filter(Boolean).join(" ");
     if (abstract && !registry && s.contentLabel !== "Registry summary") fields.push(["abstract", abstract]);
     const id = identifier(s);
-    const note = [registry || s.contentLabel === "Registry summary" ? abstract : "", id, s.source ? `Source: ${s.source}` : ""].filter(Boolean).join("; ");
+    const sources = s.sourcesFoundIn?.length ? s.sourcesFoundIn : s.source ? [s.source] : [];
+    const note = [registry || s.contentLabel === "Registry summary" ? abstract : "", id, sources.length ? `Sources: ${sources.join(", ")}` : ""].filter(Boolean).join("; ");
     if (note) fields.push(["note", note]);
     return `@${registry ? "misc" : "article"}{${key},\n${fields.map(([name, value]) => `  ${name} = {${bibValue(value)}}`).join(",\n")}\n}`;
   }).join("\n\n") + (studies.length ? "\n" : "");
