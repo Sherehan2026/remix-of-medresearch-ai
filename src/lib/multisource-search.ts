@@ -3,7 +3,9 @@ import type { Study } from "./pubmed";
 export type LiteratureSource = "PubMed" | "Europe PMC" | "OpenAlex" | "Crossref" | "ClinicalTrials.gov";
 export type EvidenceRecordType = "published-article" | "systematic-review" | "clinical-trial-registry" | "other";
 export type AbstractAvailability = "available" | "unavailable";
+export type StudyField = "title" | "authors" | "journal" | "year" | "doi" | "abstract" | "pubTypes" | "volume" | "issue" | "pages" | "url";
 export type UnifiedStudy = Study & {
+  fieldSources?: Partial<Record<StudyField, LiteratureSource>>;
   source: LiteratureSource;
   sourcesFoundIn?: LiteratureSource[];
   sourceId: string;
@@ -190,6 +192,17 @@ const providers: { source: LiteratureSource; run: (term: string, limit: number) 
 ];
 
 export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
+  const fields: StudyField[] = ["title", "authors", "journal", "year", "doi", "abstract", "pubTypes", "volume", "issue", "pages", "url"];
+  const hasValue = (study: UnifiedStudy, field: StudyField): boolean => {
+    const value = study[field];
+    return Array.isArray(value) ? value.length > 0 : typeof value === "string" ? value.trim().length > 0 : false;
+  };
+  studies.forEach((study) => {
+    study.fieldSources = { ...(study.fieldSources ?? {}) };
+    for (const field of fields) {
+      if (hasValue(study, field) && !study.fieldSources[field]) study.fieldSources[field] = study.source;
+    }
+  });
   const parent = studies.map((_, index) => index);
   const identities = studies.map((study) => {
     const doi = normalizeDoi(study.doi);
@@ -251,11 +264,22 @@ export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
       return;
     }
     existing.sourcesFoundIn = [...new Set([...(existing.sourcesFoundIn ?? [existing.source]), ...(study.sourcesFoundIn ?? [study.source])])];
-    if (!existing.doi && study.doi) existing.doi = study.doi;
-    if (!existing.abstract.length && study.abstract.length) existing.abstract = study.abstract;
-    if (!existing.authors.length && study.authors.length) existing.authors = study.authors;
-    if (!existing.year && study.year) existing.year = study.year;
-    if (!existing.journal && study.journal) existing.journal = study.journal;
+    const fill = (field: StudyField, isMissing: boolean) => {
+      if (isMissing && hasValue(study, field)) {
+        (existing as any)[field] = (study as any)[field];
+        existing.fieldSources = { ...(existing.fieldSources ?? {}), [field]: study.fieldSources?.[field] ?? study.source };
+      }
+    };
+    fill("doi", !existing.doi);
+    fill("abstract", !existing.abstract.length);
+    fill("authors", !existing.authors.length);
+    fill("year", !existing.year);
+    fill("journal", !existing.journal);
+    fill("volume", !existing.volume);
+    fill("issue", !existing.issue);
+    fill("pages", !existing.pages);
+    fill("pubTypes", !existing.pubTypes.length);
+    fill("url", !existing.url);
     if (!existing.journalFull && study.journalFull) existing.journalFull = study.journalFull;
   });
   return [...merged.values()];
