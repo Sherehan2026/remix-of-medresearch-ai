@@ -10,7 +10,7 @@ const article: ExportableStudy = {
 
 const trial: ExportableStudy = {
   ...article, pmid: "NCT01234567", source: "ClinicalTrials.gov", sourceId: "NCT01234567",
-  recordType: "clinical-trial-registry", contentLabel: "Registry summary",
+  recordType: "clinical-trial-registry", contentLabel: "Registry summary", sourcesFoundIn: ["ClinicalTrials.gov", "Europe PMC"],
   abstract: [{ label: "Study summary", text: "Registry details." }],
 };
 
@@ -29,6 +29,7 @@ describe("reference export", () => {
     expect(ris).toContain("TY  - ELEC");
     expect(ris).toContain("ID  - NCT01234567");
     expect(ris).toContain("N1  - Registry details.");
+    expect(ris).toContain("DB  - Europe PMC");
     expect(ris).not.toContain("AB  - Registry details.");
     expect(ris).not.toContain("PMID:");
   });
@@ -40,7 +41,7 @@ describe("reference export", () => {
     expect(bib).toContain("\\&");
     expect(bib).toContain("@misc{");
     expect(bib).toContain("howpublished = {Journal of Testing}");
-    expect(bib).toContain("note = {Registry details.; NCT01234567; Source: ClinicalTrials.gov}");
+    expect(bib).toContain("note = {Registry details.; NCT01234567; Sources: ClinicalTrials.gov}");
     expect(bib).not.toContain("abstract = {Registry details.}");
   });
 
