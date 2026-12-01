@@ -50,7 +50,9 @@ function Saved() {
         </div>
       ) : (
         <>
-          <div className="mb-4 flex flex-wrap justify-end gap-2">\n            <button onClick={() => download("medresearch-references.ris", toRis(exportStudies), "application/x-research-info-systems")} className="rounded-md border px-3 py-2 text-sm">Export RIS</button>\n            <button onClick={() => download("medresearch-references.bib", toBibTeX(exportStudies), "application/x-bibtex")} className="rounded-md border px-3 py-2 text-sm">Export BibTeX</button>
+          <div className="mb-4 flex flex-wrap justify-end gap-2">
+            <button onClick={() => download("medresearch-references.ris", toRis(exportStudies), "application/x-research-info-systems")} className="rounded-md border px-3 py-2 text-sm">Export RIS</button>
+            <button onClick={() => download("medresearch-references.bib", toBibTeX(exportStudies), "application/x-bibtex")} className="rounded-md border px-3 py-2 text-sm">Export BibTeX</button>
             <button onClick={() => copy("all", all)} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">
               {copied === "all" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} Copy all citations
             </button>
