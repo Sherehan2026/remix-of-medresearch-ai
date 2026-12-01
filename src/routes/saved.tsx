@@ -9,9 +9,9 @@ export const Route = createFileRoute("/saved")({
   head: () => ({
     meta: [
       { title: "Saved References — MedResearch AI" },
-      { name: "description", content: "Your saved PubMed references, formatted in Vancouver style." },
+      { name: "description", content: "Your saved research records and citations from supported scientific sources." },
       { property: "og:title", content: "Saved References — MedResearch AI" },
-      { property: "og:description", content: "Your saved PubMed references, formatted in Vancouver style." },
+      { property: "og:description", content: "Your saved research records and citations from supported scientific sources." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -31,17 +31,17 @@ function Saved() {
   const all = saved.map((s, i) => `${i + 1}. ${vancouver(s)}`).join("\n");
   return (
     <div>
-      <PageHeader title="Saved References" sub="Synced to your MedResearch account. Citations are built from PubMed metadata — verify before submission." />
+      <PageHeader title="Saved References" sub="Synced to your MedResearch account. Citations are formatted from available source metadata. Verify each reference against its original record before submission." />
       {removeError && <p role="alert" className="mb-3 text-sm text-destructive">{removeError}</p>}
       {saved.length === 0 ? (
         <div className="rounded-lg border p-6 text-center text-sm text-muted-foreground">
-          No saved references yet. <Link to="/search" className="font-medium text-accent">Search PubMed</Link> and tap the bookmark icon.
+          No saved references yet. <Link to="/search" className="font-medium text-accent">Search scientific sources</Link> and tap the bookmark icon.
         </div>
       ) : (
         <>
           <div className="mb-4 flex justify-end">
             <button onClick={() => copy("all", all)} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">
-              {copied === "all" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} Copy all (Vancouver)
+              {copied === "all" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} Copy all citations
             </button>
           </div>
           <ol className="space-y-3">
