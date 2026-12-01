@@ -71,6 +71,14 @@ describe("multi-source literature normalization", () => {
     expect(deduplicateStudies(records)).toHaveLength(2);
   });
 
+  it("does not merge long matching titles when authors differ", () => {
+    const first = record("OpenAlex", "W1", "A sufficiently long and specific research title describing a clinical intervention", "", "OPENALEX:W1");
+    const second = record("Crossref", "10.1000/other", "A sufficiently long and specific research title describing a clinical intervention", "10.1000/other", "CROSSREF:10.1000/other");
+    first.authors = ["Smith J"];
+    second.authors = ["Jones A"];
+    expect(deduplicateStudies([first, second])).toHaveLength(2);
+  });
+
   it("does not merge generic titles without a shared strong identifier", () => {
     const records = [
       record("PubMed", "100", "Editorial"),
