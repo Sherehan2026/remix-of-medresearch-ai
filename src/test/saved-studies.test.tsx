@@ -5,12 +5,12 @@ import { decodeSavedStudy, savedStudyIdentity, savedStudyMatches, savedStudyUrl,
 import type { Study } from "@/lib/pubmed";
 import type { UnifiedStudy } from "@/lib/multisource-search";
 
-const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>> }));
+const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, authListeners: [] as Array<(event: string, session: unknown) => void> }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: {
       getUser: vi.fn(async () => ({ data: { user: { id: "test-user" } }, error: null })),
-      onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
+      onAuthStateChange: vi.fn((callback: (event: string, session: unknown) => void) => { mockState.authListeners.push(callback); return { data: { subscription: { unsubscribe: vi.fn() } } }; }),
     },
     from: vi.fn(() => {
       const filters: Array<[string, unknown]> = [];
@@ -47,7 +47,7 @@ function SavedMetadataReadback() {
     url: study.url,
   }) : ""}</span>;
 }
-afterEach(() => { cleanup(); mockState.rows = []; });
+afterEach(() => { cleanup(); mockState.rows = []; mockState.authListeners.forEach((listener) => listener("SIGNED_OUT", null)); mockState.authListeners = []; });
 
 describe("source-aware saved study URLs", () => {
   it("preserves an explicit DOI or source URL", () => {
