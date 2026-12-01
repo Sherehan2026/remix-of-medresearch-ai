@@ -11,6 +11,7 @@ export type UnifiedStudy = Study & {
   recordType?: EvidenceRecordType;
   abstractAvailability?: AbstractAvailability;
   fullTextLinkAvailable?: boolean;
+  contentLabel?: "Abstract" | "Registry summary";
 };
 export type SourceStatus = { source: LiteratureSource; status: "ok" | "error"; total: number; error?: string; queryNote?: string };
 export type UnifiedSearchResult = { total: number; studies: UnifiedStudy[]; sources: SourceStatus[] };
@@ -170,9 +171,11 @@ async function searchClinicalTrials(term: string, limit: number) {
     const conditions = (p.conditionsModule?.conditions ?? []).map(clean).filter(Boolean);
     const summary = clean(p.descriptionModule?.briefSummary);
     s.abstract = summary ? [{ label: "Study summary", text: summary }] : [];
+    s.contentLabel = "Registry summary";
     s.pubTypes = ["Clinical trial", status, ...conditions].filter(Boolean);
     s.recordType = "clinical-trial-registry";
-    s.abstractAvailability = s.abstract.length ? "available" : "unavailable";
+    // A registry's brief summary is not a journal abstract.
+    s.abstractAvailability = "unavailable";
     return s;
   });
   return { studies, total: Number(data?.totalCount ?? studies.length) };
