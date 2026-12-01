@@ -147,7 +147,7 @@ const providers: { source: LiteratureSource; run: (term: string, limit: number) 
   { source: "ClinicalTrials.gov", run: searchClinicalTrials },
 ];
 
-function deduplicate(studies: UnifiedStudy[]): UnifiedStudy[] {
+export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
   const seen = new Set<string>();
   const result: UnifiedStudy[] = [];
   for (const study of studies) {
@@ -171,6 +171,6 @@ export async function searchAllSources(term: string, limit = 10): Promise<Unifie
     : { source: providers[index].source, status: "error", total: 0, error: result.reason instanceof Error ? result.reason.message : "Source unavailable" });
   const successful = settled.filter((result): result is PromiseFulfilledResult<{ source: LiteratureSource; studies: UnifiedStudy[]; total: number }> => result.status === "fulfilled");
   if (!successful.length) throw new Error("All literature sources are currently unavailable. No results have been fabricated.");
-  const studies = deduplicate(successful.flatMap((result) => result.value.studies));
+  const studies = deduplicateStudies(successful.flatMap((result) => result.value.studies));
   return { total: studies.length, studies, sources };
 }
