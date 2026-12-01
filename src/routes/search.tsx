@@ -45,6 +45,10 @@ function SearchPage() {
     window.scrollTo({ top: 0 });
   };
   const pages = data ? Math.max(1, Math.ceil(data.studies.length / PAGE)) : 0;
+  const currentPage = data && pages > 0 ? Math.min(page, pages) : page;
+  const firstResult = data && data.studies.length > 0 ? (currentPage - 1) * PAGE + 1 : 0;
+  const visibleStudies = data ? data.studies.slice((currentPage - 1) * PAGE, currentPage * PAGE) : [];
+  const lastResult = data ? Math.min(currentPage * PAGE, data.studies.length) : 0;
 
   return (
     <div>
@@ -82,6 +86,7 @@ function SearchPage() {
           <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
             {data.total.toLocaleString()} unique records retrieved for “{q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
           </p>
+          {data.studies.length > 0 && <p className="mb-3 text-xs text-muted-foreground">Showing records {firstResult.toLocaleString()}–{lastResult.toLocaleString()} of {data.studies.length.toLocaleString()} retrieved unique records.</p>}
           <p className="mb-3 text-xs text-muted-foreground">The current result set is limited to the first {MAX_RECORDS_PER_SOURCE} records retrieved from each source. Reported match counts are not the number of records loaded.</p>
           {data.sources.some((source) => source.status === "error") && (
             <div role="status" className="mb-3 rounded-md border border-amber-500/40 p-3 text-sm">
@@ -101,13 +106,13 @@ function SearchPage() {
               <p className="mt-1 text-sm text-muted-foreground">Try alternative terms or synonyms. Source coverage varies by database.</p>
             </div>
           ) : (
-            <div className="space-y-4">{data.studies.slice((page - 1) * PAGE, page * PAGE).map((s) => <StudyCard key={`${s.source}:${s.sourceId}`} s={s} />)}</div>
+            <div className="space-y-4">{visibleStudies.map((s, index) => <div key={`${s.source}:${s.sourceId}`}><p className="mb-1 text-xs font-medium text-muted-foreground">Record {(firstResult + index).toLocaleString()}</p><StudyCard s={s} /></div>)}</div>
           )}
           {pages > 1 && (
             <div className="mt-6 flex items-center justify-center gap-3 text-sm">
-              <button disabled={page <= 1 || isFetching} onClick={() => go(q, page - 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Previous</button>
-              <span>Page {page} of {pages.toLocaleString()}</span>
-              <button disabled={page >= pages || isFetching} onClick={() => go(q, page + 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Next</button>
+              <button disabled={currentPage <= 1 || isFetching} onClick={() => go(q, currentPage - 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Previous</button>
+              <span>Page {currentPage.toLocaleString()} of {pages.toLocaleString()}</span>
+              <button disabled={currentPage >= pages || isFetching} onClick={() => go(q, currentPage + 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Next</button>
             </div>
           )}
         </div>
