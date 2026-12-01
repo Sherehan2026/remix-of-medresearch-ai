@@ -256,11 +256,8 @@ export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
   }));
   const merged = new Map<number, UnifiedStudy>();
   studies.forEach((study, index) => {
-    // Preserve source records with missing titles; they are not safe to deduplicate.
-    if (!study.title || study.title === "Untitled record") {
-      merged.set(index, { ...study, sourcesFoundIn: [...new Set(study.sourcesFoundIn ?? [study.source])] });
-      return;
-    }
+    // Missing titles are not a reason to discard a record. Strong identifiers can
+    // still safely match it to a richer record from another source.
     const root = find(index);
     const existing = merged.get(root);
     if (!existing) {
@@ -274,6 +271,7 @@ export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
         existing.fieldSources = { ...(existing.fieldSources ?? {}), [field]: study.fieldSources?.[field] ?? study.source };
       }
     };
+    fill("title", !existing.title || existing.title === "Untitled record");
     fill("doi", !existing.doi);
     fill("abstract", !existing.abstract.length);
     fill("authors", !existing.authors.length);
