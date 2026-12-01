@@ -48,6 +48,16 @@ describe("multi-source literature normalization", () => {
     expect(deduplicateStudies([missingTitle, normal])).toHaveLength(2);
   });
 
+  it("enriches an untitled record from another source when a strong identifier matches", () => {
+    const sparse = record("Crossref", "10.1000/shared", "Untitled record", "10.1000/shared", "CROSSREF:10.1000/shared");
+    const complete = record("PubMed", "789", "A recovered clinical study title", "10.1000/shared", "789");
+    const merged = deduplicateStudies([sparse, complete]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].title).toBe("A recovered clinical study title");
+    expect(merged[0].sourcesFoundIn).toEqual(["Crossref", "PubMed"]);
+    expect(merged[0].fieldSources?.title).toBe("PubMed");
+  });
+
   it("labels ClinicalTrials.gov records as registry entries, not published articles", () => {
     const trial = record("ClinicalTrials.gov", "NCT00000001", "A registered study");
     trial.recordType = "clinical-trial-registry";
