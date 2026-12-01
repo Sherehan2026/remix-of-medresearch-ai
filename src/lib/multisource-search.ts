@@ -32,7 +32,7 @@ const emptyStudy = (id: string, title: string, source: LiteratureSource, url: st
   pmid: id, sourceId: id, source, sourcesFoundIn: [source], url, title: title || "Untitled record", authors: [], journal: "", journalFull: "",
   year: "", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [],
   recordType: source === "ClinicalTrials.gov" ? "clinical-trial-registry" : "published-article",
-  abstractAvailability: "unavailable", fullTextLinkAvailable: false,
+  abstractAvailability: "unavailable",
 });
 const normalizedTitle = (title: string) => title.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const normalizeDoi = (doi: string) => doi.toLowerCase().trim().replace(/^https?:\/\/(dx\.)?doi\.org\//, "").replace(/^doi:\s*/, "").replace(/[.,;:)\]]+$/, "");
@@ -195,7 +195,7 @@ export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
   const fields: StudyField[] = ["title", "authors", "journal", "journalFull", "year", "doi", "abstract", "pubTypes", "volume", "issue", "pages", "url", "fullTextLinkAvailable"];
   const hasValue = (study: UnifiedStudy, field: StudyField): boolean => {
     const value = study[field];
-    return Array.isArray(value) ? value.length > 0 : typeof value === "string" ? value.trim().length > 0 : typeof value === "boolean" ? value : false;
+    return Array.isArray(value) ? value.length > 0 : typeof value === "string" ? value.trim().length > 0 : typeof value === "boolean" ? value !== undefined : false;
   };
   studies.forEach((study) => {
     study.fieldSources = { ...(study.fieldSources ?? {}) };
@@ -276,7 +276,7 @@ export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
     fill("year", !existing.year);
     fill("journal", !existing.journal);
     fill("journalFull", !existing.journalFull);
-    fill("fullTextLinkAvailable", !existing.fullTextLinkAvailable);
+    fill("fullTextLinkAvailable", existing.fullTextLinkAvailable === undefined);
     fill("volume", !existing.volume);
     fill("issue", !existing.issue);
     fill("pages", !existing.pages);
