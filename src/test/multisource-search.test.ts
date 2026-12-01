@@ -29,7 +29,7 @@ const record = (
 
 describe("multi-source literature normalization", () => {
   it("formats ClinicalTrials.gov identifiers without falsely labeling them as PMIDs", () => {
-    const trial = record("ClinicalTrials.gov", "NCT: NCT00000001", "A registered trial");
+    const trial = record("ClinicalTrials.gov", "NCT:NCT00000001", "A registered trial");
     expect(vancouver(trial)).toContain("ClinicalTrials.gov Identifier");
     expect(vancouver(trial)).not.toContain("PMID:");
   });
