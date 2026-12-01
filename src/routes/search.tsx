@@ -8,6 +8,7 @@ import { StudyCard } from "@/components/StudyCard";
 import { PageHeader } from "@/components/AppShell";
 
 const PAGE = 10;
+const MAX_RECORDS_PER_SOURCE = 50;
 
 export const Route = createFileRoute("/search")({
   validateSearch: z.object({ q: z.string().optional(), page: z.number().int().min(1).optional() }),
@@ -31,8 +32,8 @@ function SearchPage() {
   const navigate = useNavigate({ from: "/search" });
   const [input, setInput] = useState(q);
   const { data, isFetching, error, refetch } = useQuery({
-    queryKey: ["literature", q, page],
-    queryFn: () => searchAllSources(q, page * PAGE),
+    queryKey: ["literature", q],
+    queryFn: () => searchAllSources(q, MAX_RECORDS_PER_SOURCE),
     enabled: q.trim().length > 0,
     placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
@@ -43,7 +44,7 @@ function SearchPage() {
     navigate({ search: { q: term.trim(), page: p } });
     window.scrollTo({ top: 0 });
   };
-  const pages = data ? Math.max(1, Math.ceil(Math.min(Math.max(...data.sources.map((source) => source.total), 0), 9990) / PAGE)) : 0;
+  const pages = data ? Math.max(1, Math.ceil(data.studies.length / PAGE)) : 0;
 
   return (
     <div>
@@ -79,8 +80,9 @@ function SearchPage() {
       {q && data && !error && (
         <div className="mt-6">
           <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-            {data.total.toLocaleString()} unique records collected so far for “{q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
-          </p>          {data.sources.some((source) => source.status === "error") && (
+            {data.total.toLocaleString()} unique records retrieved for “{q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
+          </p>
+          <p className="mb-3 text-xs text-muted-foreground">The current result set is limited to the first {MAX_RECORDS_PER_SOURCE} records retrieved from each source. Reported match counts are not the number of records loaded.</p>          {data.sources.some((source) => source.status === "error") && (
             <div role="status" className="mb-3 rounded-md border border-amber-500/40 p-3 text-sm">
               Some databases did not respond. Results include only successful sources; unavailable sources are listed below.
             </div>
@@ -88,7 +90,7 @@ function SearchPage() {
           <div className="mb-4 flex flex-wrap gap-2" aria-label="Database search status">
             {data.sources.map((source) => (
               <span key={source.source} className="rounded-md border px-2 py-1 text-xs">
-                {source.source}: {source.status === "ok" ? source.total.toLocaleString() + " matches" : "Unavailable (" + (source.error ?? "request failed") + ")" }
+                {source.source}: {source.status === "ok" ? source.total.toLocaleString() + " reported matches" : "Unavailable (" + (source.error ?? "request failed") + ")" }{source.queryNote ? " · " + source.queryNote : ""}
               </span>
             ))}
           </div>
