@@ -1,9 +1,57 @@
 import { describe, expect, it } from "vitest";
 import { deduplicateStudies, type UnifiedStudy } from "@/lib/multisource-search";
 
-const record = (source: UnifiedStudy["source"], sourceId: string, title: string, doi = "", pmid = sourceId): UnifiedStudy => ({
-  source, sourcesFoundIn: [source], sourceId, pmid, title, doi, url: "https://example.org/record", authors: [], journal: "", journalFull: "",
-  year: "2024", volume: "", issue: "", pages: "", abstract: [], pubTypes: [],
+const record = (
+  source: UnifiedStudy["source"],
+  sourceId: string,
+  title: string,
+  doi = "",
+  pmid = sourceId,
+): UnifiedStudy => ({
+  source,
+  sourcesFoundIn: [source],
+  sourceId,
+  pmid,
+  title,
+  doi,
+  url: "https://example.org/record",
+  authors: [],
+  journal: "",
+  journalFull: "",
+  year: "2024",
+  volume: "",
+  issue: "",
+  pages: "",
+  abstract: [],
+  pubTypes: [],
+});
+
+describe("multi-source literature normalization", () => {
+  it("deduplicates records by DOI and retains both source labels", () => {
+    const records = [
+      record("PubMed", "123", "A clinical study", "10.1000/ABC", "123"),
+      record("Europe PMC", "PMID:123", "A clinical study", "https://doi.org/10.1000/abc", "PMID:123"),
+    ];
+    const merged = deduplicateStudies(records);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].sourcesFoundIn).toEqual(["PubMed", "Europe PMC"]);
+  });
+
+  it("deduplicates records by PMID when DOI is unavailable", () => {
+    const records = [
+      record("PubMed", "123", "A clinical study", "", "123"),
+      record("Europe PMC", "PMID:123", "A clinical study", "", "PMID:123"),
+    ];
+    expect(deduplicateStudies(records)).toHaveLength(1);
+  });
+
+  it("keeps distinct records when no shared DOI, PMID, or title exists", () => {
+    expect(deduplicateStudies([
+      record("OpenAlex", "W1", "Study alpha"),
+      record("ClinicalTrials.gov", "NCT1", "Trial beta"),
+    ])).toHaveLength(2);
+  });
+
   it("merges transitive DOI and PMID matches without losing source provenance", () => {
     const records = [
       record("PubMed", "123", "Original title", "10.1000/chain", "123"),
@@ -21,31 +69,5 @@ const record = (source: UnifiedStudy["source"], sourceId: string, title: string,
       record("Crossref", "10.1000/second", "A shared generic title", "10.1000/second", "CROSSREF:10.1000/second"),
     ];
     expect(deduplicateStudies(records)).toHaveLength(2);
-  });
-});
-
-describe("multi-source literature normalization", () => {
-  it("deduplicates records by DOI and retains both source labels", () => {
-    const records = [
-      record("PubMed", "123", "A clinical study", "10.1000/ABC", "123"),
-      record("Europe PMC", "PMID:123", "A clinical study", "https://doi.org/10.1000/abc", "PMID:123"),
-    ];
-    expect(deduplicateStudies(records)).toHaveLength(1);
-    expect(deduplicateStudies(records)[0].sourcesFoundIn).toEqual(["PubMed", "Europe PMC"]);
-  });
-
-  it("deduplicates records by PMID when DOI is unavailable", () => {
-    const records = [
-      record("PubMed", "123", "A clinical study", "", "123"),
-      record("Europe PMC", "PMID:123", "A clinical study", "", "PMID:123"),
-    ];
-    expect(deduplicateStudies(records)).toHaveLength(1);
-  });
-
-  it("keeps distinct records when no shared DOI, PMID, or title exists", () => {
-    expect(deduplicateStudies([
-      record("OpenAlex", "W1", "Study alpha"),
-      record("ClinicalTrials.gov", "NCT1", "Trial beta"),
-    ])).toHaveLength(2);
   });
 });
