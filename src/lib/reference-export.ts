@@ -11,19 +11,19 @@ export type ExportableStudy = Study & {
 const clean = (value: unknown): string => typeof value === "string" ? value.trim() : "";
 const risValue = (value: string): string => value.replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
 const bibValue = (value: string): string => value
-  .replace(/[\\\\{}#$%&_~^]/g, (character) => ({
-    "\\\\": "\\\\textbackslash{}",
-    "{": "\\\\{",
-    "}": "\\\\}",
-    "#": "\\\\#",
-    "$": "\\\\$",
-    "%": "\\\\%",
-    "&": "\\\\&",
-    "_": "\\\\_",
-    "~": "\\\\textasciitilde{}",
-    "^": "\\\\textasciicircum{}",
+  .replace(/[\\{}#$%&_~^]/g, (character) => ({
+    "\\": "\\textbackslash{}",
+    "{": "\\{",
+    "}": "\\}",
+    "#": "\\#",
+    "$": "\\$",
+    "%": "\\%",
+    "&": "\\&",
+    "_": "\\_",
+    "~": "\\textasciitilde{}",
+    "^": "\\textasciicircum{}",
   })[character] ?? character)
-  .replace(/\\s+/g, " ")
+  .replace(/\s+/g, " ")
   .trim();
 
 function identifier(s: ExportableStudy): string {
