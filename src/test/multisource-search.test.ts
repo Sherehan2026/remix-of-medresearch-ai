@@ -52,6 +52,16 @@ describe("multi-source literature normalization", () => {
     expect(study.fullTextLinkAvailable).toBe(false);
   });
 
+  it("tracks journal title and full-text link metadata source", () => {
+    const primary = record("PubMed", "124", "Another clinical study", "10.1000/fulltext", "124");
+    const secondary = record("Europe PMC", "PMID:124", "Another clinical study", "10.1000/fulltext", "PMID:124");
+    secondary.journalFull = "Example Journal";
+    secondary.fullTextLinkAvailable = true;
+    const [merged] = deduplicateStudies([primary, secondary]);
+    expect(merged.fieldSources?.journalFull).toBe("Europe PMC");
+    expect(merged.fieldSources?.fullTextLinkAvailable).toBe("Europe PMC");
+  });
+
   it("tracks the source of fields enriched from a second database", () => {
     const primary = record("PubMed", "123", "A clinical study", "10.1000/enriched", "123");
     const secondary = record("Europe PMC", "PMID:123", "A clinical study", "10.1000/enriched", "PMID:123");
