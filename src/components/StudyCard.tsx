@@ -2,11 +2,12 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
 import type { UnifiedStudy } from "@/lib/multisource-search";
-import { toggleSaved, useSaved } from "@/lib/library";
+import { savedStudyIdentity, toggleSaved, useSaved } from "@/lib/library";
 import { Button } from "@/components/ui/button";
 
 export function StudyCard({ s }: { s: UnifiedStudy }) {
-  const saved = useSaved().some((x) => x.pmid === s.pmid);
+  const identity = savedStudyIdentity(s);
+  const saved = useSaved().some((x) => savedStudyIdentity(x) === identity);
   const [open, setOpen] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
