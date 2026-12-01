@@ -9,6 +9,10 @@ let loading: Promise<void> | null = null;
 const EMPTY: Study[] = [];
 
 function emit() { listeners.forEach((listener) => listener()); }
+export function savedStudyUrl(study: Study): string {
+  if ("url" in study && typeof study.url === "string" && study.url.trim()) return study.url;
+  return /^\d+$/.test(study.pmid) ? \`https://pubmed.ncbi.nlm.nih.gov/\${study.pmid}/\` : "";
+}
 export function decodeSavedStudy(row: { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null }): Study {
   if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
     try { return JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length)) as Study; } catch { /* use columns below */ }
@@ -67,7 +71,7 @@ export async function toggleSaved(study: Study) {
       user_id: auth.user.id, pmid: study.pmid, title: study.title,
       authors: study.authors.join("; "), journal: study.journalFull || study.journal,
       publication_year: study.year, abstract: study.abstract.map((part) => part.text).join("\n\n"),
-      url: ("url" in study && typeof study.url === "string" ? study.url : /^\\d+$/.test(study.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/` : ""),
+      url: savedStudyUrl(study),
       notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(study),
     });
     if (error) throw error;
