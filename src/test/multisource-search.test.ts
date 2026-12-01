@@ -71,6 +71,14 @@ describe("multi-source literature normalization", () => {
     expect(deduplicateStudies(records)).toHaveLength(2);
   });
 
+  it("does not merge records when a shared PMID conflicts with different DOIs", () => {
+    const records = [
+      record("PubMed", "123", "A clinical study", "10.1000/first", "123"),
+      record("Europe PMC", "PMID:123", "A clinical study", "10.1000/second", "PMID:123"),
+    ];
+    expect(deduplicateStudies(records)).toHaveLength(2);
+  });
+
   it("does not merge long matching titles when authors differ", () => {
     const first = record("OpenAlex", "W1", "A sufficiently long and specific research title describing a clinical intervention", "", "OPENALEX:W1");
     const second = record("Crossref", "10.1000/other", "A sufficiently long and specific research title describing a clinical intervention", "10.1000/other", "CROSSREF:10.1000/other");
