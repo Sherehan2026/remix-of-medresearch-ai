@@ -9,7 +9,7 @@ let loading: Promise<void> | null = null;
 const EMPTY: Study[] = [];
 
 function emit() { listeners.forEach((listener) => listener()); }
-function decodeStudy(row: { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null }): Study {
+export function decodeSavedStudy(row: { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null }): Study {
   if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
     try { return JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length)) as Study; } catch { /* use columns below */ }
   }
@@ -24,7 +24,7 @@ async function loadSaved() {
   if (!auth.user) { cache = []; loaded = true; emit(); return; }
   const { data, error } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
   if (error) throw error;
-  cache = (data ?? []).map(decodeStudy).filter((study) => study.pmid);
+  cache = (data ?? []).map(decodeSavedStudy).filter((study) => study.pmid);
   loaded = true;
   emit();
 }
