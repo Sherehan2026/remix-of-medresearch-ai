@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudyCard } from "@/components/StudyCard";
-import { useSaved } from "@/lib/library";
+import { decodeSavedStudy, useSaved } from "@/lib/library";
 import type { Study } from "@/lib/pubmed";
 import type { UnifiedStudy } from "@/lib/multisource-search";
 
@@ -48,6 +48,46 @@ function SavedMetadataReadback() {
   }) : ""}</span>;
 }
 afterEach(() => { cleanup(); mockState.rows = []; });
+describe("Saved multi-source metadata decoding", () => {
+  it("restores provenance, source identifiers, record type, and URLs from the persisted payload", () => {
+    const expected: UnifiedStudy = {
+      ...study,
+      pmid: "CROSSREF:10.1000/provenance",
+      source: "Crossref",
+      sourceId: "10.1000/provenance",
+      sourcesFoundIn: ["Crossref", "Europe PMC"],
+      fieldSources: { title: "Crossref", abstract: "Europe PMC" },
+      recordType: "published-article",
+      abstractAvailability: "available",
+      fullTextLinkAvailable: false,
+      url: "https://doi.org/10.1000/provenance",
+      abstract: [{ label: "", text: "Abstract from Europe PMC." }],
+    };
+    const decoded = decodeSavedStudy({
+      pmid: expected.pmid,
+      title: expected.title,
+      authors: expected.authors.join("; "),
+      journal: expected.journal,
+      publication_year: expected.year,
+      abstract: expected.abstract.map((part) => part.text).join("\n\n"),
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(expected),
+    });
+    expect(decoded).toEqual(expected);
+  });
+
+  it("falls back to legacy column data when no structured payload exists", () => {
+    const decoded = decodeSavedStudy({
+      pmid: "123456", title: "Legacy study", authors: "Smith AB; Jones CD",
+      journal: "Journal", publication_year: "2020", abstract: "Legacy abstract", notes: null,
+    });
+    expect(decoded).toMatchObject({
+      pmid: "123456", title: "Legacy study", authors: ["Smith AB", "Jones CD"],
+      journal: "Journal", year: "2020", abstract: [{ label: "", text: "Legacy abstract" }],
+    });
+    expect((decoded as UnifiedStudy).source).toBeUndefined();
+  });
+});
+
 describe("Saved PubMed records", () => {
   it("round-trips multi-source provenance and record metadata through saved-study storage", async () => {
     const multiSourceStudy: UnifiedStudy = {
