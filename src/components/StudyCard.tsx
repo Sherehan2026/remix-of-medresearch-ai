@@ -6,7 +6,6 @@ import { savedStudyMatches, toggleSaved, useSaved } from "@/lib/library";
 import { Button } from "@/components/ui/button";
 
 export function StudyCard({ s }: { s: UnifiedStudy }) {
-  const identity = savedStudyIdentity(s);
   const saved = useSaved().some((x) => savedStudyMatches(x, s));
   const [open, setOpen] = useState(false);
   const [saveError, setSaveError] = useState("");
