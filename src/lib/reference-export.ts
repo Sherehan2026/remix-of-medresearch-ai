@@ -2,6 +2,7 @@ import type { Study } from "./pubmed";
 
 export type ExportableStudy = Study & {
   source?: string;
+  sourcesFoundIn?: string[];
   sourceId?: string;
   recordType?: string;
   url?: string;
