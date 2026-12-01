@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
-import type { Study } from "@/lib/pubmed";
+import type { UnifiedStudy } from "@/lib/multisource-search";
 import { toggleSaved, useSaved } from "@/lib/library";
 import { Button } from "@/components/ui/button";
 
-export function StudyCard({ s }: { s: Study }) {
+export function StudyCard({ s }: { s: UnifiedStudy }) {
   const saved = useSaved().some((x) => x.pmid === s.pmid);
   const [open, setOpen] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -35,12 +35,12 @@ export function StudyCard({ s }: { s: Study }) {
           </div>
           <button onClick={() => setOpen(!open)} className="text-sm font-medium text-accent">{open ? "Show less" : "Show full abstract"}</button>
         </div>
-      ) : <p className="mt-3 text-sm italic text-muted-foreground">No abstract available in PubMed.</p>}
+      ) : <p className="mt-3 text-sm italic text-muted-foreground">No abstract available from this record.</p>}
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
-        <span>PMID: {s.pmid}</span>
+        <span>Source: {s.source}</span><span>Record: {s.sourceId}</span>
         {s.doi && <a className="hover:text-accent" href={`https://doi.org/${s.doi}`} target="_blank" rel="noreferrer">DOI: {s.doi}</a>}
-        <a className="inline-flex items-center gap-1 font-medium text-accent" href={`https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/`} target="_blank" rel="noreferrer">
-          View on PubMed <ExternalLink className="h-3 w-3" />
+        <a className="inline-flex items-center gap-1 font-medium text-accent" href={s.url} target="_blank" rel="noreferrer">
+          View at source <ExternalLink className="h-3 w-3" />
         </a>
       </div>
     </article>
