@@ -3,7 +3,7 @@ import type { Study } from "./pubmed";
 export type LiteratureSource = "PubMed" | "Europe PMC" | "OpenAlex" | "Crossref" | "ClinicalTrials.gov";
 export type EvidenceRecordType = "published-article" | "systematic-review" | "clinical-trial-registry" | "other";
 export type AbstractAvailability = "available" | "unavailable";
-export type StudyField = "title" | "authors" | "journal" | "year" | "doi" | "abstract" | "pubTypes" | "volume" | "issue" | "pages" | "url";
+export type StudyField = "title" | "authors" | "journal" | "journalFull" | "year" | "doi" | "abstract" | "pubTypes" | "volume" | "issue" | "pages" | "url" | "fullTextLinkAvailable";
 export type UnifiedStudy = Study & {
   fieldSources?: Partial<Record<StudyField, LiteratureSource>>;
   source: LiteratureSource;
@@ -192,7 +192,7 @@ const providers: { source: LiteratureSource; run: (term: string, limit: number) 
 ];
 
 export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
-  const fields: StudyField[] = ["title", "authors", "journal", "year", "doi", "abstract", "pubTypes", "volume", "issue", "pages", "url"];
+  const fields: StudyField[] = ["title", "authors", "journal", "journalFull", "year", "doi", "abstract", "pubTypes", "volume", "issue", "pages", "url", "fullTextLinkAvailable"];
   const hasValue = (study: UnifiedStudy, field: StudyField): boolean => {
     const value = study[field];
     return Array.isArray(value) ? value.length > 0 : typeof value === "string" ? value.trim().length > 0 : false;
@@ -275,12 +275,13 @@ export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
     fill("authors", !existing.authors.length);
     fill("year", !existing.year);
     fill("journal", !existing.journal);
+    fill("journalFull", !existing.journalFull);
+    fill("fullTextLinkAvailable", !existing.fullTextLinkAvailable);
     fill("volume", !existing.volume);
     fill("issue", !existing.issue);
     fill("pages", !existing.pages);
     fill("pubTypes", !existing.pubTypes.length);
     fill("url", !existing.url);
-    if (!existing.journalFull && study.journalFull) existing.journalFull = study.journalFull;
   });
   return [...merged.values()];
 }
