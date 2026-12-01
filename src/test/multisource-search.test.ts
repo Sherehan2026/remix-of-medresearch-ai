@@ -24,6 +24,14 @@ const record = (
   pages: "",
   abstract: [],
   pubTypes: [],
+  it("does not merge generic titles without a shared strong identifier", () => {
+    const records = [
+      record("PubMed", "100", "Editorial"),
+      record("Crossref", "10.1000/editorial", "Editorial", "10.1000/editorial"),
+    ];
+    expect(deduplicateStudies(records)).toHaveLength(2);
+  });
+
 });
 
 describe("multi-source literature normalization", () => {
