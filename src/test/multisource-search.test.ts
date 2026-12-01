@@ -52,6 +52,16 @@ describe("multi-source literature normalization", () => {
     expect(study.fullTextLinkAvailable).toBe(false);
   });
 
+  it("tracks the source of fields enriched from a second database", () => {
+    const primary = record("PubMed", "123", "A clinical study", "10.1000/enriched", "123");
+    const secondary = record("Europe PMC", "PMID:123", "A clinical study", "10.1000/enriched", "PMID:123");
+    secondary.abstract = [{ label: "", text: "Abstract supplied by Europe PMC." }];
+    const [merged] = deduplicateStudies([primary, secondary]);
+    expect(merged.fieldSources?.title).toBe("PubMed");
+    expect(merged.fieldSources?.abstract).toBe("Europe PMC");
+    expect(merged.sourcesFoundIn).toEqual(["PubMed", "Europe PMC"]);
+  });
+
   it("deduplicates records by DOI and retains both source labels", () => {
     const records = [
       record("PubMed", "123", "A clinical study", "10.1000/ABC", "123"),
