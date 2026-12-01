@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudyCard } from "@/components/StudyCard";
-import { decodeSavedStudy, savedStudyIdentity, savedStudyUrl, useSaved } from "@/lib/library";
+import { decodeSavedStudy, savedStudyIdentity, savedStudyMatches, savedStudyUrl, useSaved } from "@/lib/library";
 import type { Study } from "@/lib/pubmed";
 import type { UnifiedStudy } from "@/lib/multisource-search";
 
@@ -74,6 +74,25 @@ describe("stable saved-study identity", () => {
     expect(savedStudyIdentity({ ...study, pmid: "PMID:123456", doi: "" })).toBe("pmid:123456");
     expect(savedStudyIdentity({ ...study, pmid: "pmc1234567", doi: "" })).toBe("pmcid:PMC1234567");
   });
+
+  it("matches legacy records to enriched records through a shared PMID", () => {
+    const legacy = { ...study, pmid: "123456", doi: "" } as Study;
+    const enriched = { ...study, pmid: "123456", doi: "10.1000/new", source: "Crossref", sourceId: "10.1000/new" } as UnifiedStudy;
+    expect(savedStudyMatches(legacy, enriched)).toBe(true);
+  });
+  it("does not merge records when both have conflicting DOIs or PMIDs", () => {
+    const a = { ...study, pmid: "123456", doi: "10.1000/a" } as Study;
+    const b = { ...study, pmid: "123456", doi: "10.1000/b" } as Study;
+    const c = { ...study, pmid: "654321", doi: "10.1000/a" } as Study;
+    expect(savedStudyMatches(a, b)).toBe(false);
+    expect(savedStudyMatches(a, c)).toBe(false);
+  });
+  it("does not match different source-local records by title alone", () => {
+    const a = { ...study, pmid: "W123", doi: "", source: "OpenAlex", sourceId: "W123" } as UnifiedStudy;
+    const b = { ...study, pmid: "W456", doi: "", source: "OpenAlex", sourceId: "W456" } as UnifiedStudy;
+    expect(savedStudyMatches(a, b)).toBe(false);
+  });
+
   it("keeps source-local identifiers separate across databases", () => {
     const a = { ...study, pmid: "W123", doi: "", source: "OpenAlex", sourceId: "W123" } as UnifiedStudy;
     const b = { ...study, pmid: "W123", doi: "", source: "Crossref", sourceId: "W123" } as UnifiedStudy;
