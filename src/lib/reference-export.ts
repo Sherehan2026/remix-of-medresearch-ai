@@ -65,9 +65,10 @@ export function toBibTeX(studies: ExportableStudy[]): string {
     if (s.doi) fields.push(["doi", s.doi]);
     if (s.url) fields.push(["url", s.url]);
     const abstract = (s.abstract ?? []).map((part) => part.text).filter(Boolean).join(" ");
-    if (abstract) fields.push([registry || s.contentLabel === "Registry summary" ? "note" : "abstract", abstract]);
+    if (abstract && !registry && s.contentLabel !== "Registry summary") fields.push(["abstract", abstract]);
     const id = identifier(s);
-    if (id) fields.push(["note", [id, s.source ? `Source: ${s.source}` : ""].filter(Boolean).join("; ")]);
+    const note = [registry || s.contentLabel === "Registry summary" ? abstract : "", id, s.source ? `Source: ${s.source}` : ""].filter(Boolean).join("; ");
+    if (note) fields.push(["note", note]);
     return `@${registry ? "misc" : "article"}{${key},\n${fields.map(([name, value]) => `  ${name} = {${bibValue(value)}}`).join(",\n")}\n}`;
   }).join("\n\n") + (studies.length ? "\n" : "");
 }
