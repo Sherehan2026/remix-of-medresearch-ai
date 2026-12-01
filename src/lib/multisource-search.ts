@@ -1,7 +1,7 @@
 import type { Study } from "./pubmed";
 
 export type LiteratureSource = "PubMed" | "Europe PMC" | "OpenAlex" | "Crossref" | "ClinicalTrials.gov";
-export type UnifiedStudy = Study & { source: LiteratureSource; sourcesFoundIn: LiteratureSource[]; sourceId: string; url: string };
+export type UnifiedStudy = Study & { source: LiteratureSource; sourcesFoundIn?: LiteratureSource[]; sourceId: string; url: string };
 export type SourceStatus = { source: LiteratureSource; status: "ok" | "error"; total: number; error?: string };
 export type UnifiedSearchResult = { total: number; studies: UnifiedStudy[]; sources: SourceStatus[] };
 
