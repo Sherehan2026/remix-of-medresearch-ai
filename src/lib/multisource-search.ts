@@ -1,0 +1,176 @@
+import type { Study } from "./pubmed";
+
+export type LiteratureSource = "PubMed" | "Europe PMC" | "OpenAlex" | "Crossref" | "ClinicalTrials.gov";
+export type UnifiedStudy = Study & { source: LiteratureSource; sourceId: string; url: string };
+export type SourceStatus = { source: LiteratureSource; status: "ok" | "error"; total: number; error?: string };
+export type UnifiedSearchResult = { total: number; studies: UnifiedStudy[]; sources: SourceStatus[] };
+
+const json = async (url: URL): Promise<any> => {
+  const response = await fetch(url.toString(), { headers: { Accept: "application/json" } });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+};
+const clean = (value: unknown): string => typeof value === "string" ? value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() : "";
+const yearOf = (value: unknown): string => {
+  const match = String(value ?? "").match(/\b(19|20)\d{2}\b/);
+  return match?.[0] ?? "";
+};
+const emptyStudy = (id: string, title: string, source: LiteratureSource, url: string): UnifiedStudy => ({
+  pmid: id, sourceId: id, source, url, title: title || "Untitled record", authors: [], journal: "", journalFull: "",
+  year: "", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [],
+});
+const normalizedTitle = (title: string) => title.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const normalizeDoi = (doi: string) => doi.toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, "").trim();
+
+function abstractFromOpenAlex(index: Record<string, number[]> | null | undefined): string {
+  if (!index) return "";
+  const words: string[] = [];
+  for (const [word, positions] of Object.entries(index)) for (const position of positions) words[position] = word;
+  return words.filter(Boolean).join(" ");
+}
+
+async function searchPubMed(term: string, limit: number): Promise<{ studies: UnifiedStudy[]; total: number }> {
+  const url = new URL("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi");
+  url.search = new URLSearchParams({ db: "pubmed", term, retmode: "json", retstart: "0", retmax: String(limit), sort: "relevance" }).toString();
+  const data = await json(url);
+  const ids: string[] = data?.esearchresult?.idlist ?? [];
+  const total = Number(data?.esearchresult?.count ?? 0);
+  if (!ids.length) return { studies: [], total };
+  const fetchUrl = new URL("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi");
+  fetchUrl.search = new URLSearchParams({ db: "pubmed", retmode: "xml", id: ids.join(",") }).toString();
+  const response = await fetch(fetchUrl);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const xml = new DOMParser().parseFromString(await response.text(), "text/xml");
+  const txt = (el: Element | null | undefined, selector: string) => el?.querySelector(selector)?.textContent?.trim() ?? "";
+  const studies = Array.from(xml.querySelectorAll("PubmedArticle")).map((article) => {
+    const art = article.querySelector("Article");
+    const id = txt(article, "MedlineCitation > PMID");
+    const doi = Array.from(article.querySelectorAll("ArticleId[IdType='doi']")).map((e) => e.textContent?.trim() ?? "").find(Boolean) ?? "";
+    const s = emptyStudy(id, txt(art, "ArticleTitle"), "PubMed", `https://pubmed.ncbi.nlm.nih.gov/${id}/`);
+    s.doi = doi; s.journal = txt(art, "Journal ISOAbbreviation") || txt(art, "Journal Title");
+    s.journalFull = txt(art, "Journal Title");
+    const pubDate = art?.querySelector("JournalIssue PubDate");
+    s.year = txt(pubDate, "Year") || yearOf(txt(pubDate, "MedlineDate"));
+    s.authors = Array.from(art?.querySelectorAll("AuthorList Author") ?? []).map((author) =>
+      txt(author, "CollectiveName") || `${txt(author, "LastName")} ${txt(author, "Initials")}`.trim()).filter(Boolean);
+    s.abstract = Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((part) => ({
+      label: part.getAttribute("Label") ?? "", text: part.textContent?.trim() ?? "",
+    }));
+    s.pubTypes = Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).map((part) => part.textContent ?? "");
+    s.volume = txt(art, "JournalIssue Volume"); s.issue = txt(art, "JournalIssue Issue"); s.pages = txt(art, "Pagination MedlinePgn");
+    return s;
+  });
+  return { studies, total };
+}
+
+async function searchEuropePmc(term: string, limit: number) {
+  const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
+  url.search = new URLSearchParams({ query: term, format: "json", pageSize: String(limit), resultType: "core", synonym: "false" }).toString();
+  const data = await json(url);
+  const studies = (data?.resultList?.result ?? []).map((item: any) => {
+    const id = item.pmid ? `PMID:${item.pmid}` : item.pmcid ? `PMCID:${item.pmcid}` : `EPMC:${item.id}`;
+    const s = emptyStudy(id, clean(item.title), "Europe PMC", item.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${item.pmid}/` : item.pmcid ? `https://europepmc.org/articles/${item.pmcid}` : `https://europepmc.org/article/MED/${item.id}`);
+    s.doi = clean(item.doi); s.journal = clean(item.journalInfo?.journal?.medlineAbbreviation || item.journalTitle);
+    s.journalFull = clean(item.journalInfo?.journal?.title || item.journalTitle);
+    s.year = yearOf(item.firstPublicationDate || item.pubYear);
+    s.authors = clean(item.authorString).split(/,\s*/).filter(Boolean);
+    if (item.abstractText) s.abstract = [{ label: "", text: clean(item.abstractText) }];
+    s.pubTypes = (item.pubTypeList?.pubType ?? []).map((v: any) => clean(v));
+    return s;
+  });
+  return { studies, total: Number(data?.hitCount ?? studies.length) };
+}
+
+async function searchOpenAlex(term: string, limit: number) {
+  const url = new URL("https://api.openalex.org/works");
+  url.search = new URLSearchParams({ search: term, per_page: String(limit), select: "id,doi,title,publication_year,authorships,primary_location,abstract_inverted_index,type,biblio" }).toString();
+  const data = await json(url);
+  const studies = (data?.results ?? []).map((item: any) => {
+    const id = String(item.id ?? "").split("/").pop() || "unknown";
+    const doi = clean(item.doi).replace(/^https?:\/\/(dx\.)?doi\.org\//, "");
+    const s = emptyStudy(`OPENALEX:${id}`, clean(item.title), "OpenAlex", doi ? `https://doi.org/${doi}` : clean(item.id));
+    s.doi = doi; s.year = String(item.publication_year ?? "");
+    s.authors = (item.authorships ?? []).map((a: any) => clean(a.author?.display_name)).filter(Boolean);
+    s.journal = clean(item.primary_location?.source?.display_name); s.journalFull = s.journal;
+    const abstract = abstractFromOpenAlex(item.abstract_inverted_index);
+    if (abstract) s.abstract = [{ label: "", text: abstract }];
+    s.pubTypes = [clean(item.type)].filter(Boolean);
+    s.volume = clean(item.biblio?.volume); s.issue = clean(item.biblio?.issue); s.pages = clean(item.biblio?.first_page) && clean(item.biblio?.last_page) ? `${item.biblio.first_page}-${item.biblio.last_page}` : clean(item.biblio?.first_page);
+    return s;
+  });
+  return { studies, total: Number(data?.meta?.count ?? studies.length) };
+}
+
+async function searchCrossref(term: string, limit: number) {
+  const url = new URL("https://api.crossref.org/works");
+  url.search = new URLSearchParams({ query: term, rows: String(limit), select: "DOI,title,author,container-title,published-print,published-online,published,abstract,type,URL,volume,issue,page" }).toString();
+  const data = await json(url);
+  const studies = (data?.message?.items ?? []).map((item: any) => {
+    const doi = clean(item.DOI);
+    const s = emptyStudy(`CROSSREF:${doi || clean(item.URL)}`, clean(item.title?.[0]), "Crossref", doi ? `https://doi.org/${doi}` : clean(item.URL));
+    s.doi = doi; s.authors = (item.author ?? []).map((a: any) => [a.family, a.given].filter(Boolean).join(" ")).filter(Boolean);
+    s.journal = clean(item["container-title"]?.[0]); s.journalFull = s.journal;
+    s.year = String(item["published-print"]?.["date-parts"]?.[0]?.[0] ?? item["published-online"]?.["date-parts"]?.[0]?.[0] ?? item.published?.["date-parts"]?.[0]?.[0] ?? "");
+    if (item.abstract) s.abstract = [{ label: "", text: clean(item.abstract) }];
+    s.pubTypes = [clean(item.type)].filter(Boolean); s.volume = clean(item.volume); s.issue = clean(item.issue); s.pages = clean(item.page);
+    return s;
+  });
+  return { studies, total: Number(data?.message?.["total-results"] ?? studies.length) };
+}
+
+async function searchClinicalTrials(term: string, limit: number) {
+  const url = new URL("https://clinicaltrials.gov/api/v2/studies");
+  url.search = new URLSearchParams({ "query.term": term, pageSize: String(limit), countTotal: "true", format: "json" }).toString();
+  const data = await json(url);
+  const studies = (data?.studies ?? []).map((record: any) => {
+    const p = record.protocolSection ?? {};
+    const id = clean(p.identificationModule?.nctId);
+    const title = clean(p.identificationModule?.briefTitle || p.identificationModule?.officialTitle);
+    const s = emptyStudy(`NCT:${id}`, title, "ClinicalTrials.gov", `https://clinicaltrials.gov/study/${id}`);
+    s.year = yearOf(p.statusModule?.studyFirstPostDateStruct?.date || p.statusModule?.studyFirstSubmitDate);
+    s.journal = "Clinical trial registry"; s.journalFull = "ClinicalTrials.gov";
+    const status = clean(p.statusModule?.overallStatus);
+    const conditions = (p.conditionsModule?.conditions ?? []).map(clean).filter(Boolean);
+    const summary = clean(p.descriptionModule?.briefSummary);
+    s.abstract = summary ? [{ label: "Study summary", text: summary }] : [];
+    s.pubTypes = ["Clinical trial", status, ...conditions].filter(Boolean);
+    return s;
+  });
+  return { studies, total: Number(data?.totalCount ?? studies.length) };
+}
+
+const providers: { source: LiteratureSource; run: (term: string, limit: number) => Promise<{ studies: UnifiedStudy[]; total: number }> }[] = [
+  { source: "PubMed", run: searchPubMed },
+  { source: "Europe PMC", run: searchEuropePmc },
+  { source: "OpenAlex", run: searchOpenAlex },
+  { source: "Crossref", run: searchCrossref },
+  { source: "ClinicalTrials.gov", run: searchClinicalTrials },
+];
+
+function deduplicate(studies: UnifiedStudy[]): UnifiedStudy[] {
+  const seen = new Set<string>();
+  const result: UnifiedStudy[] = [];
+  for (const study of studies) {
+    const doi = normalizeDoi(study.doi);
+    const pmid = study.pmid.match(/^(?:PMID:)?(\d+)$/)?.[1];
+    const pmcid = study.pmid.match(/^(?:PMCID:)?(PMC\d+)$/i)?.[1]?.toUpperCase();
+    const key = doi ? `doi:${doi}` : pmid ? `pmid:${pmid}` : pmcid ? `pmcid:${pmcid}` : `title:${normalizedTitle(study.title)}`;
+    if (!study.title || seen.has(key)) continue;
+    seen.add(key);
+    result.push(study);
+  }
+  return result;
+}
+
+export async function searchAllSources(term: string, limit = 10): Promise<UnifiedSearchResult> {
+  const settled = await Promise.allSettled(providers.map(async (provider) => ({
+    source: provider.source, ...(await provider.run(term, limit)),
+  })));
+  const sources: SourceStatus[] = settled.map((result, index) => result.status === "fulfilled"
+    ? { source: result.value.source, status: "ok", total: result.value.total }
+    : { source: providers[index].source, status: "error", total: 0, error: result.reason instanceof Error ? result.reason.message : "Source unavailable" });
+  const successful = settled.filter((result): result is PromiseFulfilledResult<{ source: LiteratureSource; studies: UnifiedStudy[]; total: number }> => result.status === "fulfilled");
+  if (!successful.length) throw new Error("All literature sources are currently unavailable. No results have been fabricated.");
+  const studies = deduplicate(successful.flatMap((result) => result.value.studies));
+  return { total: studies.length, studies, sources };
+}
