@@ -195,7 +195,7 @@ export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
   const fields: StudyField[] = ["title", "authors", "journal", "journalFull", "year", "doi", "abstract", "pubTypes", "volume", "issue", "pages", "url", "fullTextLinkAvailable"];
   const hasValue = (study: UnifiedStudy, field: StudyField): boolean => {
     const value = study[field];
-    return Array.isArray(value) ? value.length > 0 : typeof value === "string" ? value.trim().length > 0 : false;
+    return Array.isArray(value) ? value.length > 0 : typeof value === "string" ? value.trim().length > 0 : typeof value === "boolean" ? value : false;
   };
   studies.forEach((study) => {
     study.fieldSources = { ...(study.fieldSources ?? {}) };
