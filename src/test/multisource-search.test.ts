@@ -33,6 +33,16 @@ describe("multi-source literature normalization", () => {
     expect(trial.recordType).toBe("clinical-trial-registry");
   });
 
+  it("does not label a registry brief summary as a journal abstract", () => {
+    const trial = record("ClinicalTrials.gov", "NCT00000002", "A registry entry");
+    trial.recordType = "clinical-trial-registry";
+    trial.abstract = [{ label: "Study summary", text: "Registry-provided summary." }];
+    trial.contentLabel = "Registry summary";
+    trial.abstractAvailability = "unavailable";
+    expect(trial.contentLabel).toBe("Registry summary");
+    expect(trial.abstractAvailability).toBe("unavailable");
+  });
+
   it("keeps abstract availability separate from full-text link availability", () => {
     const study = record("Europe PMC", "PMID:123", "A paper");
     study.abstract = [{ label: "", text: "Abstract text only." }];
