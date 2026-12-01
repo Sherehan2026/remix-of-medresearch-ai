@@ -45,6 +45,14 @@ export function StudyCard({ s }: { s: UnifiedStudy }) {
           <button onClick={() => setOpen(!open)} className="text-sm font-medium text-accent">{open ? "Show less" : "Show full abstract"}</button>
         </div>
       ) : <p className="mt-3 text-sm italic text-muted-foreground">No abstract available from this record.</p>}
+      {s.fieldSources && Object.keys(s.fieldSources).length > 0 && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Field provenance: {(["title", "authors", "year", "journal", "doi", "abstract"] as const)
+            .filter((field) => s.fieldSources?.[field])
+            .map((field) => `${field}: ${s.fieldSources?.[field]}`)
+            .join(" · ")}
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
         <span>Primary record: {s.source}</span>{(s.sourcesFoundIn ?? [s.source]).length > 1 && <span>Also indexed in: {(s.sourcesFoundIn ?? [s.source]).filter((source) => source !== s.source).join(", ")}</span>}<span>Source record ID: {s.sourceId}</span>
         {s.doi && <a className="hover:text-accent" href={`https://doi.org/${s.doi}`} target="_blank" rel="noreferrer">DOI: {s.doi}</a>}
