@@ -2,7 +2,7 @@ import type { Study } from "./pubmed";
 
 export type LiteratureSource = "PubMed" | "Europe PMC" | "OpenAlex" | "Crossref" | "ClinicalTrials.gov";
 export type UnifiedStudy = Study & { source: LiteratureSource; sourcesFoundIn?: LiteratureSource[]; sourceId: string; url: string };
-export type SourceStatus = { source: LiteratureSource; status: "ok" | "error"; total: number; error?: string };
+export type SourceStatus = { source: LiteratureSource; status: "ok" | "error"; total: number; error?: string; queryNote?: string };
 export type UnifiedSearchResult = { total: number; studies: UnifiedStudy[]; sources: SourceStatus[] };
 
 const json = async (url: URL): Promise<any> => {
@@ -146,12 +146,12 @@ async function searchClinicalTrials(term: string, limit: number) {
   return { studies, total: Number(data?.totalCount ?? studies.length) };
 }
 
-const providers: { source: LiteratureSource; run: (term: string, limit: number) => Promise<{ studies: UnifiedStudy[]; total: number }> }[] = [
+const providers: { source: LiteratureSource; run: (term: string, limit: number) => Promise<{ studies: UnifiedStudy[]; total: number }>; queryNote?: string }[] = [
   { source: "PubMed", run: searchPubMed },
-  { source: "Europe PMC", run: searchEuropePmc },
-  { source: "OpenAlex", run: searchOpenAlex },
-  { source: "Crossref", run: searchCrossref },
-  { source: "ClinicalTrials.gov", run: searchClinicalTrials },
+  { source: "Europe PMC", run: searchEuropePmc, queryNote: "Query simplified to broad free text; PubMed field tags and Boolean logic are not preserved." },
+  { source: "OpenAlex", run: searchOpenAlex, queryNote: "Query simplified to broad free text; PubMed field tags and Boolean logic are not preserved." },
+  { source: "Crossref", run: searchCrossref, queryNote: "Query simplified to broad free text; PubMed field tags and Boolean logic are not preserved." },
+  { source: "ClinicalTrials.gov", run: searchClinicalTrials, queryNote: "Query simplified to broad free text; these are registered trials, not published articles." },
 ];
 
 export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
@@ -173,8 +173,10 @@ export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
     if (strong.length) return strong;
     const title = normalizedTitle(study.title);
     // Short/generic titles (e.g. "Editorial", "Correction") are unsafe deduplication keys.
-    return title.length >= 36 && title.split(" ").length >= 6
-      ? ["title:" + title]
+    const firstAuthor = normalizedTitle(study.authors[0] ?? "");
+    // Title-only matching can collapse distinct studies; require year and first author too.
+    return title.length >= 36 && title.split(" ").length >= 6 && study.year && firstAuthor
+      ? ["title-author-year:" + title + "|" + firstAuthor + "|" + study.year]
       : ["source-record:" + study.source + ":" + study.sourceId];
   });
   identifiers.forEach((keys, index) => keys.forEach((key) => {
@@ -206,8 +208,8 @@ export async function searchAllSources(term: string, limit = 10): Promise<Unifie
     source: provider.source, ...(await provider.run(term, limit)),
   })));
   const sources: SourceStatus[] = settled.map((result, index) => result.status === "fulfilled"
-    ? { source: result.value.source, status: "ok", total: result.value.total }
-    : { source: providers[index].source, status: "error", total: 0, error: result.reason instanceof Error ? result.reason.message : "Source unavailable" });
+    ? { source: result.value.source, status: "ok", total: result.value.total, queryNote: providers[index].queryNote }
+    : { source: providers[index].source, status: "error", total: 0, error: result.reason instanceof Error ? result.reason.message : "Source unavailable", queryNote: providers[index].queryNote });
   const successful = settled.filter((result): result is PromiseFulfilledResult<{ source: LiteratureSource; studies: UnifiedStudy[]; total: number }> => result.status === "fulfilled");
   if (!successful.length) throw new Error("All literature sources are currently unavailable. No results have been fabricated.");
   const studies = deduplicateStudies(successful.flatMap((result) => result.value.studies));
