@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deduplicateStudies, type UnifiedStudy } from "@/lib/multisource-search";
+import { vancouver } from "@/lib/pubmed";
 
 const record = (
   source: UnifiedStudy["source"],
@@ -27,6 +28,20 @@ const record = (
 });
 
 describe("multi-source literature normalization", () => {
+  it("formats ClinicalTrials.gov identifiers without falsely labeling them as PMIDs", () => {
+    const trial = record("ClinicalTrials.gov", "NCT: NCT00000001", "A registered trial");
+    expect(vancouver(trial)).toContain("ClinicalTrials.gov Identifier");
+    expect(vancouver(trial)).not.toContain("PMID:");
+  });
+
+  it("does not append a PMID label to Crossref or OpenAlex identifiers", () => {
+    const crossref = record("Crossref", "CROSSREF:10.1000/example", "A published study", "10.1000/example");
+    const openAlex = record("OpenAlex", "OPENALEX:W123", "Another published study", "10.1000/another");
+    expect(vancouver(crossref)).toContain("doi:10.1000/example");
+    expect(vancouver(crossref)).not.toContain("PMID:");
+    expect(vancouver(openAlex)).not.toContain("PMID:");
+  });
+
   it("preserves source records that have no usable title", () => {
     const missingTitle = record("Crossref", "10.1000/no-title", "Untitled record");
     const normal = record("PubMed", "456", "A separate clinical study");
