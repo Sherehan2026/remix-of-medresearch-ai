@@ -156,20 +156,42 @@ const providers: { source: LiteratureSource; run: (term: string, limit: number) 
 
 export function deduplicateStudies(studies: UnifiedStudy[]): UnifiedStudy[] {
   const parent = studies.map((_, index) => index);
+  const identities = studies.map((study) => {
+    const doi = normalizeDoi(study.doi);
+    const pmid = study.pmid.match(/^(?:PMID:)?(\d+)$/)?.[1];
+    const pmcid = study.pmid.match(/^(?:PMCID:)?(PMC\d+)$/i)?.[1]?.toUpperCase();
+    return {
+      doi: new Set(doi ? [doi] : []),
+      pmid: new Set(pmid ? [pmid] : []),
+      pmcid: new Set(pmcid ? [pmcid] : []),
+    };
+  });
   const find = (index: number): number => {
     if (parent[index] !== index) parent[index] = find(parent[index]);
     return parent[index];
   };
-  const union = (left: number, right: number) => {
+  const union = (left: number, right: number): boolean => {
     const a = find(left), b = find(right);
-    if (a !== b) parent[b] = a;
+    if (a === b) return true;
+    const conflicts = (key: "doi" | "pmid" | "pmcid") =>
+      identities[a][key].size > 0 && identities[b][key].size > 0 &&
+      ![...identities[a][key]].some((value) => identities[b][key].has(value));
+    // Never merge records when any populated strong identifier contradicts another.
+    if (conflicts("doi") || conflicts("pmid") || conflicts("pmcid")) return false;
+    parent[b] = a;
+    for (const key of ["doi", "pmid", "pmcid"] as const) {
+      for (const value of identities[b][key]) identities[a][key].add(value);
+    }
+    return true;
   };
   const owners = new Map<string, number>();
-  const identifiers = studies.map((study) => {
-    const doi = normalizeDoi(study.doi);
-    const pmid = study.pmid.match(/^(?:PMID:)?(\d+)$/)?.[1];
-    const pmcid = study.pmid.match(/^(?:PMCID:)?(PMC\d+)$/i)?.[1]?.toUpperCase();
-    const strong = [doi && "doi:" + doi, pmid && "pmid:" + pmid, pmcid && "pmcid:" + pmcid].filter(Boolean) as string[];
+  const identifiers = studies.map((study, index) => {
+    const identity = identities[index];
+    const strong = [
+      ...[...identity.doi].map((value) => "doi:" + value),
+      ...[...identity.pmid].map((value) => "pmid:" + value),
+      ...[...identity.pmcid].map((value) => "pmcid:" + value),
+    ];
     if (strong.length) return strong;
     const title = normalizedTitle(study.title);
     // Short/generic titles (e.g. "Editorial", "Correction") are unsafe deduplication keys.
