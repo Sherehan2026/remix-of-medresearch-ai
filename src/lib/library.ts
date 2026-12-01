@@ -96,7 +96,6 @@ export async function toggleSaved(study: Study) {
   if (!auth.user) throw new Error("Sign in to save references to your account.");
   const { data: rows, error: findError } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
   if (findError) throw findError;
-  const identity = savedStudyIdentity(study);
   const existing = (rows ?? []).find((row) => savedStudyMatches(decodeSavedStudy(row), study));
   if (existing) {
     const { error } = await supabase.from("saved_studies").delete().eq("id", existing.id).eq("user_id", auth.user.id);
@@ -123,11 +122,11 @@ export async function removeSaved(study: Study) {
   const { data: rows, error: findError } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
   if (findError) throw findError;
   const identity = savedStudyIdentity(study);
-  const existing = (rows ?? []).find((row) => savedStudyIdentity(decodeSavedStudy(row)) === identity);
+  const existing = (rows ?? []).find((row) => savedStudyMatches(decodeSavedStudy(row), study));
   if (!existing) return;
   const { error } = await supabase.from("saved_studies").delete().eq("id", existing.id).eq("user_id", auth.user.id);
   if (error) throw error;
-  cache = cache.filter((item) => savedStudyIdentity(item) !== identity);
+  cache = cache.filter((item) => !savedStudyMatches(item, study));
   loaded = true;
   emit();
 }
