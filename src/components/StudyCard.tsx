@@ -37,7 +37,7 @@ export function StudyCard({ s }: { s: UnifiedStudy }) {
         </div>
       ) : <p className="mt-3 text-sm italic text-muted-foreground">No abstract available from this record.</p>}
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
-        <span>Source: {s.source}</span><span>Record: {s.sourceId}</span>
+        <span>Source: {s.source}</span>{s.sourcesFoundIn.length > 1 && <span>Also indexed in: {s.sourcesFoundIn.filter((source) => source !== s.source).join(", ")}</span>}<span>Record: {s.sourceId}</span>
         {s.doi && <a className="hover:text-accent" href={`https://doi.org/${s.doi}`} target="_blank" rel="noreferrer">DOI: {s.doi}</a>}
         <a className="inline-flex items-center gap-1 font-medium text-accent" href={s.url} target="_blank" rel="noreferrer">
           View at source <ExternalLink className="h-3 w-3" />
