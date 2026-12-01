@@ -2,17 +2,18 @@ import { describe, expect, it } from "vitest";
 import { deduplicateStudies, type UnifiedStudy } from "@/lib/multisource-search";
 
 const record = (source: UnifiedStudy["source"], sourceId: string, title: string, doi = "", pmid = sourceId): UnifiedStudy => ({
-  source, sourceId, pmid, title, doi, url: "https://example.org/record", authors: [], journal: "", journalFull: "",
+  source, sourcesFoundIn: [source], sourceId, pmid, title, doi, url: "https://example.org/record", authors: [], journal: "", journalFull: "",
   year: "2024", volume: "", issue: "", pages: "", abstract: [], pubTypes: [],
 });
 
 describe("multi-source literature normalization", () => {
-  it("deduplicates records by DOI across databases", () => {
+  it("deduplicates records by DOI and retains both source labels", () => {
     const records = [
       record("PubMed", "123", "A clinical study", "10.1000/ABC", "123"),
       record("Europe PMC", "PMID:123", "A clinical study", "https://doi.org/10.1000/abc", "PMID:123"),
     ];
     expect(deduplicateStudies(records)).toHaveLength(1);
+    expect(deduplicateStudies(records)[0].sourcesFoundIn).toEqual(["PubMed", "Europe PMC"]);
   });
 
   it("deduplicates records by PMID when DOI is unavailable", () => {
