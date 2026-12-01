@@ -3,7 +3,7 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
 import { AlertCircle, Loader2, Search } from "lucide-react";
-import { searchPubMed } from "@/lib/pubmed";
+import { searchAllSources } from "@/lib/multisource-search";
 import { StudyCard } from "@/components/StudyCard";
 import { PageHeader } from "@/components/AppShell";
 
@@ -14,7 +14,7 @@ export const Route = createFileRoute("/search")({
   head: () => ({
     meta: [
       { title: "Search Studies — MedResearch AI" },
-      { name: "description", content: "Search real PubMed publications by topic or clinical question." },
+      { name: "description", content: "Search biomedical literature and clinical trial registries across multiple sources." },
       { property: "og:title", content: "Search Studies — MedResearch AI" },
       { property: "og:description", content: "Search real PubMed publications by topic or clinical question." },
       { property: "og:type", content: "website" },
@@ -31,8 +31,8 @@ function SearchPage() {
   const navigate = useNavigate({ from: "/search" });
   const [input, setInput] = useState(q);
   const { data, isFetching, error, refetch } = useQuery({
-    queryKey: ["pubmed", q, page],
-    queryFn: () => searchPubMed(q, (page - 1) * PAGE, PAGE),
+    queryKey: ["literature", q, page],
+    queryFn: () => searchAllSources(q, PAGE),
     enabled: q.trim().length > 0,
     placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
@@ -47,7 +47,7 @@ function SearchPage() {
 
   return (
     <div>
-      <PageHeader title="Search Studies" sub="Enter a topic or research question. Results come live from PubMed." />
+      <PageHeader title="Search Studies" sub="Enter a topic or research question. Search across PubMed, Europe PMC, OpenAlex, Crossref and ClinicalTrials.gov." />
       <form onSubmit={(e) => { e.preventDefault(); go(input); }} className="flex gap-2">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -67,12 +67,12 @@ function SearchPage() {
       )}
 
       {q && isFetching && !data && (
-        <div className="mt-10 flex items-center justify-center gap-2 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Searching PubMed…</div>
+        <div className="mt-10 flex items-center justify-center gap-2 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Searching scientific sources…</div>
       )}
       {q && error && (
         <div className="mt-6 flex gap-3 rounded-md border border-destructive/30 p-4 text-sm">
           <AlertCircle className="h-5 w-5 shrink-0 text-destructive" />
-          <div><p className="font-medium">Couldn't reach PubMed.</p><p className="text-muted-foreground">{(error as Error).message || "Check your connection and try again."}</p>
+          <div><p className="font-medium">Couldn't complete literature search.</p><p className="text-muted-foreground">{(error as Error).message || "Check your connection and try again."}</p>
             <button onClick={() => refetch()} className="mt-2 font-medium text-accent">Retry</button></div>
         </div>
       )}
@@ -84,15 +84,15 @@ function SearchPage() {
             </div>
           )}
           <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-            {data.total.toLocaleString()} results for “{data.broadened ? data.usedTerm : q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
+            {data.total.toLocaleString()} unique records returned for “{q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
           </p>
           {data.studies.length === 0 ? (
             <div className="rounded-lg border p-6 text-center">
-              <p className="font-medium">No studies found.</p>
-              <p className="mt-1 text-sm text-muted-foreground">Try fewer or broader terms, check spelling, or use synonyms (e.g. “MI” → “myocardial infarction”).</p>
+              <p className="font-medium">No records found in the sources that responded.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Try alternative terms or synonyms. Source coverage varies by database.</p>
             </div>
           ) : (
-            <div className="space-y-4">{data.studies.map((s) => <StudyCard key={s.pmid} s={s} />)}</div>
+            <div className="space-y-4">{data.studies.slice((page - 1) * PAGE, page * PAGE).map((s) => <StudyCard key={`${s.source}:${s.sourceId}`} s={s} />)}</div>
           )}
           {pages > 1 && (
             <div className="mt-6 flex items-center justify-center gap-3 text-sm">
