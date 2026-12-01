@@ -121,7 +121,6 @@ export async function removeSaved(study: Study) {
   if (!auth.user) throw new Error("Sign in to manage saved references.");
   const { data: rows, error: findError } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
   if (findError) throw findError;
-  const identity = savedStudyIdentity(study);
   const existing = (rows ?? []).find((row) => savedStudyMatches(decodeSavedStudy(row), study));
   if (!existing) return;
   const { error } = await supabase.from("saved_studies").delete().eq("id", existing.id).eq("user_id", auth.user.id);
