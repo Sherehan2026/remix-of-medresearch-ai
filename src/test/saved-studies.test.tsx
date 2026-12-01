@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudyCard } from "@/components/StudyCard";
-import { decodeSavedStudy, savedStudyUrl, useSaved } from "@/lib/library";
+import { decodeSavedStudy, savedStudyIdentity, savedStudyUrl, useSaved } from "@/lib/library";
 import type { Study } from "@/lib/pubmed";
 import type { UnifiedStudy } from "@/lib/multisource-search";
 
@@ -59,6 +59,25 @@ describe("source-aware saved study URLs", () => {
   });
   it("uses PubMed URL only for numeric PMID", () => {
     expect(savedStudyUrl({ ...study, pmid: "123456" })).toBe("https://pubmed.ncbi.nlm.nih.gov/123456/");
+  });
+});
+
+
+describe("stable saved-study identity", () => {
+  it("uses normalized DOI across source-specific identifiers", () => {
+    const a = { ...study, pmid: "123456", doi: "https://doi.org/10.1000/ABC" } as Study;
+    const b = { ...study, pmid: "CROSSREF:10.1000/abc", doi: "10.1000/abc" } as Study;
+    expect(savedStudyIdentity(a)).toBe("doi:10.1000/abc");
+    expect(savedStudyIdentity(a)).toBe(savedStudyIdentity(b));
+  });
+  it("uses PMID and PMCID for records without DOI", () => {
+    expect(savedStudyIdentity({ ...study, pmid: "PMID:123456", doi: "" })).toBe("pmid:123456");
+    expect(savedStudyIdentity({ ...study, pmid: "pmc1234567", doi: "" })).toBe("pmcid:PMC1234567");
+  });
+  it("keeps source-local identifiers separate across databases", () => {
+    const a = { ...study, pmid: "W123", doi: "", source: "OpenAlex", sourceId: "W123" } as UnifiedStudy;
+    const b = { ...study, pmid: "W123", doi: "", source: "Crossref", sourceId: "W123" } as UnifiedStudy;
+    expect(savedStudyIdentity(a)).not.toBe(savedStudyIdentity(b));
   });
 });
 
