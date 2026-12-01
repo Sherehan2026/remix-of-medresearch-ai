@@ -80,7 +80,18 @@ function SearchPage() {
         <div className="mt-6">
           <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
             {data.total.toLocaleString()} unique records collected so far for “{q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
-          </p>
+          </p>          {data.sources.some((source) => source.status === "error") && (
+            <div role="status" className="mb-3 rounded-md border border-amber-500/40 p-3 text-sm">
+              Some databases did not respond. Results include only successful sources; unavailable sources are listed below.
+            </div>
+          )}
+          <div className="mb-4 flex flex-wrap gap-2" aria-label="Database search status">
+            {data.sources.map((source) => (
+              <span key={source.source} className="rounded-md border px-2 py-1 text-xs">
+                {source.source}: {source.status === "ok" ? source.total.toLocaleString() + " matches" : "Unavailable (" + (source.error ?? "request failed") + ")" }
+              </span>
+            ))}
+          </div>
           {data.studies.length === 0 ? (
             <div className="rounded-lg border p-6 text-center">
               <p className="font-medium">No records found in the sources that responded.</p>
