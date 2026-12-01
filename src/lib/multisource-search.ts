@@ -148,7 +148,7 @@ async function searchClinicalTrials(term: string, limit: number) {
 
 const providers: { source: LiteratureSource; run: (term: string, limit: number) => Promise<{ studies: UnifiedStudy[]; total: number }>; queryNote?: string }[] = [
   { source: "PubMed", run: searchPubMed },
-  { source: "Europe PMC", run: searchEuropePmc, queryNote: "Query simplified to broad free text; PubMed field tags and Boolean logic are not preserved." },
+  { source: "Europe PMC", run: searchEuropePmc, queryNote: "PubMed field tags are removed; Boolean operators remain in the submitted query, but PubMed field-specific semantics are not preserved." },
   { source: "OpenAlex", run: searchOpenAlex, queryNote: "Query simplified to broad free text; PubMed field tags and Boolean logic are not preserved." },
   { source: "Crossref", run: searchCrossref, queryNote: "Query simplified to broad free text; PubMed field tags and Boolean logic are not preserved." },
   { source: "ClinicalTrials.gov", run: searchClinicalTrials, queryNote: "Query simplified to broad free text; these are registered trials, not published articles." },
