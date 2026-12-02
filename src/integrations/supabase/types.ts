@@ -14,6 +14,27 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_access_blocks: {
+        Row: {
+          feature: string
+          message: string
+          status: number
+          updated_at: string
+        }
+        Insert: {
+          feature: string
+          message: string
+          status: number
+          updated_at?: string
+        }
+        Update: {
+          feature?: string
+          message?: string
+          status?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       research_projects: {
         Row: {
           created_at: string | null
