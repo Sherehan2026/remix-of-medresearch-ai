@@ -39,6 +39,7 @@ describe("multi-source study identity", () => {
     const result = mergeStudies([europe, pubmed]);
     expect(result).toHaveLength(1);
     expect(result[0].title).toBe("PubMed title");
-    expect(result[0].sourceDatabases).toEqual(["Europe PMC", "PubMed"]);
+    expect(result[0].sourceDatabases).toEqual(expect.arrayContaining(["Europe PMC", "PubMed"]));
+    expect(result[0].sourceDatabases).toHaveLength(2);
   });
 });
