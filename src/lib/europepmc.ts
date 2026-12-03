@@ -65,6 +65,22 @@ function mapRecord(record: EuropePMCRecord): Study {
     sourceDatabases: ["Europe PMC"],
     sourceIdentifiers: id ? [{ source, id }] : [],
     fullTextUrl: fullText || "",
+    fieldSources: {
+      ...(record.title?.trim() ? { title: "Europe PMC" } : {}),
+      ...(authors.length ? { authors: "Europe PMC" } : {}),
+      ...(record.journalInfo?.journal?.isoabbreviation || record.journalTitle || record.journalInfo?.journal?.title ? { journal: "Europe PMC" } : {}),
+      ...(record.journalInfo?.journal?.title || record.journalTitle ? { journalFull: "Europe PMC" } : {}),
+      ...(record.pubYear ? { year: "Europe PMC" } : {}),
+      ...(record.firstPublicationDate ? { publicationDate: "Europe PMC" } : {}),
+      ...(record.volume ? { volume: "Europe PMC" } : {}),
+      ...(record.issue ? { issue: "Europe PMC" } : {}),
+      ...(record.pageInfo ? { pages: "Europe PMC" } : {}),
+      ...(record.doi ? { doi: "Europe PMC" } : {}),
+      ...(record.abstractText?.trim() ? { abstract: "Europe PMC" } : {}),
+      ...(record.pubTypeList?.pubType?.length ? { pubTypes: "Europe PMC" } : {}),
+      ...(record.pmcid ? { pmcid: "Europe PMC" } : {}),
+      ...(fullText ? { fullTextUrl: "Europe PMC" } : {}),
+    },
   };
 }
 
