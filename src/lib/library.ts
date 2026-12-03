@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Study } from "./pubmed";
 import { studyIdentity } from "./study-identity";
+import { fetchAllPages } from "./saved-pagination";
 
 const listeners = new Set<() => void>();
 let cache: Study[] = [];
@@ -12,13 +13,7 @@ const EMPTY: Study[] = [];
 function emit() { listeners.forEach((listener) => listener()); }
 
 async function fetchAllSavedRows(userId: string) {
-  const pageSize = 500;
-  const rows: Awaited<ReturnType<typeof fetchSavedRowsPage>> = [];
-  for (let offset = 0; ; offset += pageSize) {
-    const page = await fetchSavedRowsPage(userId, offset, pageSize);
-    rows.push(...page);
-    if (page.length < pageSize) return rows;
-  }
+  return fetchAllPages((offset, limit) => fetchSavedRowsPage(userId, offset, limit), 500);
 }
 async function fetchSavedRowsPage(userId: string, offset: number, pageSize: number) {
   const { data, error } = await supabase.from("saved_studies").select("*")
