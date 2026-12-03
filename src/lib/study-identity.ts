@@ -60,7 +60,14 @@ export function mergeStudies(records: Study[]): Study[] {
   return [...groups.values()];
 }
 
+function identifiers(study: Study): { source: string; id: string }[] {
+  if (study.sourceIdentifiers?.length) return study.sourceIdentifiers;
+  return study.sourceId ? [{ source: study.source ?? "unknown", id: study.sourceId }] : [];
+}
+
 function combine(preferred: Study, other: Study): Study {
+  const sourceIdentifiers = [...identifiers(preferred), ...identifiers(other)];
+  const uniqueIdentifiers = [...new Map(sourceIdentifiers.map((item) => [`${item.source}:${item.id}`, item])).values()];
   return {
     ...other,
     ...preferred,
@@ -70,5 +77,6 @@ function combine(preferred: Study, other: Study): Study {
     abstract: preferred.abstract.length ? preferred.abstract : other.abstract,
     authors: preferred.authors.length ? preferred.authors : other.authors,
     sourceDatabases: [...new Set([...(preferred.sourceDatabases ?? [preferred.source ?? "unknown"]), ...(other.sourceDatabases ?? [other.source ?? "unknown"])])],
+    sourceIdentifiers: uniqueIdentifiers,
   };
 }
