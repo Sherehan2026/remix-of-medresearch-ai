@@ -42,14 +42,35 @@ export function mergeStudies(records: Study[]): Study[] {
     const b = find(right);
     if (a !== b) parent[b] = a;
   };
-  const ownerByAlias = new Map<string, number>();
+  // Build alias groups first. If one DOI or source-native identifier is attached
+  // to multiple distinct PMIDs, treat that alias as ambiguous and never use it to merge.
+  const indicesByAlias = new Map<string, number[]>();
   records.forEach((record, index) => {
     for (const alias of aliases(record)) {
-      const owner = ownerByAlias.get(alias);
-      if (owner !== undefined) union(index, owner);
-      else ownerByAlias.set(alias, index);
+      const indices = indicesByAlias.get(alias) ?? [];
+      indices.push(index);
+      indicesByAlias.set(alias, indices);
     }
   });
+
+  const pmidsByRoot = records.map((record) => new Set(record.pmid?.trim() ? [record.pmid.trim()] : []));
+  const unionSafely = (left: number, right: number) => {
+    const a = find(left);
+    const b = find(right);
+    if (a === b) return;
+    const aPmids = pmidsByRoot[a];
+    const bPmids = pmidsByRoot[b];
+    // Never collapse two records/groups that assert different PubMed identities.
+    if ([...aPmids].some((pmid) => [...bPmids].some((other) => other !== pmid))) return;
+    parent[b] = a;
+    for (const pmid of bPmids) aPmids.add(pmid);
+  };
+
+  for (const [alias, indices] of indicesByAlias) {
+    const distinctPmids = new Set(indices.map((index) => records[index].pmid?.trim()).filter((pmid): pmid is string => Boolean(pmid)));
+    if (distinctPmids.size > 1) continue;
+    for (let i = 1; i < indices.length; i += 1) unionSafely(indices[0], indices[i]);
+  }
 
   const groups = new Map<number, Study>();
   records.forEach((record, index) => {
