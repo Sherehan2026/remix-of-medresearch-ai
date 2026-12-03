@@ -17,10 +17,14 @@ export function studyIdentity(study: Study): string {
 }
 
 function aliases(study: Study): string[] {
+  const nativeIds = [
+    ...(study.sourceIdentifiers ?? []),
+    ...(study.sourceId ? [{ source: study.source ?? "unknown", id: study.sourceId }] : []),
+  ];
   return [...new Set([
     study.pmid ? `pmid:${study.pmid.trim()}` : "",
     study.doi ? `doi:${normalizeDoi(study.doi)}` : "",
-    study.sourceId ? `${study.source ?? "unknown"}:${study.sourceId}` : "",
+    ...nativeIds.map(({ source, id }) => id ? `${source}:${id}` : ""),
   ].filter(Boolean))];
 }
 
