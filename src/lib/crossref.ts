@@ -1,0 +1,95 @@
+/**
+ * Crossref DOI metadata lookup.
+ * This is a metadata-enrichment adapter, not a literature-search source.
+ * Returned fields remain source-attributed and are never treated as verified
+ * clinical evidence by themselves.
+ */
+const CROSSREF_API = "https://api.crossref.org/works/";
+
+type CrossrefWork = {
+  DOI?: string;
+  title?: string[];
+  author?: { given?: string; family?: string; name?: string }[];
+  "container-title"?: string[];
+  publisher?: string;
+  published?: { "date-parts"?: number[][] };
+  "published-print"?: { "date-parts"?: number[][] };
+  "published-online"?: { "date-parts"?: number[][] };
+  volume?: string;
+  issue?: string;
+  page?: string;
+  type?: string;
+  URL?: string;
+};
+
+type CrossrefResponse = { status?: string; message?: CrossrefWork };
+
+export type CrossrefMetadata = {
+  doi: string;
+  title?: string;
+  authors: string[];
+  journal?: string;
+  publisher?: string;
+  publicationDate?: string;
+  year?: string;
+  volume?: string;
+  issue?: string;
+  pages?: string;
+  type?: string;
+  source: "Crossref";
+  sourceUrl: string;
+};
+
+export function normalizeDoi(value: string): string {
+  const doi = value.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "").replace(/^doi:\s*/i, "");
+  if (!/^10\.\d{4,9}\/\S+$/i.test(doi)) {
+    throw new Error("A valid DOI is required.");
+  }
+  return doi;
+}
+
+function dateString(work: CrossrefWork): string | undefined {
+  const parts = work.published?.["date-parts"]?.[0]
+    ?? work["published-print"]?.["date-parts"]?.[0]
+    ?? work["published-online"]?.["date-parts"]?.[0];
+  if (!parts?.length || !Number.isInteger(parts[0])) return undefined;
+  return parts.map((part) => String(part).padStart(2, "0")).join("-");
+}
+
+export async function lookupCrossrefDoi(value: string): Promise<CrossrefMetadata> {
+  const doi = normalizeDoi(value);
+  const sourceUrl = `${CROSSREF_API}${encodeURIComponent(doi)}`;
+  const response = await fetch(sourceUrl, { headers: { Accept: "application/json" } });
+  if (response.status === 404) throw new Error("Crossref has no metadata record for this DOI.");
+  if (!response.ok) throw new Error(`Crossref DOI lookup failed (HTTP ${response.status}).`);
+
+  const payload = await response.json() as CrossrefResponse;
+  const work = payload.message;
+  if (!work?.DOI) throw new Error("Crossref returned no verifiable DOI metadata.");
+  const returnedDoi = normalizeDoi(work.DOI);
+  if (returnedDoi.toLowerCase() !== doi.toLowerCase()) {
+    throw new Error("Crossref returned metadata for a different DOI; the record was rejected.");
+  }
+
+  const date = dateString(work);
+  const authors = (work.author ?? [])
+    .map((author) => author.name || [author.given, author.family].filter(Boolean).join(" "))
+    .map((name) => name.trim())
+    .filter(Boolean);
+
+  return {
+    doi: returnedDoi,
+    title: work.title?.[0]?.trim() || undefined,
+    authors,
+    journal: work["container-title"]?.[0] || undefined,
+    publisher: work.publisher || undefined,
+    publicationDate: date,
+    year: date?.slice(0, 4),
+    volume: work.volume,
+    issue: work.issue,
+    pages: work.page,
+    type: work.type,
+    source: "Crossref",
+    sourceUrl,
+  };
+}
