@@ -41,5 +41,9 @@ describe("multi-source study identity", () => {
     expect(result[0].title).toBe("PubMed title");
     expect(result[0].sourceDatabases).toEqual(expect.arrayContaining(["Europe PMC", "PubMed"]));
     expect(result[0].sourceDatabases).toHaveLength(2);
+    expect(result[0].sourceIdentifiers).toEqual(expect.arrayContaining([
+      { source: "Europe PMC", id: "PMC:1" },
+      { source: "PubMed", id: "12345" },
+    ]));
   });
 });
