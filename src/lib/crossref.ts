@@ -56,8 +56,11 @@ function dateString(work: CrossrefWork): string | undefined {
   return parts.map((part) => String(part).padStart(2, "0")).join("-");
 }
 
-export async function lookupCrossrefDoi(value: string): Promise<CrossrefMetadata> {
-  const doi = normalizeDoi(value);
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const metadataCache = new Map<string, { expiresAt: number; value: CrossrefMetadata }>();
+const pendingLookups = new Map<string, Promise<CrossrefMetadata>>();
+
+async function fetchCrossrefMetadata(doi: string): Promise<CrossrefMetadata> {
   const sourceUrl = `${CROSSREF_API}${encodeURIComponent(doi)}`;
   const response = await fetch(sourceUrl, { headers: { Accept: "application/json" } });
   if (response.status === 404) throw new Error("Crossref has no metadata record for this DOI.");
@@ -99,4 +102,24 @@ export async function lookupCrossrefDoi(value: string): Promise<CrossrefMetadata
     source: "Crossref",
     sourceUrl,
   };
+}
+
+export async function lookupCrossrefDoi(value: string): Promise<CrossrefMetadata> {
+  const doi = normalizeDoi(value);
+  const key = doi.toLowerCase();
+  const cached = metadataCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  if (cached) metadataCache.delete(key);
+
+  const pending = pendingLookups.get(key);
+  if (pending) return pending;
+
+  const request = fetchCrossrefMetadata(doi)
+    .then((metadata) => {
+      metadataCache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, value: metadata });
+      return metadata;
+    })
+    .finally(() => pendingLookups.delete(key));
+  pendingLookups.set(key, request);
+  return request;
 }
