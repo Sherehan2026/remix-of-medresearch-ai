@@ -15,6 +15,7 @@ type EuropePMCRecord = {
   journalTitle?: string;
   journalInfo?: { journal?: { title?: string; isoabbreviation?: string } };
   pubYear?: string;
+  firstPublicationDate?: string;
   abstractText?: string;
   pubTypeList?: { pubType?: string[] };
   pageInfo?: string;
@@ -46,6 +47,7 @@ function mapRecord(record: EuropePMCRecord): Study {
     journal: record.journalInfo?.journal?.isoabbreviation || record.journalTitle || record.journalInfo?.journal?.title || "",
     journalFull: record.journalInfo?.journal?.title || record.journalTitle || "",
     year: record.pubYear || "",
+    publicationDate: record.firstPublicationDate || "",
     volume: record.volume || "",
     issue: record.issue || "",
     pages: record.pageInfo || "",
@@ -53,7 +55,7 @@ function mapRecord(record: EuropePMCRecord): Study {
     abstract,
     pubTypes: record.pubTypeList?.pubType || [],
     source: "Europe PMC",
-    sourceId: id,
+    sourceId: `${source}:${id}`,
     pmcid: record.pmcid || "",
     url: record.pmid
       ? `https://pubmed.ncbi.nlm.nih.gov/${record.pmid}/`
