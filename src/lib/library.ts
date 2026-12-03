@@ -7,6 +7,7 @@ const listeners = new Set<() => void>();
 let cache: Study[] = [];
 let loaded = false;
 let loading: Promise<void> | null = null;
+let loadGeneration = 0;
 const EMPTY: Study[] = [];
 function emit() { listeners.forEach((listener) => listener()); }
 
@@ -22,10 +23,21 @@ function decodeStudy(row: { pmid: string | null; title: string; authors: string 
   };
 }
 async function loadSaved() {
+  const generation = loadGeneration;
   const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) { cache = []; loaded = true; emit(); return; }
-  const { data, error } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
+  if (!auth.user) {
+    if (generation !== loadGeneration) return;
+    cache = []; loaded = true; emit(); return;
+  }
+  const userId = auth.user.id;
+  const { data, error } = await supabase.from("saved_studies").select("*").eq("user_id", userId).order("created_at", { ascending: false });
   if (error) throw error;
+
+  // A sign-out or account switch may happen while the database request is in flight.
+  // Never publish one account's result into another account's in-memory cache.
+  const { data: currentAuth } = await supabase.auth.getUser();
+  if (generation !== loadGeneration || currentAuth.user?.id !== userId) return;
+
   cache = (data ?? []).map(decodeStudy).filter((study) => Boolean(study.pmid || study.doi || study.sourceId));
   loaded = true; emit();
 }
@@ -38,6 +50,7 @@ export function useSaved() {
     listeners.add(listener); void ensureLoaded();
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT" || event === "SIGNED_IN" || event === "USER_UPDATED") {
+        loadGeneration += 1;
         cache = []; loaded = false; loading = null; emit();
         if (session?.user) void Promise.resolve().then(() => ensureLoaded());
       }
