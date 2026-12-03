@@ -3,14 +3,14 @@ import type { Study } from "./pubmed";
 /** Stable identity without inventing identifiers: PMID, then DOI, then source-native ID. */
 export function studyIdentity(study: Study): string {
   if (study.pmid) return `pmid:${study.pmid}`;
-  if (study.doi) return `doi:${study.doi.trim().toLowerCase().replace(/^https?:\\/\\/(dx\\.)?doi\\.org\\//, "")}`;
+  if (study.doi) return `doi:${study.doi.trim().toLowerCase().replace(/^https?:\\/\\/(?:dx\\.)?doi\\.org\\//i, "")}`;
   return `${study.source ?? "unknown"}:${study.sourceId ?? ""}`;
 }
 
 function aliases(study: Study): string[] {
   const values = [
     study.pmid ? `pmid:${study.pmid.trim()}` : "",
-    study.doi ? `doi:${study.doi.trim().toLowerCase().replace(/^https?:\\/\\/(dx\\.)?doi\\.org\\//, "")}` : "",
+    study.doi ? `doi:${study.doi.trim().toLowerCase().replace(/^https?:\\/\\/(?:dx\\.)?doi\\.org\\//i, "")}` : "",
     study.sourceId ? `${study.source ?? "unknown"}:${study.sourceId}` : "",
   ];
   return [...new Set(values.filter(Boolean))];
