@@ -54,8 +54,14 @@ export async function fetchPmcFullText(value: string): Promise<PmcFullText> {
 
   const payload = await response.json() as BioCResponse;
   const documents = payload.flatMap((collection) => collection.documents ?? []);
-  const document = documents.find((item) => item.id === pmcid || item.id === pmcid.slice(3)) ?? documents[0];
-  if (!document || !Array.isArray(document.passages)) {
+  const document = documents.find((item) => {
+    const returnedId = typeof item.id === "string" ? item.id.trim().toUpperCase() : "";
+    return returnedId === pmcid || returnedId === pmcid.slice(3);
+  });
+  if (!document) {
+    throw new Error(`PMC returned no BioC document matching the requested identifier ${pmcid}; article text could not be verified.`);
+  }
+  if (!Array.isArray(document.passages)) {
     throw new Error("PMC returned an unexpected BioC response; no article text could be verified.");
   }
 
