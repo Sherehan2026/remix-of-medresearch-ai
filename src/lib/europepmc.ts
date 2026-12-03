@@ -40,7 +40,7 @@ function mapRecord(record: EuropePMCRecord): Study {
   const authors = record.authorList?.author?.map((author) => author.fullName || "").filter(Boolean)
     ?? (record.authorString ? record.authorString.split(",").map((name) => name.trim()).filter(Boolean) : []);
   return {
-    pmid: record.pmid || (source === "MED" ? id : ""),
+    pmid: record.pmid || "",
     title: record.title?.trim() || "(No title)",
     authors,
     journal: record.journalInfo?.journal?.isoabbreviation || record.journalTitle || record.journalInfo?.journal?.title || "",
