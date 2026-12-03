@@ -85,5 +85,5 @@ function SearchPage() {
 }
 function studyIdentityKey(study: import("@/lib/pubmed").Study, index: number) {
   // Records without a verified identifier must remain visible and must not share a React key.
-  return study.pmid ? `pmid:${study.pmid}` : study.doi ? `doi:${study.doi.toLowerCase().replace(/^https?:\\/\\/(dx\\.)?doi\\.org\\//, "")}` : study.sourceId ? `${study.source}:${study.sourceId}` : `unverified-record:${index}`;
+  return study.pmid ? `pmid:${study.pmid}` : study.doi ? `doi:${study.doi.trim().toLowerCase()}` : study.sourceId ? `${study.source}:${study.sourceId}` : `unverified-record:${index}`;
 }
