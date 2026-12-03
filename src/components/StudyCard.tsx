@@ -4,6 +4,7 @@ import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
 import type { Study } from "@/lib/pubmed";
 import { toggleSaved, useSaved } from "@/lib/library";
 import { studyIdentity } from "@/lib/study-identity";
+import { fetchPmcFullText, type PmcFullText } from "@/lib/pmc";
 import { Button } from "@/components/ui/button";
 
 export function StudyCard({ s }: { s: Study }) {
@@ -12,7 +13,17 @@ export function StudyCard({ s }: { s: Study }) {
   const [open, setOpen] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [fullText, setFullText] = useState<PmcFullText | null>(null);
+  const [fullTextLoading, setFullTextLoading] = useState(false);
+  const [fullTextError, setFullTextError] = useState("");
   const save = async () => { setSaving(true); setSaveError(""); try { await toggleSaved(s); } catch (cause) { setSaveError(cause instanceof Error ? cause.message : "Could not save this study."); } finally { setSaving(false); } };
+  const loadFullText = async () => {
+    if (!s.pmcid || fullTextLoading) return;
+    setFullTextLoading(true); setFullTextError("");
+    try { setFullText(await fetchPmcFullText(s.pmcid)); }
+    catch (cause) { setFullTextError(cause instanceof Error ? cause.message : "Could not retrieve PMC full text."); }
+    finally { setFullTextLoading(false); }
+  };
   const authors = s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
   const hasFuturePublicationDate = Boolean(s.publicationDate && /^\d{4}-\d{2}-\d{2}$/.test(s.publicationDate) && s.publicationDate > new Date().toISOString().slice(0, 10));
   const sourceUrl = s.url || (s.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/` : s.doi ? `https://doi.org/${s.doi}` : "");
@@ -33,6 +44,7 @@ export function StudyCard({ s }: { s: Study }) {
       {s.pmid && <span>PMID: {s.pmid}</span>}{s.pmcid && <span>PMCID: {s.pmcid}</span>}
       {s.doi && <a className="hover:text-accent" href={`https://doi.org/${s.doi}`} target="_blank" rel="noreferrer">DOI: {s.doi}</a>}
       {sourceUrl && <a className="inline-flex items-center gap-1 font-medium text-accent" href={sourceUrl} target="_blank" rel="noreferrer">View source <ExternalLink className="h-3 w-3" /></a>}
+      {s.pmcid && <button type="button" onClick={loadFullText} disabled={fullTextLoading} className="font-medium text-accent disabled:opacity-50">{fullTextLoading ? "Loading PMC full text…" : fullText ? "Full text loaded" : "Retrieve PMC full text"}</button>}
     </div>
   </article>;
 }
