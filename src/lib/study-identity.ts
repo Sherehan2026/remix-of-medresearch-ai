@@ -13,7 +13,9 @@ function normalizeDoi(doi: string): string {
 export function studyIdentity(study: Study): string {
   if (study.pmid) return `pmid:${study.pmid.trim()}`;
   if (study.doi) return `doi:${normalizeDoi(study.doi)}`;
-  return `${study.source ?? "unknown"}:${study.sourceId ?? ""}`;
+  const nativeIdentifier = study.sourceIdentifiers?.find(({ id }) => id?.trim())
+    ?? (study.sourceId?.trim() ? { source: study.source ?? "unknown", id: study.sourceId.trim() } : undefined);
+  return nativeIdentifier ? `${nativeIdentifier.source}:${nativeIdentifier.id.trim()}` : "";
 }
 
 function aliases(study: Study): string[] {
@@ -24,7 +26,7 @@ function aliases(study: Study): string[] {
   return [...new Set([
     study.pmid ? `pmid:${study.pmid.trim()}` : "",
     study.doi ? `doi:${normalizeDoi(study.doi)}` : "",
-    ...nativeIds.map(({ source, id }) => id ? `${source}:${id}` : ""),
+    ...nativeIds.map(({ source, id }) => id?.trim() ? `${source}:${id.trim()}` : ""),
   ].filter(Boolean))];
 }
 
