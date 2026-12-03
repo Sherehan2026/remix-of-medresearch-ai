@@ -63,6 +63,7 @@ function mapRecord(record: EuropePMCRecord): Study {
         ? `https://europepmc.org/article/PMC/${record.pmcid.replace(/^PMC/i, "")}`
         : `https://europepmc.org/article/${encodeURIComponent(source)}/${encodeURIComponent(id)}`,
     sourceDatabases: ["Europe PMC"],
+    sourceIdentifiers: id ? [{ source, id }] : [],
     fullTextUrl: fullText || "",
   };
 }
