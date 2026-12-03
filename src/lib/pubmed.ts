@@ -21,6 +21,7 @@ export type Study = {
   pmcid?: string;
   url?: string;
   sourceDatabases?: string[];
+  sourceIdentifiers?: { source: string; id: string }[];
   fullTextUrl?: string;
 };
 
@@ -84,7 +85,7 @@ export async function fetchStudies(ids: string[]): Promise<Study[]> {
       year, volume: txt(art, "JournalIssue Volume"), issue: txt(art, "JournalIssue Issue"), pages: txt(art, "Pagination MedlinePgn"),
       doi, abstract: Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((e) => ({ label: e.getAttribute("Label") ?? "", text: e.textContent?.trim() ?? "" })),
       pubTypes: Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).map((e) => e.textContent ?? ""),
-      source: "PubMed", sourceId: pmid, url: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, sourceDatabases: ["PubMed"],
+      source: "PubMed", sourceId: pmid, url: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, sourceDatabases: ["PubMed"], sourceIdentifiers: pmid ? [{ source: "PubMed", id: pmid }] : [],
     };
   });
 }
