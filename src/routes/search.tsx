@@ -34,24 +34,25 @@ function SearchPage() {
       const start = (page - 1) * PAGE;
       if (source === "pubmed") {
         const result = await searchPubMed(q, start, PAGE);
-        return { total: result.total, studies: result.studies, errors: [] as string[], broadened: result.broadened, usedTerm: result.usedTerm };
+        return { totals: { pubmed: result.total, europepmc: null as number | null }, studies: result.studies, errors: [] as string[], broadened: result.broadened, usedTerm: result.usedTerm };
       }
       if (source === "europepmc") {
         const result = await searchEuropePMC(q, start, PAGE);
-        return { total: result.total, studies: result.studies, errors: [] as string[], broadened: false, usedTerm: q };
+        return { totals: { pubmed: null as number | null, europepmc: result.total }, studies: result.studies, errors: [] as string[], broadened: false, usedTerm: q };
       }
       const results = await Promise.allSettled([searchPubMed(q, start, PAGE), searchEuropePMC(q, start, PAGE)]);
       const pubmed = results[0].status === "fulfilled" ? results[0].value : null;
       const europe = results[1].status === "fulfilled" ? results[1].value : null;
       const errors = results.flatMap((result, index) => result.status === "rejected" ? [`${index === 0 ? "PubMed" : "Europe PMC"}: ${result.reason instanceof Error ? result.reason.message : "Unavailable"}`] : []);
       const studies = mergeStudies([...(pubmed?.studies ?? []), ...(europe?.studies ?? [])]);
-      return { total: Math.max(pubmed?.total ?? 0, europe?.total ?? 0), studies, errors, broadened: Boolean(pubmed?.broadened), usedTerm: pubmed?.usedTerm || q };
+      return { totals: { pubmed: pubmed?.total ?? null, europepmc: europe?.total ?? null }, studies, errors, broadened: Boolean(pubmed?.broadened), usedTerm: pubmed?.usedTerm || q };
     },
     enabled: q.trim().length > 0, placeholderData: keepPreviousData, staleTime: 5 * 60_000, retry: 1,
   });
   const { data, isFetching, error, refetch } = query;
   const go = (term: string, p = 1) => { if (!term.trim()) return; navigate({ search: { q: term.trim(), page: p } }); window.scrollTo({ top: 0 }); };
-  const pages = data ? Math.ceil(Math.min(data.total, 9990) / PAGE) : 0;
+  const pageTotal = source === "pubmed" ? data?.totals.pubmed : source === "europepmc" ? data?.totals.europepmc : null;
+  const pages = pageTotal === null || pageTotal === undefined ? 0 : Math.ceil(Math.min(pageTotal, 9990) / PAGE);
   return <div>
     <PageHeader title="Search Studies" sub="Search PubMed and Europe PMC. Every record retains its source and original identifiers." />
     <form onSubmit={(e) => { e.preventDefault(); go(input); }} className="flex gap-2">
@@ -68,8 +69,9 @@ function SearchPage() {
     {q && data && !error && <div className="mt-6">
       {data.errors.length > 0 && <div role="status" className="mb-3 rounded-md border p-3 text-sm"><p className="font-medium">Some sources did not respond:</p>{data.errors.map((message) => <p key={message} className="text-muted-foreground">{message}</p>)}</div>}
       {data.broadened && <div className="mb-3 rounded-md border border-accent/40 bg-accent/5 p-3 text-sm">PubMed returned no exact matches. Showing broader PubMed query <code>{data.usedTerm}</code>; Europe PMC results retain the original query.</div>}
-      <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">{data.total.toLocaleString()} results (source-specific totals are shown as a conservative maximum, not a deduplicated global count){isFetching && <Loader2 className="h-4 w-4 animate-spin" />}</p>
+      <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">{source === "all" ? "Combined results from the current page (duplicates removed within this page)" : `${(pageTotal ?? 0).toLocaleString()} results in ${source === "pubmed" ? "PubMed" : "Europe PMC"}`}{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}</p>
       {data.studies.length === 0 ? <div className="rounded-lg border p-6 text-center"><p className="font-medium">No studies found.</p><p className="mt-1 text-sm text-muted-foreground">Try broader terms or synonyms.</p></div> : <div className="space-y-4">{data.studies.map((study) => <StudyCard key={studyIdentityKey(study)} s={study} />)}</div>}
+      {source === "all" && <p className="mb-3 text-xs text-muted-foreground">Source totals: PubMed {data.totals.pubmed === null ? "unavailable" : data.totals.pubmed.toLocaleString()} · Europe PMC {data.totals.europepmc === null ? "unavailable" : data.totals.europepmc.toLocaleString()}. No combined total is claimed because duplicates may occur across pages.</p>}
       {pages > 1 && <div className="mt-6 flex items-center justify-center gap-3 text-sm"><button disabled={page <= 1 || isFetching} onClick={() => go(q, page - 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Previous</button><span>Page {page} of {pages.toLocaleString()}</span><button disabled={page >= pages || isFetching} onClick={() => go(q, page + 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Next</button></div>}
     </div>}
   </div>;
