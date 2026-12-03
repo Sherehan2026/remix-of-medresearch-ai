@@ -46,5 +46,17 @@ export function StudyCard({ s }: { s: Study }) {
       {sourceUrl && <a className="inline-flex items-center gap-1 font-medium text-accent" href={sourceUrl} target="_blank" rel="noreferrer">View source <ExternalLink className="h-3 w-3" /></a>}
       {s.pmcid && <button type="button" onClick={loadFullText} disabled={fullTextLoading} className="font-medium text-accent disabled:opacity-50">{fullTextLoading ? "Loading PMC full text…" : fullText ? "Full text loaded" : "Retrieve PMC full text"}</button>}
     </div>
+    {fullTextError && <p role="alert" className="mt-3 rounded-md border border-amber-500/40 p-3 text-xs text-amber-800 dark:text-amber-300">{fullTextError}</p>}
+    {fullText && <section className="mt-4 rounded-md border p-3" aria-label="PMC full text">
+      <p className="text-xs text-muted-foreground">PMC full text · {fullText.pmcid} · License: {fullText.license}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{fullText.accessNote}</p>
+      <div className="mt-3 max-h-96 space-y-3 overflow-auto">
+        {fullText.passages.map((passage, index) => <div key={index}>
+          <h4 className="text-sm font-semibold">{passage.section}</h4>
+          <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{passage.text}</p>
+        </div>)}
+      </div>
+      <a className="mt-3 inline-flex text-xs font-medium text-accent underline" href={fullText.sourceUrl} target="_blank" rel="noreferrer">Open original PMC full text</a>
+    </section>}
   </article>;
 }
