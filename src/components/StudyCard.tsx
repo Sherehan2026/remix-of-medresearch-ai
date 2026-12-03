@@ -14,6 +14,7 @@ export function StudyCard({ s }: { s: Study }) {
   const [saving, setSaving] = useState(false);
   const save = async () => { setSaving(true); setSaveError(""); try { await toggleSaved(s); } catch (cause) { setSaveError(cause instanceof Error ? cause.message : "Could not save this study."); } finally { setSaving(false); } };
   const authors = s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
+  const hasFuturePublicationDate = Boolean(s.publicationDate && /^\\d{4}-\\d{2}-\\d{2}$/.test(s.publicationDate) && s.publicationDate > new Date().toISOString().slice(0, 10));
   const sourceUrl = s.url || (s.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/` : s.doi ? `https://doi.org/${s.doi}` : "");
   return <article className="rounded-lg border bg-card p-4 md:p-5">
     <div className="flex gap-3"><h3 className="flex-1 text-base font-semibold leading-snug md:text-lg">{s.title}</h3>
@@ -23,6 +24,7 @@ export function StudyCard({ s }: { s: Study }) {
     {saveError && <p role="alert" className="mt-2 text-xs text-destructive">{saveError} <Link to="/auth" className="underline">Sign in</Link></p>}
     <p className="mt-1 text-sm text-muted-foreground">{authors || "No authors listed"}</p>
     <p className="mt-1 text-sm"><span className="italic">{s.journalFull || s.journal}</span>{s.year && ` · ${s.year}`}</p>
+    {hasFuturePublicationDate && <p role="note" className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/5 px-2 py-1 text-xs text-amber-800 dark:text-amber-300">The source reports a future first-publication date ({s.publicationDate}). Verify this record before relying on its publication date.</p>}
     <p className="mt-1 text-xs text-muted-foreground">Source: {(s.sourceDatabases ?? [s.source ?? "PubMed"]).join(", ")}</p>
     {s.pubTypes.filter((t) => t !== "Journal Article").slice(0, 3).map((t) => <span key={t} className="mr-1 mt-2 inline-block rounded bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{t}</span>)}
     {s.abstract.length ? <div className="mt-3 text-sm leading-relaxed"><div className={open ? "" : "line-clamp-3"}>{s.abstract.map((p, i) => <p key={i} className="mb-2">{p.label && <strong className="mr-1">{p.label}:</strong>}{p.text}</p>)}</div><button onClick={() => setOpen(!open)} className="text-sm font-medium text-accent">{open ? "Show less" : "Show full abstract"}</button></div> : <p className="mt-3 text-sm italic text-muted-foreground">No abstract available in this source.</p>}
