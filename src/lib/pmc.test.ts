@@ -21,16 +21,18 @@ describe("PMC BioC full-text adapter", () => {
       ok: true,
       status: 200,
       json: async () => ({
-        source: [{
-          documents: [{
-            id: "PMC123456",
-            passages: [
-              { infons: { section: "TITLE" }, text: "A clinical study" },
-              { infons: { section: "ABSTRACT" }, text: "Abstract text." },
-              { infons: { section: "METHODS" }, text: "Methods text." },
-            ],
-          }],
-        }],
+        source: "PMC",
+      date: "20261203",
+      key: "BioC",
+      documents: [{
+        id: "PMC123456",
+        infons: { license: "CC BY" },
+        passages: [
+          { infons: { section: "TITLE" }, text: "A clinical study" },
+          { infons: { section: "ABSTRACT" }, text: "Abstract text." },
+          { infons: { section: "METHODS" }, text: "Methods text." },
+        ],
+      }],
       }),
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -41,6 +43,7 @@ describe("PMC BioC full-text adapter", () => {
     expect(result.passages).toHaveLength(3);
     expect(result.passages[2]).toEqual({ section: "METHODS", text: "Methods text." });
     expect(result.fullText).toContain("Abstract text.");
+    expect(result.license).toBe("CC BY");
     expect(result.accessNote).toContain("individual license");
     expect(String(fetchMock.mock.calls[0][0])).toContain("/BioC_json/PMC123456/unicode");
   });
@@ -54,7 +57,7 @@ describe("PMC BioC full-text adapter", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({ source: [{ documents: [{ id: "PMC123456", passages: [] }] }] }),
+      json: async () => ({ source: "PMC", documents: [{ id: "PMC123456", passages: [] }] }),
     }));
     await expect(fetchPmcFullText("PMC123456")).rejects.toThrow("no readable full-text passages");
   });
