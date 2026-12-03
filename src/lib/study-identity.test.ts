@@ -21,6 +21,17 @@ describe("multi-source study identity", () => {
     expect(studyIdentity(study)).toBe("Europe PMC:123");
     expect(study.pmid).toBe("");
   });
+  it("normalizes DOI URLs as the same DOI", () => {
+    expect(studyIdentity(makeStudy({ doi: "https://doi.org/10.1000/ABC" }))).toBe("doi:10.1000/abc");
+  });
+  it("deduplicates cross-source records by DOI when one source lacks PMID", () => {
+    const europe = makeStudy({ doi: "10.1000/example", pmid: "", source: "Europe PMC", sourceId: "PMC:1" });
+    const pubmed = makeStudy({ doi: "https://doi.org/10.1000/example", pmid: "12345", source: "PubMed", sourceId: "12345", sourceDatabases: ["PubMed"] });
+    const result = mergeStudies([europe, pubmed]);
+    expect(result).toHaveLength(1);
+    expect(result[0].pmid).toBe("12345");
+    expect(result[0].sourceDatabases).toEqual(["Europe PMC", "PubMed"]);
+  });
   it("deduplicates PubMed and Europe PMC records by PMID and preserves provenance", () => {
     const pubmed = makeStudy({ pmid: "12345", source: "PubMed", sourceId: "12345", sourceDatabases: ["PubMed"], title: "PubMed title" });
     const europe = makeStudy({ pmid: "12345", source: "Europe PMC", sourceId: "MED:12345", sourceDatabases: ["Europe PMC"], title: "Europe title" });
