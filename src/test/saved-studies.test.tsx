@@ -52,4 +52,29 @@ describe("Saved PubMed records", () => {
     await waitFor(() => expect(mockState.rows).toHaveLength(0));
     expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
   });
+  it("saves and removes a Europe PMC record without inventing a PMID", async () => {
+    const europeStudy: Study = {
+      pmid: "", title: "Europe PMC record without PMID", authors: ["Researcher A"],
+      journal: "European Journal", journalFull: "European Journal", year: "2024",
+      volume: "", issue: "", pages: "", doi: "10.1000/example.2024.01",
+      abstract: [{ label: "", text: "A test abstract." }], pubTypes: [],
+      source: "Europe PMC", sourceId: "MED/123456", sourceDatabases: ["Europe PMC"],
+      sourceIdentifiers: [{ source: "Europe PMC", id: "MED/123456" }],
+      url: "https://europepmc.org/article/MED/123456",
+    };
+    render(<><StudyCard s={europeStudy} /><SavedReadback /></>);
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Save Study" }));
+    await waitFor(() => expect(mockState.rows).toHaveLength(1));
+    expect(mockState.rows[0]).toMatchObject({
+      pmid: null, user_id: "test-user", title: europeStudy.title,
+    });
+    expect(String(mockState.rows[0].notes)).toContain("MEDRESEARCH_STUDY_JSON:");
+    expect(JSON.parse(String(mockState.rows[0].notes).slice("MEDRESEARCH_STUDY_JSON:".length))).toMatchObject({
+      pmid: "", source: "Europe PMC", sourceId: "MED/123456", doi: "10.1000/example.2024.01",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Unsave study" }));
+    await waitFor(() => expect(mockState.rows).toHaveLength(0));
+  });
+
 });
