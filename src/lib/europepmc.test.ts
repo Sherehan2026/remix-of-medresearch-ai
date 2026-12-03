@@ -42,6 +42,21 @@ describe("Europe PMC search adapter", () => {
     expect(result.studies[0].url).toContain("/article/PMC/123");
   });
 
+  it("does not create an empty source identifier or article URL", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        hitCount: 1,
+        resultList: { result: [{ source: "MED", title: "Unidentified record" }] },
+      }),
+    }));
+    const result = await searchEuropePMC("test");
+    expect(result.studies).toHaveLength(1);
+    expect(result.studies[0].sourceId).toBeUndefined();
+    expect(result.studies[0].sourceIdentifiers).toEqual([]);
+    expect(result.studies[0].url).toBe("");
+  });
+
   it("uses the cursor mark to reach the requested page", async () => {
     const firstPage = {
       ok: true,
