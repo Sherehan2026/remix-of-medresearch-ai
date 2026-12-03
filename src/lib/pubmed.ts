@@ -9,6 +9,7 @@ export type Study = {
   journal: string;
   journalFull: string;
   year: string;
+  publicationDate?: string;
   volume: string;
   issue: string;
   pages: string;
