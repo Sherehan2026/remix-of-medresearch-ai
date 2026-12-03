@@ -58,7 +58,12 @@ async function loadSaved() {
   loaded = true; emit();
 }
 function ensureLoaded() {
-  if (!loaded && !loading) loading = loadSaved().catch((error) => { console.error("[MedResearch] Could not load saved studies:", error); }).finally(() => { loading = null; });
+  if (!loaded && !loading) {
+    const request = loadSaved()
+      .catch((error) => { console.error("[MedResearch] Could not load saved studies:", error); })
+      .finally(() => { if (loading === request) loading = null; });
+    loading = request;
+  }
   return loading ?? Promise.resolve();
 }
 export function useSaved() {
@@ -108,8 +113,7 @@ export async function removeSaved(identity: string) {
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (!auth.user) throw new Error("Sign in to manage saved references.");
-  const { data: rows, error: findError } = await supabase.from("saved_studies").select("id,notes,pmid").eq("user_id", auth.user.id).limit(500);
-  if (findError) throw findError;
+  const rows = await fetchAllSavedRows(auth.user.id);
   const matches = (rows ?? []).filter((row) => {
     if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
       try { return studyIdentity(JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length)) as Study) === identity; } catch { /* fall through */ }
