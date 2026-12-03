@@ -35,7 +35,7 @@ const ACCESS_NOTE =
 
 export function normalizePmcid(value: string): string {
   const normalized = value.trim().toUpperCase().replace(/^PMC/, "");
-  if (!/^\\d+$/.test(normalized)) {
+  if (!/^\d+$/.test(normalized)) {
     throw new Error("A valid PMCID is required (for example, PMC123456).");
   }
   return `PMC${normalized}`;
@@ -72,7 +72,7 @@ export async function fetchPmcFullText(value: string): Promise<PmcFullText> {
   return {
     pmcid,
     passages,
-    fullText: passages.map((passage) => passage.text).join("\\n\\n"),
+    fullText: passages.map((passage) => passage.text).join("\n\n"),
     sourceUrl,
     license: document.infons?.license || "Not supplied by the BioC response; verify the article's license on its PMC record before reuse.",
     accessNote: ACCESS_NOTE,
