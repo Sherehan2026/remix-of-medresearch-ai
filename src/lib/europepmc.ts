@@ -33,7 +33,8 @@ export type EuropePMCSearchResult = { total: number; studies: Study[]; nextCurso
 
 function mapRecord(record: EuropePMCRecord): Study {
   const source = record.source || "EuropePMC";
-  const id = record.id || record.pmid || record.pmcid || record.doi || "";
+  const id = [record.id, record.pmid, record.pmcid, record.doi]
+    .find((value) => typeof value === "string" && value.trim())?.trim() || "";
   const fullText = record.fullTextUrlList?.fullTextUrl?.find((item) => item.url)?.url;
   const abstract = record.abstractText?.trim()
     ? [{ label: "", text: record.abstractText.trim() }]
@@ -55,13 +56,15 @@ function mapRecord(record: EuropePMCRecord): Study {
     abstract,
     pubTypes: record.pubTypeList?.pubType || [],
     source: "Europe PMC",
-    sourceId: `${source}:${id}`,
+    ...(id ? { sourceId: `${source}:${id}` } : {}),
     pmcid: record.pmcid || "",
     url: record.pmid
       ? `https://pubmed.ncbi.nlm.nih.gov/${record.pmid}/`
       : record.pmcid
         ? `https://europepmc.org/article/PMC/${record.pmcid.replace(/^PMC/i, "")}`
-        : `https://europepmc.org/article/${encodeURIComponent(source)}/${encodeURIComponent(id)}`,
+        : id
+          ? `https://europepmc.org/article/${encodeURIComponent(source)}/${encodeURIComponent(id)}`
+          : "",
     sourceDatabases: ["Europe PMC"],
     sourceIdentifiers: id ? [{ source, id }] : [],
     fullTextUrl: fullText || "",
