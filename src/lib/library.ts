@@ -79,7 +79,7 @@ export async function toggleSaved(study: Study) {
   if (authError) throw authError;
   if (!auth.user) throw new Error("Sign in to save references to your account.");
   const identity = studyIdentity(study);
-  if (identity.endsWith(":")) throw new Error("This record has no verifiable source identifier and cannot be saved.");
+  if (!identity) throw new Error("This record has no verifiable source identifier and cannot be saved.");
   const rows = await fetchAllSavedRows(auth.user.id);
   const existing = (rows ?? []).find((row) => {
     if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
