@@ -49,6 +49,16 @@ export function StudyCard({ s }: { s: Study }) {
     {hasFuturePublicationDate && <p role="note" className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/5 px-2 py-1 text-xs text-amber-800 dark:text-amber-300">The source reports a future first-publication date ({s.publicationDate}). Verify this record before relying on its publication date.</p>}
     <p className="mt-1 text-xs text-muted-foreground">Source: {(s.sourceDatabases ?? [s.source ?? "PubMed"]).join(", ")}</p>
     {Boolean(s.sourceIdentifiers?.length) && <p className="mt-1 text-xs text-muted-foreground">Source record IDs: {s.sourceIdentifiers!.map((item) => `${item.source}: ${item.id}`).join(" · ")}</p>}
+    {Boolean(s.fieldSources && Object.keys(s.fieldSources).length) && <details className="mt-2 rounded-md border px-3 py-2">
+      <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Metadata provenance · source for each field</summary>
+      <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
+        {Object.entries(s.fieldSources ?? {}).map(([field, source]) => <div key={field} className="flex justify-between gap-2 border-b border-border/50 py-1">
+          <dt className="capitalize text-muted-foreground">{field.replace(/([A-Z])/g, " $1")}</dt>
+          <dd className="text-right font-medium">{source}</dd>
+        </div>)}
+      </dl>
+      <p className="mt-2 text-[11px] text-muted-foreground">The source shown is the database that supplied the displayed field. Missing values are not inferred.</p>
+    </details>}
     {s.pubTypes.filter((t) => t !== "Journal Article").slice(0, 3).map((t) => <span key={t} className="mr-1 mt-2 inline-block rounded bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{t}</span>)}
     {s.abstract.length ? <div className="mt-3 text-sm leading-relaxed"><div className={open ? "" : "line-clamp-3"}>{s.abstract.map((p, i) => <p key={i} className="mb-2">{p.label && <strong className="mr-1">{p.label}:</strong>}{p.text}</p>)}</div><button onClick={() => setOpen(!open)} className="text-sm font-medium text-accent">{open ? "Show less" : "Show full abstract"}</button></div> : <p className="mt-3 text-sm italic text-muted-foreground">No abstract available in this source.</p>}
     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
