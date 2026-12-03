@@ -112,7 +112,6 @@ function combine(preferred: Study, other: Study): Study {
     pubTypes: hasValue(preferred.pubTypes) ? preferred.pubTypes : other.pubTypes,
     url: hasValue(preferred.url) ? preferred.url : other.url,
     fullTextUrl: hasValue(preferred.fullTextUrl) ? preferred.fullTextUrl : other.fullTextUrl,
-    authors: hasValue(preferred.authors) ? preferred.authors : other.authors,
     sourceDatabases: [...new Set([...(preferred.sourceDatabases ?? [preferred.source ?? "unknown"]), ...(other.sourceDatabases ?? [other.source ?? "unknown"])])],
     sourceIdentifiers: uniqueIdentifiers,
     fieldSources,
