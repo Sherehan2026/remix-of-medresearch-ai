@@ -53,6 +53,24 @@ describe("PMC BioC full-text adapter", () => {
     await expect(fetchPmcFullText("PMC123456")).rejects.toThrow("not available through the PMC Open Access BioC service");
   });
 
+  it("rejects a BioC document whose identifier does not match the requested PMCID", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ([{
+        source: "PMC",
+        documents: [{
+          id: "PMC999999",
+          passages: [{ infons: { section_type: "ABSTRACT" }, text: "Text from a different article." }],
+        }],
+      }]),
+    }));
+
+    await expect(fetchPmcFullText("PMC123456")).rejects.toThrow(
+      "no BioC document matching the requested identifier PMC123456",
+    );
+  });
+
   it("does not treat an empty or unexpected response as full text", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
       ok: true,
