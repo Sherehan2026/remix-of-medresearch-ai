@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import type { Study } from "./pubmed";
+import { mergeStudies, studyIdentity } from "./study-identity";
+
+const makeStudy = (overrides: Partial<Study> = {}): Study => ({
+  pmid: "", title: "Example study", authors: ["Author A"], journal: "Journal", journalFull: "Journal",
+  year: "2025", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [],
+  source: "Europe PMC", sourceId: "123", url: "https://europepmc.org/article/MED/123", sourceDatabases: ["Europe PMC"],
+  ...overrides,
+});
+
+describe("multi-source study identity", () => {
+  it("prefers PMID when available", () => {
+    expect(studyIdentity(makeStudy({ pmid: "12345", doi: "10.1000/example" }))).toBe("pmid:12345");
+  });
+  it("uses normalized DOI when PMID is absent", () => {
+    expect(studyIdentity(makeStudy({ doi: "10.1000/ABC" }))).toBe("doi:10.1000/abc");
+  });
+  it("falls back to a source-native identifier without inventing PMID", () => {
+    const study = makeStudy();
+    expect(studyIdentity(study)).toBe("Europe PMC:123");
+    expect(study.pmid).toBe("");
+  });
+  it("deduplicates PubMed and Europe PMC records by PMID and preserves provenance", () => {
+    const pubmed = makeStudy({ pmid: "12345", source: "PubMed", sourceId: "12345", sourceDatabases: ["PubMed"], title: "PubMed title" });
+    const europe = makeStudy({ pmid: "12345", source: "Europe PMC", sourceId: "MED:12345", sourceDatabases: ["Europe PMC"], title: "Europe title" });
+    const result = mergeStudies([europe, pubmed]);
+    expect(result).toHaveLength(1);
+    expect(result[0].title).toBe("PubMed title");
+    expect(result[0].sourceDatabases).toEqual(["Europe PMC", "PubMed"]);
+  });
+});
