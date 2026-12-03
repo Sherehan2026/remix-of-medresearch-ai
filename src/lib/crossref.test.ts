@@ -48,6 +48,21 @@ describe("Crossref DOI metadata adapter", () => {
     expect(result.source).toBe("Crossref");
   });
 
+  it("coalesces concurrent lookups for the same DOI", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ message: { DOI: "10.1000/shared", title: ["Shared record"] } }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const [first, second] = await Promise.all([
+      lookupCrossrefDoi("10.1000/shared"),
+      lookupCrossrefDoi("https://doi.org/10.1000/shared"),
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(first).toEqual(second);
+  });
+
   it("rejects a DOI mismatch instead of attaching unrelated metadata", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
       ok: true,
