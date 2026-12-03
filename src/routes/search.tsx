@@ -52,7 +52,9 @@ function SearchPage() {
   const { data, isFetching, error, refetch } = query;
   const go = (term: string, p = 1) => { if (!term.trim()) return; navigate({ search: { q: term.trim(), page: p } }); window.scrollTo({ top: 0 }); };
   const pageTotal = source === "pubmed" ? data?.totals.pubmed : source === "europepmc" ? data?.totals.europepmc : null;
-  const pages = pageTotal === null || pageTotal === undefined ? 0 : Math.ceil(Math.min(pageTotal, 9990) / PAGE);
+  const pages = source === "all"
+    ? Math.max(0, ...[data?.totals.pubmed, data?.totals.europepmc].filter((total): total is number => total !== null && total !== undefined).map((total) => Math.ceil(Math.min(total, 9990) / PAGE)))
+    : pageTotal === null || pageTotal === undefined ? 0 : Math.ceil(Math.min(pageTotal, 9990) / PAGE);
   return <div>
     <PageHeader title="Search Studies" sub="Search PubMed and Europe PMC. Every record retains its source and original identifiers." />
     <form onSubmit={(e) => { e.preventDefault(); go(input); }} className="flex gap-2">
@@ -60,7 +62,7 @@ function SearchPage() {
       <button disabled={isFetching} className="h-11 rounded-md bg-primary px-5 font-medium text-primary-foreground disabled:opacity-60">Search</button>
     </form>
     <div className="mt-3 flex flex-wrap gap-2" aria-label="Search source">
-      {(["all", "pubmed", "europepmc"] as const).map((key) => <button key={key} type="button" aria-pressed={source === key} onClick={() => { setSource(key); }} className={`rounded-full border px-3 py-1.5 text-sm ${source === key ? "border-accent bg-accent/10 text-accent" : "text-muted-foreground"}`}>{key === "all" ? "All sources" : key === "pubmed" ? "PubMed" : "Europe PMC"}</button>)}
+      {(["all", "pubmed", "europepmc"] as const).map((key) => <button key={key} type="button" aria-pressed={source === key} onClick={() => { setSource(key); if (page !== 1) navigate({ search: { q, page: 1 } }); }} className={`rounded-full border px-3 py-1.5 text-sm ${source === key ? "border-accent bg-accent/10 text-accent" : "text-muted-foreground"}`}>{key === "all" ? "All sources" : key === "pubmed" ? "PubMed" : "Europe PMC"}</button>)}
     </div>
     <p className="mt-2 text-xs text-muted-foreground">PubMed syntax is supported when PubMed is selected. Combined search uses the same text query independently in each source.</p>
     {!q && <div className="mt-6 flex flex-wrap gap-2">{examples.map((e) => <button key={e} onClick={() => { setInput(e); go(e); }} className="rounded-full border px-3 py-1 text-sm hover:border-accent hover:text-accent">{e}</button>)}</div>}
