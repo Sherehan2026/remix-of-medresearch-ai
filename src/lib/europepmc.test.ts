@@ -34,7 +34,7 @@ describe("Europe PMC search adapter", () => {
       pmcid: "PMC123",
       doi: "10.1000/example",
       source: "Europe PMC",
-      sourceId: "PMC123",
+      sourceId: "PMC:PMC123",
       sourceDatabases: ["Europe PMC"],
       fullTextUrl: "https://example.org/full-text",
     });
