@@ -14,17 +14,21 @@ vi.mock("@/integrations/supabase/client", () => ({
     from: vi.fn(() => {
       const filters: Array<[string, unknown]> = [];
       let deleting = false;
+      let rangeStart = 0;
+      let rangeEnd = Number.POSITIVE_INFINITY;
       const query: any = {
         select() { return this; },
         eq(column: string, value: unknown) { filters.push([column, value]); return this; },
-        order() { return Promise.resolve({ data: mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: null }); },
-        limit() { return Promise.resolve({ data: mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: null }); },
+        order() { return this; },
+        range(from: number, to: number) { rangeStart = from; rangeEnd = to; return this; },
+        limit(limit: number) { rangeStart = 0; rangeEnd = limit - 1; return Promise.resolve({ data: mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)).slice(rangeStart, rangeEnd + 1), error: null }); },
         maybeSingle() { return Promise.resolve({ data: mockState.rows.find(row => filters.every(([key, value]) => row[key] === value)) ?? null, error: null }); },
         insert(row: Record<string, unknown>) { mockState.rows.push(row); return Promise.resolve({ error: null }); },
         delete() { deleting = true; return this; },
         then(resolve: (value: { error: null }) => unknown, reject?: (reason: unknown) => unknown) {
           if (deleting) mockState.rows = mockState.rows.filter(row => !filters.every(([key, value]) => row[key] === value));
-          return Promise.resolve({ error: null }).then(resolve, reject);
+          const data = mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)).slice(rangeStart, rangeEnd + 1);
+          return Promise.resolve(deleting ? { error: null } : { data, error: null }).then(resolve, reject);
         },
       };
       return query;
