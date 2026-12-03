@@ -17,7 +17,7 @@ async function fetchAllSavedRows(userId: string) {
 }
 async function fetchSavedRowsPage(userId: string, offset: number, pageSize: number) {
   const { data, error } = await supabase.from("saved_studies").select("*")
-    .eq("user_id", userId).order("created_at", { ascending: false })
+    .eq("user_id", userId).order("created_at", { ascending: false }).order("id", { ascending: true })
     .range(offset, offset + pageSize - 1);
   if (error) throw error;
   return data ?? [];
