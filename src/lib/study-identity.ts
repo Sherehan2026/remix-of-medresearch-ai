@@ -1,48 +1,58 @@
 import type { Study } from "./pubmed";
 
+function normalizeDoi(doi: string): string {
+  return doi.trim().toLowerCase().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
+}
+
 /** Stable identity without inventing identifiers: PMID, then DOI, then source-native ID. */
 export function studyIdentity(study: Study): string {
-  if (study.pmid) return `pmid:${study.pmid}`;
-  if (study.doi) return `doi:${study.doi.trim().toLowerCase().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "")}`;
+  if (study.pmid) return `pmid:${study.pmid.trim()}`;
+  if (study.doi) return `doi:${normalizeDoi(study.doi)}`;
   return `${study.source ?? "unknown"}:${study.sourceId ?? ""}`;
 }
 
 function aliases(study: Study): string[] {
-  const values = [
+  return [...new Set([
     study.pmid ? `pmid:${study.pmid.trim()}` : "",
-    study.doi ? `doi:${study.doi.trim().toLowerCase().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "")}` : "",
+    study.doi ? `doi:${normalizeDoi(study.doi)}` : "",
     study.sourceId ? `${study.source ?? "unknown"}:${study.sourceId}` : "",
-  ];
-  return [...new Set(values.filter(Boolean))];
+  ].filter(Boolean))];
 }
 
-/** Merge duplicate records using any shared verified identifier and preserve database attribution. */
+/** Merge records transitively when they share any verified PMID, DOI, or source-native identifier. */
 export function mergeStudies(records: Study[]): Study[] {
-  const merged = new Map<string, Study>();
-  const aliasToKey = new Map<string, string>();
-  for (const record of records) {
-    const matches = [...new Set(aliases(record).map((alias) => aliasToKey.get(alias)).filter((key): key is string => Boolean(key)))];
-    const key = matches[0] ?? studyIdentity(record);
-    let previous = merged.get(key);
-    for (const duplicateKey of matches.slice(1)) {
-      const duplicate = merged.get(duplicateKey);
-      if (!duplicate || !previous) continue;
-      const preferred = previous.source === "PubMed" ? previous : duplicate.source === "PubMed" ? duplicate : previous;
-      const other = preferred === previous ? duplicate : previous;
-      previous = combine(preferred, other);
-      merged.delete(duplicateKey);
+  const parent = records.map((_, index) => index);
+  const find = (index: number): number => {
+    if (parent[index] !== index) parent[index] = find(parent[index]);
+    return parent[index];
+  };
+  const union = (left: number, right: number) => {
+    const a = find(left);
+    const b = find(right);
+    if (a !== b) parent[b] = a;
+  };
+  const ownerByAlias = new Map<string, number>();
+  records.forEach((record, index) => {
+    for (const alias of aliases(record)) {
+      const owner = ownerByAlias.get(alias);
+      if (owner !== undefined) union(index, owner);
+      else ownerByAlias.set(alias, index);
     }
+  });
+
+  const groups = new Map<number, Study>();
+  records.forEach((record, index) => {
+    const root = find(index);
+    const previous = groups.get(root);
     if (!previous) {
-      merged.set(key, { ...record, sourceDatabases: [...new Set(record.sourceDatabases ?? [record.source ?? "unknown"])] });
-    } else {
-      const preferred = previous.source === "PubMed" ? previous : record.source === "PubMed" ? record : previous;
-      const other = preferred === previous ? record : previous;
-      merged.set(key, combine(preferred, other));
+      groups.set(root, { ...record, sourceDatabases: [...new Set(record.sourceDatabases ?? [record.source ?? "unknown"])] });
+      return;
     }
-    const current = merged.get(key)!;
-    for (const alias of [...aliases(record), ...aliases(current)]) aliasToKey.set(alias, key);
-  }
-  return [...merged.values()];
+    const preferred = previous.source === "PubMed" ? previous : record.source === "PubMed" ? record : previous;
+    const other = preferred === previous ? record : previous;
+    groups.set(root, combine(preferred, other));
+  });
+  return [...groups.values()];
 }
 
 function combine(preferred: Study, other: Study): Study {
