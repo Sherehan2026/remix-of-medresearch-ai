@@ -16,6 +16,17 @@ describe("multi-source study identity", () => {
   it("uses normalized DOI when PMID is absent", () => {
     expect(studyIdentity(makeStudy({ doi: "10.1000/ABC" }))).toBe("doi:10.1000/abc");
   });
+  it("returns no stable identity when every identifier is missing", () => {
+    const study = makeStudy({ pmid: "", doi: "", sourceId: "", sourceIdentifiers: [] });
+    expect(studyIdentity(study)).toBe("");
+  });
+  it("keeps records without identifiers separate instead of merging them", () => {
+    const first = makeStudy({ pmid: "", doi: "", sourceId: "", sourceIdentifiers: [], title: "First record" });
+    const second = makeStudy({ pmid: "", doi: "", sourceId: "", sourceIdentifiers: [], title: "Second record" });
+    const result = mergeStudies([first, second]);
+    expect(result).toHaveLength(2);
+    expect(result.map((study) => study.title)).toEqual(["First record", "Second record"]);
+  });
   it("falls back to a source-native identifier without inventing PMID", () => {
     const study = makeStudy();
     expect(studyIdentity(study)).toBe("Europe PMC:123");
