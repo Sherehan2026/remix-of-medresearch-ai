@@ -11,6 +11,23 @@ let loadGeneration = 0;
 const EMPTY: Study[] = [];
 function emit() { listeners.forEach((listener) => listener()); }
 
+async function fetchAllSavedRows(userId: string) {
+  const pageSize = 500;
+  const rows: Awaited<ReturnType<typeof fetchSavedRowsPage>> = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await fetchSavedRowsPage(userId, offset, pageSize);
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
+  }
+}
+async function fetchSavedRowsPage(userId: string, offset: number, pageSize: number) {
+  const { data, error } = await supabase.from("saved_studies").select("*")
+    .eq("user_id", userId).order("created_at", { ascending: false })
+    .range(offset, offset + pageSize - 1);
+  if (error) throw error;
+  return data ?? [];
+}
+
 function decodeStudy(row: { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; url?: string | null; notes: string | null }): Study {
   if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
     try { return JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length)) as Study; } catch { /* use columns below */ }
@@ -30,8 +47,7 @@ async function loadSaved() {
     cache = []; loaded = true; emit(); return;
   }
   const userId = auth.user.id;
-  const { data, error } = await supabase.from("saved_studies").select("*").eq("user_id", userId).order("created_at", { ascending: false });
-  if (error) throw error;
+  const data = await fetchAllSavedRows(userId);
 
   // A sign-out or account switch may happen while the database request is in flight.
   // Never publish one account's result into another account's in-memory cache.
@@ -64,8 +80,7 @@ export async function toggleSaved(study: Study) {
   if (!auth.user) throw new Error("Sign in to save references to your account.");
   const identity = studyIdentity(study);
   if (identity.endsWith(":")) throw new Error("This record has no verifiable source identifier and cannot be saved.");
-  const { data: rows, error: findError } = await supabase.from("saved_studies").select("id,notes,pmid").eq("user_id", auth.user.id).limit(500);
-  if (findError) throw findError;
+  const rows = await fetchAllSavedRows(auth.user.id);
   const existing = (rows ?? []).find((row) => {
     if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
       try { return studyIdentity(JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length)) as Study) === identity; } catch { /* fall through */ }
