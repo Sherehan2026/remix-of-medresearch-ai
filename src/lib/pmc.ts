@@ -14,11 +14,11 @@ type BioCDocument = {
   infons?: Record<string, string>;
   passages?: BioCPassage[];
 };
-type BioCCollection = {
-  documents?: BioCDocument[];
-};
 type BioCResponse = {
-  source?: BioCCollection[];
+  source?: string;
+  date?: string;
+  key?: string;
+  documents?: BioCDocument[];
 };
 
 export type PmcFullText = {
@@ -26,6 +26,7 @@ export type PmcFullText = {
   passages: { section: string; text: string }[];
   fullText: string;
   sourceUrl: string;
+  license: string;
   accessNote: string;
 };
 
@@ -52,8 +53,8 @@ export async function fetchPmcFullText(value: string): Promise<PmcFullText> {
   }
 
   const payload = await response.json() as BioCResponse;
-  const documents = (payload.source ?? []).flatMap((collection) => collection.documents ?? []);
-  const document = documents.find((item) => item.id === pmcid || item.id === pmcid.slice(3)) ?? documents[0];
+  const document = (payload.documents ?? []).find((item) => item.id === pmcid || item.id === pmcid.slice(3))
+    ?? (payload.documents ?? [])[0];
   if (!document || !Array.isArray(document.passages)) {
     throw new Error("PMC returned an unexpected BioC response; no article text could be verified.");
   }
@@ -73,6 +74,7 @@ export async function fetchPmcFullText(value: string): Promise<PmcFullText> {
     passages,
     fullText: passages.map((passage) => passage.text).join("\\n\\n"),
     sourceUrl,
+    license: document.infons?.license || "Not supplied by the BioC response; verify the article's license on its PMC record before reuse.",
     accessNote: ACCESS_NOTE,
   };
 }
