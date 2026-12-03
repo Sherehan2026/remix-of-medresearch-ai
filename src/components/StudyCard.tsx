@@ -14,7 +14,7 @@ export function StudyCard({ s }: { s: Study }) {
   const [saving, setSaving] = useState(false);
   const save = async () => { setSaving(true); setSaveError(""); try { await toggleSaved(s); } catch (cause) { setSaveError(cause instanceof Error ? cause.message : "Could not save this study."); } finally { setSaving(false); } };
   const authors = s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
-  const hasFuturePublicationDate = Boolean(s.publicationDate && /^\\d{4}-\\d{2}-\\d{2}$/.test(s.publicationDate) && s.publicationDate > new Date().toISOString().slice(0, 10));
+  const hasFuturePublicationDate = Boolean(s.publicationDate && /^\d{4}-\d{2}-\d{2}$/.test(s.publicationDate) && s.publicationDate > new Date().toISOString().slice(0, 10));
   const sourceUrl = s.url || (s.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/` : s.doi ? `https://doi.org/${s.doi}` : "");
   return <article className="rounded-lg border bg-card p-4 md:p-5">
     <div className="flex gap-3"><h3 className="flex-1 text-base font-semibold leading-snug md:text-lg">{s.title}</h3>
