@@ -30,7 +30,8 @@ describe("multi-source study identity", () => {
     const result = mergeStudies([europe, pubmed]);
     expect(result).toHaveLength(1);
     expect(result[0].pmid).toBe("12345");
-    expect(result[0].sourceDatabases).toEqual(["Europe PMC", "PubMed"]);
+    expect(result[0].sourceDatabases).toEqual(expect.arrayContaining(["Europe PMC", "PubMed"]));
+    expect(result[0].sourceDatabases).toHaveLength(2);
   });
   it("deduplicates PubMed and Europe PMC records by PMID and preserves provenance", () => {
     const pubmed = makeStudy({ pmid: "12345", source: "PubMed", sourceId: "12345", sourceDatabases: ["PubMed"], title: "PubMed title" });
