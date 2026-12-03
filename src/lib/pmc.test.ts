@@ -16,12 +16,11 @@ describe("PMC BioC full-text adapter", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("extracts labeled passages from the official BioC JSON structure", async () => {
+  it("extracts labeled passages from the official BioC JSON collection array", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({
-        [{
+      json: async () => ([{
         source: "PMC",
         date: "20261203",
         key: "BioC",
@@ -34,8 +33,7 @@ describe("PMC BioC full-text adapter", () => {
             { infons: { section_type: "METHODS" }, text: "Methods text." },
           ],
         }],
-      }],
-      }),
+      }]),
     });
     vi.stubGlobal("fetch", fetchMock);
 
