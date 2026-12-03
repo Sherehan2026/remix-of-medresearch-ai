@@ -61,9 +61,16 @@ export async function lookupCrossrefDoi(value: string): Promise<CrossrefMetadata
   const sourceUrl = `${CROSSREF_API}${encodeURIComponent(doi)}`;
   const response = await fetch(sourceUrl, { headers: { Accept: "application/json" } });
   if (response.status === 404) throw new Error("Crossref has no metadata record for this DOI.");
+  if (response.status === 429) throw new Error("Crossref rate limit reached. Please wait before checking this DOI again.");
+  if (response.status === 403) throw new Error("Crossref temporarily denied this request. Please try again later.");
   if (!response.ok) throw new Error(`Crossref DOI lookup failed (HTTP ${response.status}).`);
 
-  const payload = await response.json() as CrossrefResponse;
+  let payload: CrossrefResponse;
+  try {
+    payload = await response.json() as CrossrefResponse;
+  } catch {
+    throw new Error("Crossref returned an unreadable response; no metadata was accepted.");
+  }
   const work = payload.message;
   if (!work?.DOI) throw new Error("Crossref returned no verifiable DOI metadata.");
   const returnedDoi = normalizeDoi(work.DOI);
