@@ -23,6 +23,7 @@ export type Study = {
   sourceDatabases?: string[];
   sourceIdentifiers?: { source: string; id: string }[];
   fullTextUrl?: string;
+  fieldSources?: Partial<Record<"title" | "authors" | "journal" | "journalFull" | "year" | "publicationDate" | "volume" | "issue" | "pages" | "doi" | "abstract" | "pubTypes" | "pmcid" | "fullTextUrl", string>>;
 };
 
 export type SearchResult = { total: number; studies: Study[]; usedTerm?: string; broadened?: boolean };
@@ -86,6 +87,18 @@ export async function fetchStudies(ids: string[]): Promise<Study[]> {
       doi, abstract: Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((e) => ({ label: e.getAttribute("Label") ?? "", text: e.textContent?.trim() ?? "" })),
       pubTypes: Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).map((e) => e.textContent ?? ""),
       source: "PubMed", sourceId: pmid, url: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, sourceDatabases: ["PubMed"], sourceIdentifiers: pmid ? [{ source: "PubMed", id: pmid }] : [],
+      fieldSources: {
+        title: "PubMed", ...(authors.length ? { authors: "PubMed" } : {}),
+        ...(txt(art, "Journal ISOAbbreviation") || txt(art, "Journal Title") ? { journal: "PubMed" } : {}),
+        ...(txt(art, "Journal Title") ? { journalFull: "PubMed" } : {}),
+        ...(year ? { year: "PubMed" } : {}),
+        ...(txt(art, "JournalIssue Volume") ? { volume: "PubMed" } : {}),
+        ...(txt(art, "JournalIssue Issue") ? { issue: "PubMed" } : {}),
+        ...(txt(art, "Pagination MedlinePgn") ? { pages: "PubMed" } : {}),
+        ...(doi ? { doi: "PubMed" } : {}),
+        ...(Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).length ? { abstract: "PubMed" } : {}),
+        ...(Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).length ? { pubTypes: "PubMed" } : {}),
+      },
     };
   });
 }
