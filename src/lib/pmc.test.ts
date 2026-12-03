@@ -21,17 +21,19 @@ describe("PMC BioC full-text adapter", () => {
       ok: true,
       status: 200,
       json: async () => ({
+        [{
         source: "PMC",
-      date: "20261203",
-      key: "BioC",
-      documents: [{
-        id: "PMC123456",
-        infons: { license: "CC BY" },
-        passages: [
-          { infons: { section: "TITLE" }, text: "A clinical study" },
-          { infons: { section: "ABSTRACT" }, text: "Abstract text." },
-          { infons: { section: "METHODS" }, text: "Methods text." },
-        ],
+        date: "20261203",
+        key: "BioC",
+        documents: [{
+          id: "PMC123456",
+          infons: { license: "CC BY" },
+          passages: [
+            { infons: { section_type: "TITLE" }, text: "A clinical study" },
+            { infons: { section_type: "ABSTRACT" }, text: "Abstract text." },
+            { infons: { section_type: "METHODS" }, text: "Methods text." },
+          ],
+        }],
       }],
       }),
     });
@@ -57,7 +59,7 @@ describe("PMC BioC full-text adapter", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({ source: "PMC", documents: [{ id: "PMC123456", passages: [] }] }),
+      json: async () => ([{ source: "PMC", documents: [{ id: "PMC123456", passages: [] }] }]),
     }));
     await expect(fetchPmcFullText("PMC123456")).rejects.toThrow("no readable full-text passages");
   });
