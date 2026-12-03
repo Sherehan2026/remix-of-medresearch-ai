@@ -101,9 +101,14 @@ export async function fetchStudies(ids: string[]): Promise<Study[]> {
 export function vancouver(s: Study): string {
   const au = s.authors.length > 6 ? `${s.authors.slice(0, 6).join(", ")}, et al.` : s.authors.join(", ");
   const title = s.title.replace(/\.$/, "");
+  if (s.pmid.startsWith("NCT:")) {
+    const id = s.pmid.slice(4);
+    return `ClinicalTrials.gov. ${title}. ClinicalTrials.gov Identifier: ${id}.`;
+  }
   let src = `${s.journal.replace(/\.$/, "")}. ${s.year}`;
   if (s.volume) src += `;${s.volume}`;
   if (s.issue) src += `(${s.issue})`;
   if (s.pages) src += `:${s.pages}`;
-  return `${au ? au + ". " : ""}${title}. ${src}.${s.doi ? ` doi:${s.doi}.` : ""} PMID: ${s.pmid}.`;
+  const identifier = /^\d+$/.test(s.pmid) ? ` PMID: ${s.pmid}.` : "";
+  return `${au ? au + ". " : ""}${title}. ${src}.${s.doi ? ` doi:${s.doi}.` : ""}${identifier}`;
 }

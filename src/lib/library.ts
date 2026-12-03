@@ -9,7 +9,45 @@ let loading: Promise<void> | null = null;
 const EMPTY: Study[] = [];
 
 function emit() { listeners.forEach((listener) => listener()); }
-function decodeStudy(row: { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null }): Study {
+export function savedStudyUrl(study: Study): string {
+  if ("url" in study && typeof study.url === "string" && study.url.trim()) return study.url;
+  return /^\d+$/.test(study.pmid) ? "https://pubmed.ncbi.nlm.nih.gov/" + study.pmid + "/" : "";
+}
+export function savedStudyIdentity(study: Study): string {
+  const doi = typeof study.doi === "string" ? study.doi.toLowerCase().trim().replace(/^https?:\/\/(dx\.)?doi\.org\//, "").replace(/^doi:\s*/, "").replace(/[.,;:)\]]+$/, "") : "";
+  if (doi) return "doi:" + doi;
+  const pmid = study.pmid.match(/^(?:PMID:)?(\d+)$/i)?.[1];
+  if (pmid) return "pmid:" + pmid;
+  const pmcid = study.pmid.match(/^(?:PMCID:)?(PMC\d+)$/i)?.[1];
+  if (pmcid) return "pmcid:" + pmcid.toUpperCase();
+  const record = study as Study & { source?: string; sourceId?: string };
+  if (record.source && record.sourceId) return "source:" + record.source.toLowerCase() + ":" + record.sourceId.trim().toLowerCase();
+  return "legacy:" + study.pmid.trim();
+}
+function savedStudyIdentifiers(study: Study): Set<string> {
+  const identifiers = new Set<string>();
+  const doi = typeof study.doi === "string" ? study.doi.toLowerCase().trim().replace(/^https?:\/\/(dx\.)?doi\.org\//, "").replace(/^doi:\s*/, "").replace(/[.,;:)\]]+$/, "") : "";
+  if (doi) identifiers.add("doi:" + doi);
+  const pmid = study.pmid.match(/^(?:PMID:)?(\d+)$/i)?.[1];
+  if (pmid) identifiers.add("pmid:" + pmid);
+  const pmcid = study.pmid.match(/^(?:PMCID:)?(PMC\d+)$/i)?.[1];
+  if (pmcid) identifiers.add("pmcid:" + pmcid.toUpperCase());
+  const record = study as Study & { source?: string; sourceId?: string };
+  if (record.source && record.sourceId) identifiers.add("source:" + record.source.toLowerCase() + ":" + record.sourceId.trim().toLowerCase());
+  return identifiers;
+}
+export function savedStudyMatches(a: Study, b: Study): boolean {
+  const aIds = savedStudyIdentifiers(a);
+  const bIds = savedStudyIdentifiers(b);
+  const aDoi = [...aIds].find((id) => id.startsWith("doi:"));
+  const bDoi = [...bIds].find((id) => id.startsWith("doi:"));
+  const aPmid = [...aIds].find((id) => id.startsWith("pmid:"));
+  const bPmid = [...bIds].find((id) => id.startsWith("pmid:"));
+  if (aDoi && bDoi && aDoi !== bDoi) return false;
+  if (aPmid && bPmid && aPmid !== bPmid) return false;
+  return [...aIds].some((id) => bIds.has(id));
+}
+export function decodeSavedStudy(row: { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null }): Study {
   if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
     try { return JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length)) as Study; } catch { /* use columns below */ }
   }
@@ -24,7 +62,7 @@ async function loadSaved() {
   if (!auth.user) { cache = []; loaded = true; emit(); return; }
   const { data, error } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
   if (error) throw error;
-  cache = (data ?? []).map(decodeStudy).filter((study) => study.pmid);
+  cache = (data ?? []).map(decodeSavedStudy).filter((study) => study.pmid);
   loaded = true;
   emit();
 }
@@ -56,33 +94,38 @@ export async function toggleSaved(study: Study) {
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (!auth.user) throw new Error("Sign in to save references to your account.");
-  const { data: existing, error: findError } = await supabase.from("saved_studies").select("id").eq("user_id", auth.user.id).eq("pmid", study.pmid).maybeSingle();
+  const { data: rows, error: findError } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
   if (findError) throw findError;
+  const existing = (rows ?? []).find((row) => savedStudyMatches(decodeSavedStudy(row), study));
   if (existing) {
     const { error } = await supabase.from("saved_studies").delete().eq("id", existing.id).eq("user_id", auth.user.id);
     if (error) throw error;
-    cache = cache.filter((item) => item.pmid !== study.pmid);
+    cache = cache.filter((item) => !savedStudyMatches(item, study));
   } else {
     const { error } = await supabase.from("saved_studies").insert({
       user_id: auth.user.id, pmid: study.pmid, title: study.title,
       authors: study.authors.join("; "), journal: study.journalFull || study.journal,
       publication_year: study.year, abstract: study.abstract.map((part) => part.text).join("\n\n"),
-      url: `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/`,
+      url: savedStudyUrl(study),
       notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(study),
     });
     if (error) throw error;
-    cache = [study, ...cache.filter((item) => item.pmid !== study.pmid)];
+    cache = [study, ...cache.filter((item) => !savedStudyMatches(item, study))];
   }
   loaded = true;
   emit();
 }
-export async function removeSaved(pmid: string) {
+export async function removeSaved(study: Study) {
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (!auth.user) throw new Error("Sign in to manage saved references.");
-  const { error } = await supabase.from("saved_studies").delete().eq("user_id", auth.user.id).eq("pmid", pmid);
+  const { data: rows, error: findError } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
+  if (findError) throw findError;
+  const existing = (rows ?? []).find((row) => savedStudyMatches(decodeSavedStudy(row), study));
+  if (!existing) return;
+  const { error } = await supabase.from("saved_studies").delete().eq("id", existing.id).eq("user_id", auth.user.id);
   if (error) throw error;
-  cache = cache.filter((item) => item.pmid !== pmid);
+  cache = cache.filter((item) => !savedStudyMatches(item, study));
   loaded = true;
   emit();
 }
