@@ -5,6 +5,7 @@ import type { Study } from "@/lib/pubmed";
 import { toggleSaved, useSaved } from "@/lib/library";
 import { studyIdentity } from "@/lib/study-identity";
 import { fetchPmcFullText, type PmcFullText } from "@/lib/pmc";
+import { lookupCrossrefDoi, type CrossrefMetadata } from "@/lib/crossref";
 import { Button } from "@/components/ui/button";
 
 export function StudyCard({ s }: { s: Study }) {
@@ -16,6 +17,9 @@ export function StudyCard({ s }: { s: Study }) {
   const [fullText, setFullText] = useState<PmcFullText | null>(null);
   const [fullTextLoading, setFullTextLoading] = useState(false);
   const [fullTextError, setFullTextError] = useState("");
+  const [crossref, setCrossref] = useState<CrossrefMetadata | null>(null);
+  const [crossrefLoading, setCrossrefLoading] = useState(false);
+  const [crossrefError, setCrossrefError] = useState("");
   const save = async () => { setSaving(true); setSaveError(""); try { await toggleSaved(s); } catch (cause) { setSaveError(cause instanceof Error ? cause.message : "Could not save this study."); } finally { setSaving(false); } };
   const loadFullText = async () => {
     if (!s.pmcid || fullTextLoading) return;
@@ -23,6 +27,13 @@ export function StudyCard({ s }: { s: Study }) {
     try { setFullText(await fetchPmcFullText(s.pmcid)); }
     catch (cause) { setFullTextError(cause instanceof Error ? cause.message : "Could not retrieve PMC full text."); }
     finally { setFullTextLoading(false); }
+  };
+  const checkCrossref = async () => {
+    if (!s.doi || crossrefLoading) return;
+    setCrossrefLoading(true); setCrossrefError("");
+    try { setCrossref(await lookupCrossrefDoi(s.doi)); }
+    catch (cause) { setCrossrefError(cause instanceof Error ? cause.message : "Could not retrieve Crossref metadata."); }
+    finally { setCrossrefLoading(false); }
   };
   const authors = s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
   const hasFuturePublicationDate = Boolean(s.publicationDate && /^\d{4}-\d{2}-\d{2}$/.test(s.publicationDate) && s.publicationDate > new Date().toISOString().slice(0, 10));
@@ -44,8 +55,17 @@ export function StudyCard({ s }: { s: Study }) {
       {s.pmid && <span>PMID: {s.pmid}</span>}{s.pmcid && <span>PMCID: {s.pmcid}</span>}
       {s.doi && <a className="hover:text-accent" href={`https://doi.org/${s.doi}`} target="_blank" rel="noreferrer">DOI: {s.doi}</a>}
       {sourceUrl && <a className="inline-flex items-center gap-1 font-medium text-accent" href={sourceUrl} target="_blank" rel="noreferrer">View source <ExternalLink className="h-3 w-3" /></a>}
+      {s.doi && <button type="button" onClick={checkCrossref} disabled={crossrefLoading} className="font-medium text-accent disabled:opacity-50">{crossrefLoading ? "Checking DOI…" : crossref ? "Crossref metadata loaded" : "Check DOI metadata (Crossref)"}</button>}
       {s.pmcid && <button type="button" onClick={loadFullText} disabled={fullTextLoading} className="font-medium text-accent disabled:opacity-50">{fullTextLoading ? "Loading PMC full text…" : fullText ? "Full text loaded" : "Retrieve PMC full text"}</button>}
     </div>
+    {crossrefError && <p role="alert" className="mt-3 rounded-md border border-amber-500/40 p-3 text-xs text-amber-800 dark:text-amber-300">{crossrefError}</p>}
+    {crossref && <section className="mt-4 rounded-md border p-3" aria-label="Crossref DOI metadata">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-semibold">Crossref DOI metadata</h4><a className="text-xs text-accent underline" href={crossref.sourceUrl} target="_blank" rel="noreferrer">Open Crossref record</a></div>
+      <p className="mt-2 text-sm">{crossref.title || "Title not deposited"}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{crossref.authors.length ? crossref.authors.join(", ") : "Authors not deposited"}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{[crossref.journal, crossref.year, crossref.volume && `Vol. ${crossref.volume}`, crossref.issue && `Issue ${crossref.issue}`, crossref.pages && `Pages ${crossref.pages}`].filter(Boolean).join(" · ") || "No additional publication details deposited"}</p>
+      <p className="mt-2 text-xs text-muted-foreground">Metadata deposited with Crossref; this lookup checks bibliographic registration, not the scientific validity or clinical relevance of the study.</p>
+    </section>}
     {fullTextError && <p role="alert" className="mt-3 rounded-md border border-amber-500/40 p-3 text-xs text-amber-800 dark:text-amber-300">{fullTextError}</p>}
     {fullText && <section className="mt-4 rounded-md border p-3" aria-label="PMC full text">
       <p className="text-xs text-muted-foreground">PMC full text · {fullText.pmcid} · License: {fullText.license}</p>
