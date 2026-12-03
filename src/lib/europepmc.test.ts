@@ -36,6 +36,7 @@ describe("Europe PMC search adapter", () => {
       source: "Europe PMC",
       sourceId: "PMC:PMC123",
       sourceDatabases: ["Europe PMC"],
+      sourceIdentifiers: [{ source: "PMC", id: "PMC123" }],
       fullTextUrl: "https://example.org/full-text",
     });
     expect(result.studies[0].url).toContain("/article/PMC/123");
