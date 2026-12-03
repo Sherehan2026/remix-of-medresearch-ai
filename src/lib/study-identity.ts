@@ -28,7 +28,7 @@ function aliases(study: Study): string[] {
   ].filter(Boolean))];
 }
 
-/** Merge records transitively when they share any verified PMID, DOI, or source-native identifier. */
+/** Merge records transitively when they share a verified PMID, DOI, or source-native identifier. */
 export function mergeStudies(records: Study[]): Study[] {
   const parent = records.map((_, index) => index);
   const find = (index: number): number => {
@@ -54,7 +54,11 @@ export function mergeStudies(records: Study[]): Study[] {
     const root = find(index);
     const previous = groups.get(root);
     if (!previous) {
-      groups.set(root, { ...record, sourceDatabases: [...new Set(record.sourceDatabases ?? [record.source ?? "unknown"])] });
+      groups.set(root, {
+        ...record,
+        sourceDatabases: [...new Set(record.sourceDatabases ?? [record.source ?? "unknown"])],
+        fieldSources: { ...(record.fieldSources ?? {}) },
+      });
       return;
     }
     const preferred = previous.source === "PubMed" ? previous : record.source === "PubMed" ? record : previous;
@@ -69,18 +73,48 @@ function identifiers(study: Study): { source: string; id: string }[] {
   return study.sourceId ? [{ source: study.source ?? "unknown", id: study.sourceId }] : [];
 }
 
+function hasValue(value: unknown): boolean {
+  if (typeof value === "string") return value.trim().length > 0 && value !== "(No title)";
+  if (Array.isArray(value)) return value.length > 0;
+  return value !== null && value !== undefined;
+}
+
 function combine(preferred: Study, other: Study): Study {
   const sourceIdentifiers = [...identifiers(preferred), ...identifiers(other)];
   const uniqueIdentifiers = [...new Map(sourceIdentifiers.map((item) => [`${item.source}:${item.id}`, item])).values()];
+  const fields = [
+    "title", "authors", "journal", "journalFull", "year", "publicationDate",
+    "volume", "issue", "pages", "doi", "abstract", "pubTypes", "pmcid", "fullTextUrl",
+  ] as const;
+  const fieldSources = { ...(other.fieldSources ?? {}), ...(preferred.fieldSources ?? {}) };
+  for (const field of fields) {
+    if (!hasValue(preferred[field]) && hasValue(other[field])) {
+      (fieldSources as Record<string, string>)[field] =
+        other.fieldSources?.[field] ?? other.source ?? "unknown";
+    }
+  }
   return {
     ...other,
     ...preferred,
     pmid: preferred.pmid || other.pmid || "",
-    pmcid: preferred.pmcid || other.pmcid || "",
-    doi: preferred.doi || other.doi || "",
-    abstract: preferred.abstract.length ? preferred.abstract : other.abstract,
-    authors: preferred.authors.length ? preferred.authors : other.authors,
+    pmcid: hasValue(preferred.pmcid) ? preferred.pmcid : other.pmcid || "",
+    doi: hasValue(preferred.doi) ? preferred.doi : other.doi || "",
+    title: hasValue(preferred.title) ? preferred.title : other.title,
+    authors: hasValue(preferred.authors) ? preferred.authors : other.authors,
+    journal: hasValue(preferred.journal) ? preferred.journal : other.journal,
+    journalFull: hasValue(preferred.journalFull) ? preferred.journalFull : other.journalFull,
+    year: hasValue(preferred.year) ? preferred.year : other.year,
+    publicationDate: hasValue(preferred.publicationDate) ? preferred.publicationDate : other.publicationDate,
+    volume: hasValue(preferred.volume) ? preferred.volume : other.volume,
+    issue: hasValue(preferred.issue) ? preferred.issue : other.issue,
+    pages: hasValue(preferred.pages) ? preferred.pages : other.pages,
+    abstract: hasValue(preferred.abstract) ? preferred.abstract : other.abstract,
+    pubTypes: hasValue(preferred.pubTypes) ? preferred.pubTypes : other.pubTypes,
+    url: hasValue(preferred.url) ? preferred.url : other.url,
+    fullTextUrl: hasValue(preferred.fullTextUrl) ? preferred.fullTextUrl : other.fullTextUrl,
+    authors: hasValue(preferred.authors) ? preferred.authors : other.authors,
     sourceDatabases: [...new Set([...(preferred.sourceDatabases ?? [preferred.source ?? "unknown"]), ...(other.sourceDatabases ?? [other.source ?? "unknown"])])],
     sourceIdentifiers: uniqueIdentifiers,
+    fieldSources,
   };
 }
