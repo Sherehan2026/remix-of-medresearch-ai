@@ -18,6 +18,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         select() { return this; },
         eq(column: string, value: unknown) { filters.push([column, value]); return this; },
         order() { return Promise.resolve({ data: mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: null }); },
+        limit() { return Promise.resolve({ data: mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: null }); },
         maybeSingle() { return Promise.resolve({ data: mockState.rows.find(row => filters.every(([key, value]) => row[key] === value)) ?? null, error: null }); },
         insert(row: Record<string, unknown>) { mockState.rows.push(row); return Promise.resolve({ error: null }); },
         delete() { deleting = true; return this; },
