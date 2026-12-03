@@ -44,6 +44,11 @@ function SearchPage() {
       const pubmed = results[0].status === "fulfilled" ? results[0].value : null;
       const europe = results[1].status === "fulfilled" ? results[1].value : null;
       const errors = results.flatMap((result, index) => result.status === "rejected" ? [`${index === 0 ? "PubMed" : "Europe PMC"}: ${result.reason instanceof Error ? result.reason.message : "Unavailable"}`] : []);
+      // An empty result is meaningful only when at least one database responded successfully.
+      // If every selected source failed, surface a retryable error instead of "No studies found".
+      if (!pubmed && !europe) {
+        throw new Error(`All selected literature sources are unavailable. ${errors.join(" ")}`);
+      }
       const studies = mergeStudies([...(pubmed?.studies ?? []), ...(europe?.studies ?? [])]);
       return { totals: { pubmed: pubmed?.total ?? null, europepmc: europe?.total ?? null }, studies, errors, broadened: Boolean(pubmed?.broadened), usedTerm: pubmed?.usedTerm || q };
     },
