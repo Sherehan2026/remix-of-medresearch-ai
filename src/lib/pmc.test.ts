@@ -1,0 +1,61 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fetchPmcFullText, normalizePmcid } from "./pmc";
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("PMC BioC full-text adapter", () => {
+  it("normalizes PMCID values", () => {
+    expect(normalizePmcid("pmc123456")).toBe("PMC123456");
+    expect(normalizePmcid("123456")).toBe("PMC123456");
+  });
+
+  it("rejects invalid identifiers before making a request", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(fetchPmcFullText("not-a-pmcid")).rejects.toThrow("valid PMCID");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("extracts labeled passages from the official BioC JSON structure", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        source: [{
+          documents: [{
+            id: "PMC123456",
+            passages: [
+              { infons: { section: "TITLE" }, text: "A clinical study" },
+              { infons: { section: "ABSTRACT" }, text: "Abstract text." },
+              { infons: { section: "METHODS" }, text: "Methods text." },
+            ],
+          }],
+        }],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchPmcFullText("pmc123456");
+
+    expect(result.pmcid).toBe("PMC123456");
+    expect(result.passages).toHaveLength(3);
+    expect(result.passages[2]).toEqual({ section: "METHODS", text: "Methods text." });
+    expect(result.fullText).toContain("Abstract text.");
+    expect(result.accessNote).toContain("individual license");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/BioC_json/PMC123456/unicode");
+  });
+
+  it("explains when a record is not available through the OA endpoint", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 404 }));
+    await expect(fetchPmcFullText("PMC123456")).rejects.toThrow("not available through the PMC Open Access BioC service");
+  });
+
+  it("does not treat an empty or unexpected response as full text", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ source: [{ documents: [{ id: "PMC123456", passages: [] }] }] }),
+    }));
+    await expect(fetchPmcFullText("PMC123456")).rejects.toThrow("no readable full-text passages");
+  });
+});
