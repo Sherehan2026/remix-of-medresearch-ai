@@ -61,4 +61,16 @@ describe("Crossref DOI metadata adapter", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 404 }));
     await expect(lookupCrossrefDoi("10.1000/missing")).rejects.toThrow("no metadata record");
   });
+
+  it("reports rate limiting without retrying aggressively", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 429 }));
+    await expect(lookupCrossrefDoi("10.1000/limited")).rejects.toThrow("rate limit reached");
+  });
+
+  it("rejects malformed JSON responses", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true, status: 200, json: async () => { throw new Error("invalid JSON"); },
+    }));
+    await expect(lookupCrossrefDoi("10.1000/bad-json")).rejects.toThrow("unreadable response");
+  });
 });
