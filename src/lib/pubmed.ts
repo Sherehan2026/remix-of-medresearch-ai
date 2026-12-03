@@ -80,13 +80,21 @@ export async function fetchStudies(ids: string[]): Promise<Study[]> {
     const doi = Array.from(a.querySelectorAll("PubmedData ArticleIdList ArticleId")).find((e) => e.getAttribute("IdType") === "doi")?.textContent?.trim()
       ?? Array.from(art?.querySelectorAll("ELocationID") ?? []).find((e) => e.getAttribute("EIdType") === "doi")?.textContent?.trim() ?? "";
     const pmid = txt(a, "MedlineCitation > PMID");
+    const pmcidRaw = Array.from(a.querySelectorAll("PubmedData ArticleIdList ArticleId"))
+      .find((e) => e.getAttribute("IdType") === "pmc")?.textContent?.trim() ?? "";
+    const pmcid = pmcidRaw ? (pmcidRaw.toUpperCase().startsWith("PMC") ? pmcidRaw.toUpperCase() : `PMC${pmcidRaw}`) : "";
+    const abstract = Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((e) => ({ label: e.getAttribute("Label") ?? "", text: e.textContent?.trim() ?? "" }));
+    const pubTypes = Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).map((e) => e.textContent ?? "");
     return {
       pmid, title: art?.querySelector("ArticleTitle")?.textContent?.trim() ?? "(No title)", authors,
       journal: txt(art, "Journal ISOAbbreviation") || txt(art, "Journal Title"), journalFull: txt(art, "Journal Title"),
       year, volume: txt(art, "JournalIssue Volume"), issue: txt(art, "JournalIssue Issue"), pages: txt(art, "Pagination MedlinePgn"),
-      doi, abstract: Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((e) => ({ label: e.getAttribute("Label") ?? "", text: e.textContent?.trim() ?? "" })),
-      pubTypes: Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).map((e) => e.textContent ?? ""),
-      source: "PubMed", sourceId: pmid, url: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, sourceDatabases: ["PubMed"], sourceIdentifiers: pmid ? [{ source: "PubMed", id: pmid }] : [],
+      doi, abstract, pubTypes, pmcid,
+      source: "PubMed", sourceId: pmid, url: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, sourceDatabases: ["PubMed"],
+      sourceIdentifiers: [
+        ...(pmid ? [{ source: "PubMed", id: pmid }] : []),
+        ...(pmcid ? [{ source: "PMC", id: pmcid }] : []),
+      ],
       fieldSources: {
         title: "PubMed", ...(authors.length ? { authors: "PubMed" } : {}),
         ...(txt(art, "Journal ISOAbbreviation") || txt(art, "Journal Title") ? { journal: "PubMed" } : {}),
@@ -96,8 +104,9 @@ export async function fetchStudies(ids: string[]): Promise<Study[]> {
         ...(txt(art, "JournalIssue Issue") ? { issue: "PubMed" } : {}),
         ...(txt(art, "Pagination MedlinePgn") ? { pages: "PubMed" } : {}),
         ...(doi ? { doi: "PubMed" } : {}),
-        ...(Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).length ? { abstract: "PubMed" } : {}),
-        ...(Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).length ? { pubTypes: "PubMed" } : {}),
+        ...(abstract.length ? { abstract: "PubMed" } : {}),
+        ...(pubTypes.length ? { pubTypes: "PubMed" } : {}),
+        ...(pmcid ? { pmcid: "PubMed" } : {}),
       },
     };
   });
