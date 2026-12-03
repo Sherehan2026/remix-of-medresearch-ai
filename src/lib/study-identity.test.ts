@@ -53,4 +53,41 @@ describe("multi-source study identity", () => {
       { source: "PubMed", id: "12345" },
     ]));
   });
+  it("fills missing PubMed fields from Europe PMC and records the source per field", () => {
+    const pubmed = makeStudy({
+      pmid: "54321", source: "PubMed", sourceId: "54321", sourceDatabases: ["PubMed"],
+      title: "PubMed title", authors: [], journal: "", journalFull: "", year: "2025",
+      abstract: [], fieldSources: { title: "PubMed", year: "PubMed" },
+    });
+    const europe = makeStudy({
+      pmid: "54321", source: "Europe PMC", sourceId: "MED:54321", sourceDatabases: ["Europe PMC"],
+      title: "Europe title", authors: ["Europe Author"], journal: "Eur J", journalFull: "European Journal",
+      year: "2025", abstract: [{ label: "", text: "Europe abstract" }],
+      fieldSources: { title: "Europe PMC", authors: "Europe PMC", journal: "Europe PMC", journalFull: "Europe PMC", abstract: "Europe PMC" },
+    });
+    const [merged] = mergeStudies([europe, pubmed]);
+    expect(merged.title).toBe("PubMed title");
+    expect(merged.authors).toEqual(["Europe Author"]);
+    expect(merged.journal).toBe("Eur J");
+    expect(merged.abstract[0].text).toBe("Europe abstract");
+    expect(merged.fieldSources).toMatchObject({
+      title: "PubMed", authors: "Europe PMC", journal: "Europe PMC",
+      journalFull: "Europe PMC", year: "PubMed", abstract: "Europe PMC",
+    });
+  });
+
+  it("does not overwrite known field provenance with an unknown fallback", () => {
+    const first = makeStudy({
+      pmid: "888", source: "PubMed", sourceId: "888", title: "Verified title",
+      fieldSources: { title: "PubMed" },
+    });
+    const second = makeStudy({
+      pmid: "888", source: "Europe PMC", sourceId: "MED:888", title: "",
+      fieldSources: {},
+    });
+    const [merged] = mergeStudies([first, second]);
+    expect(merged.title).toBe("Verified title");
+    expect(merged.fieldSources?.title).toBe("PubMed");
+  });
+
 });
