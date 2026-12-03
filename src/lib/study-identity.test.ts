@@ -33,6 +33,13 @@ describe("multi-source study identity", () => {
     expect(result[0].sourceDatabases).toEqual(expect.arrayContaining(["Europe PMC", "PubMed"]));
     expect(result[0].sourceDatabases).toHaveLength(2);
   });
+  it("deduplicates records by preserved source-native identifiers when PMID and DOI are absent", () => {
+    const first = makeStudy({ pmid: "", doi: "", source: "Europe PMC", sourceId: "MED:77", sourceIdentifiers: [{ source: "MED", id: "77" }] });
+    const second = makeStudy({ pmid: "", doi: "", source: "Europe PMC", sourceId: "MED:77-alt", sourceIdentifiers: [{ source: "MED", id: "77" }] });
+    const result = mergeStudies([first, second]);
+    expect(result).toHaveLength(1);
+    expect(result[0].sourceIdentifiers).toEqual(expect.arrayContaining([{ source: "MED", id: "77" }]));
+  });
   it("deduplicates PubMed and Europe PMC records by PMID and preserves provenance", () => {
     const pubmed = makeStudy({ pmid: "12345", source: "PubMed", sourceId: "12345", sourceDatabases: ["PubMed"], title: "PubMed title" });
     const europe = makeStudy({ pmid: "12345", source: "Europe PMC", sourceId: "MED:12345", sourceDatabases: ["Europe PMC"], title: "Europe title" });
