@@ -1,7 +1,12 @@
 import type { Study } from "./pubmed";
 
 function normalizeDoi(doi: string): string {
-  return doi.trim().toLowerCase().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
+  const value = doi.trim().toLowerCase();
+  if (value.startsWith("https://dx.doi.org/")) return value.slice("https://dx.doi.org/".length);
+  if (value.startsWith("http://dx.doi.org/")) return value.slice("http://dx.doi.org/".length);
+  if (value.startsWith("https://doi.org/")) return value.slice("https://doi.org/".length);
+  if (value.startsWith("http://doi.org/")) return value.slice("http://doi.org/".length);
+  return value;
 }
 
 /** Stable identity without inventing identifiers: PMID, then DOI, then source-native ID. */
