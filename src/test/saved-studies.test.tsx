@@ -14,16 +14,21 @@ vi.mock("@/integrations/supabase/client", () => ({
     from: vi.fn(() => {
       const filters: Array<[string, unknown]> = [];
       let deleting = false;
+      let rangeStart = 0;
+      let rangeEnd = Number.POSITIVE_INFINITY;
       const query: any = {
         select() { return this; },
         eq(column: string, value: unknown) { filters.push([column, value]); return this; },
-        order() { return Promise.resolve({ data: mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: null }); },
+        order() { return this; },
+        range(from: number, to: number) { rangeStart = from; rangeEnd = to; return this; },
+        limit(limit: number) { rangeStart = 0; rangeEnd = limit - 1; return Promise.resolve({ data: mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)).slice(rangeStart, rangeEnd + 1), error: null }); },
         maybeSingle() { return Promise.resolve({ data: mockState.rows.find(row => filters.every(([key, value]) => row[key] === value)) ?? null, error: null }); },
         insert(row: Record<string, unknown>) { mockState.rows.push(row); return Promise.resolve({ error: null }); },
         delete() { deleting = true; return this; },
         then(resolve: (value: { error: null }) => unknown, reject?: (reason: unknown) => unknown) {
           if (deleting) mockState.rows = mockState.rows.filter(row => !filters.every(([key, value]) => row[key] === value));
-          return Promise.resolve({ error: null }).then(resolve, reject);
+          const data = mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)).slice(rangeStart, rangeEnd + 1);
+          return Promise.resolve(deleting ? { error: null } : { data, error: null }).then(resolve, reject);
         },
       };
       return query;
@@ -47,4 +52,29 @@ describe("Saved PubMed records", () => {
     await waitFor(() => expect(mockState.rows).toHaveLength(0));
     expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
   });
+  it("saves and removes a Europe PMC record without inventing a PMID", async () => {
+    const europeStudy: Study = {
+      pmid: "", title: "Europe PMC record without PMID", authors: ["Researcher A"],
+      journal: "European Journal", journalFull: "European Journal", year: "2024",
+      volume: "", issue: "", pages: "", doi: "10.1000/example.2024.01",
+      abstract: [{ label: "", text: "A test abstract." }], pubTypes: [],
+      source: "Europe PMC", sourceId: "MED/123456", sourceDatabases: ["Europe PMC"],
+      sourceIdentifiers: [{ source: "Europe PMC", id: "MED/123456" }],
+      url: "https://europepmc.org/article/MED/123456",
+    };
+    render(<><StudyCard s={europeStudy} /><SavedReadback /></>);
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Save Study" }));
+    await waitFor(() => expect(mockState.rows).toHaveLength(1));
+    expect(mockState.rows[0]).toMatchObject({
+      pmid: null, user_id: "test-user", title: europeStudy.title,
+    });
+    expect(String(mockState.rows[0].notes)).toContain("MEDRESEARCH_STUDY_JSON:");
+    expect(JSON.parse(String(mockState.rows[0].notes).slice("MEDRESEARCH_STUDY_JSON:".length))).toMatchObject({
+      pmid: "", source: "Europe PMC", sourceId: "MED/123456", doi: "10.1000/example.2024.01",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Unsave study" }));
+    await waitFor(() => expect(mockState.rows).toHaveLength(0));
+  });
+
 });
