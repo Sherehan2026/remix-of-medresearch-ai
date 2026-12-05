@@ -5,6 +5,7 @@ const EUROPE_PMC = "https://www.ebi.ac.uk/europepmc/webservices/rest";
 const CROSSREF = "https://api.crossref.org/works";
 
 export type Study = {
+  /** Stable source identifier: numeric values are real PMIDs; prefixed values identify DOI/PMCID/OpenAlex/Europe PMC records. */
   pmid: string;
   title: string;
   authors: string[];
@@ -21,6 +22,10 @@ export type Study = {
   sourceUrl?: string;
   metadataSources?: string[];
 };
+
+export function studyIdentifierLabel(study: Study): string {
+  return /^\d+$/.test(study.pmid) ? `PMID ${study.pmid}` : study.pmid;
+}
 
 export type SearchResult = {
   total: number;
@@ -95,20 +100,22 @@ async function searchEuropePmc(term: string, start: number, max: number) {
   if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
   const data = await res.json();
   const studies: Study[] = (data?.resultList?.result ?? [])
-    // The existing saved-reference/comparison schema uses PMID as its stable key.
-    // Keep records with a verified PMID; do not fabricate identifiers for other records.
-    .filter((r: any) => r.pmid && r.title)
-    .map((r: any) => ({
-      pmid: String(r.pmid), title: String(r.title), authors: String(r.authorString ?? "").split(", ").filter(Boolean),
+    .filter((r: any) => r.title && (r.pmid || r.doi || r.pmcid || r.id))
+    .map((r: any) => {
+      const doi = String(r.doi ?? "").replace(/^https?:\/\/doi\.org\//i, "");
+      const recordId = r.pmid ? String(r.pmid) : r.pmcid ? "PMCID:" + String(r.pmcid) : doi ? "DOI:" + doi.toLowerCase() : "EUROPEPMC:" + String(r.source ?? "EXT") + ":" + String(r.id);
+      return {
+      pmid: recordId, title: String(r.title), authors: String(r.authorString ?? "").split(", ").filter(Boolean),
       journal: String(r.journalInfo?.journal?.medlineAbbreviation ?? r.journalTitle ?? ""),
       journalFull: String(r.journalTitle ?? r.journalInfo?.journal?.title ?? ""),
       year: String(r.firstPublicationDate ?? r.journalInfo?.yearOfPublication ?? "").slice(0, 4),
       volume: String(r.journalInfo?.volume ?? ""), issue: String(r.journalInfo?.issue ?? ""),
-      pages: String(r.pageInfo ?? ""), doi: String(r.doi ?? ""),
+      pages: String(r.pageInfo ?? ""), doi,
       abstract: r.abstractText ? [{ label: "", text: String(r.abstractText).replace(/<[^>]*>/g, " ") }] : [],
       pubTypes: (r.pubTypeList?.pubType ?? []).map((p: any) => String(p)),
-      source: "Europe PMC" as const, sourceUrl: `https://europepmc.org/article/MED/${r.pmid}`, metadataSources: ["Europe PMC"],
-    }));
+      source: "Europe PMC" as const, sourceUrl: r.pmid ? "https://europepmc.org/article/MED/" + r.pmid : r.pmcid ? "https://europepmc.org/article/PMC/" + r.pmcid : doi ? "https://doi.org/" + encodeURIComponent(doi) : "https://europepmc.org/article/" + encodeURIComponent(String(r.source ?? "EXT")) + "/" + encodeURIComponent(String(r.id)), metadataSources: ["Europe PMC"],
+    };
+    });
   return { total: Number(data?.hitCount ?? 0), studies };
 }
 
@@ -119,8 +126,7 @@ async function searchOpenAlex(term: string, start: number, max: number) {
   if (!res.ok) throw new Error(`OpenAlex search failed (HTTP ${res.status}).`);
   const data = await res.json();
   const studies: Study[] = (data?.results ?? [])
-    // Keep the current saved/comparison contract intact: only use records with a source-verified PMID.
-    .filter((r: any) => r.ids?.pmid && r.title)
+    .filter((r: any) => r.title && (r.ids?.pmid || r.ids?.pmcid || r.doi || r.id))
     .map((r: any) => {
       const authors = (r.authorships ?? []).map((a: any) => a.author?.display_name).filter(Boolean);
       const inverted = r.abstract_inverted_index;
@@ -132,15 +138,16 @@ async function searchOpenAlex(term: string, start: number, max: number) {
         }
         abstractText = words.filter(Boolean).join(" ");
       }
-      const pmid = String(r.ids.pmid).replace(/^https?:\/\/pubmed\.ncbi\.nlm\.nih\.gov\//, "").replace(/\/$/, "");
+      const rawPmid = r.ids?.pmid ? String(r.ids.pmid).replace(/^https?:\/\/pubmed\.ncbi\.nlm\.nih\.gov\//, "").replace(/\/$/, "") : "";
       const doi = String(r.doi ?? "").replace(/^https?:\/\/doi\.org\//i, "");
-      const journal = String(r.primary_location?.source?.host_organization_name ?? "");
+      const pmid = rawPmid || (r.ids?.pmcid ? "PMCID:" + String(r.ids.pmcid) : doi ? "DOI:" + doi.toLowerCase() : "OPENALEX:" + String(r.id).split("/").pop());
+      const journal = String(r.primary_location?.source?.display_name ?? r.primary_location?.source?.host_organization_name ?? "");
       return {
         pmid, title: String(r.title), authors, journal, journalFull: journal,
         year: String(r.publication_year ?? ""), volume: String(r.biblio?.volume ?? ""),
         issue: String(r.biblio?.issue ?? ""), pages: String(r.biblio?.first_page ?? ""),
         doi, abstract: abstractText ? [{ label: "", text: abstractText }] : [], pubTypes: [String(r.type ?? "Article")],
-        source: "OpenAlex" as const, sourceUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, metadataSources: ["OpenAlex"],
+        source: "OpenAlex" as const, sourceUrl: rawPmid ? "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" : doi ? "https://doi.org/" + encodeURIComponent(doi) : String(r.id ?? ""), metadataSources: ["OpenAlex"],
       };
     });
   return { total: Number(data?.meta?.count ?? 0), studies };
@@ -195,15 +202,32 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
     searchOpenAlex(term, start, max).catch(() => null),
   ]);
   const merged = new Map<string, Study>();
-  for (const study of pubmedStudies) merged.set(study.pmid, study);
-  for (const study of [...(europeResult?.studies ?? []), ...(openAlexResult?.studies ?? [])]) {
-    const existing = merged.get(study.pmid);
+  const aliases = new Map<string, string>();
+  const addStudy = (study: Study) => {
+    const doiKey = study.doi ? "doi:" + study.doi.toLowerCase().replace(/^https?:\/\/doi\.org\//, "") : "";
+    const pmidKey = /^\d+$/.test(study.pmid) ? "pmid:" + study.pmid : "";
+    const matchKey = (pmidKey && aliases.get(pmidKey)) || (doiKey && aliases.get(doiKey)) || study.pmid;
+    const existing = merged.get(matchKey);
     if (existing) {
       if (!existing.doi && study.doi) existing.doi = study.doi;
       if (!existing.abstract.length && study.abstract.length) existing.abstract = study.abstract;
-      existing.metadataSources = [...new Set([...(existing.metadataSources ?? []), "Europe PMC"])];
-    } else merged.set(study.pmid, study);
-  }
+      if (!existing.authors.length && study.authors.length) existing.authors = study.authors;
+      if (!existing.journalFull && study.journalFull) existing.journalFull = study.journalFull;
+      if (!existing.year && study.year) existing.year = study.year;
+      existing.metadataSources = [...new Set([...(existing.metadataSources ?? []), ...(study.metadataSources ?? [study.source ?? "Unknown"])])];
+      if (!/^\d+$/.test(existing.pmid) && /^\d+$/.test(study.pmid)) {
+        merged.delete(matchKey); existing.pmid = study.pmid; merged.set(study.pmid, existing);
+        aliases.set("pmid:" + study.pmid, study.pmid);
+        if (doiKey) aliases.set(doiKey, study.pmid);
+      }
+      return;
+    }
+    merged.set(study.pmid, study);
+    if (pmidKey) aliases.set(pmidKey, study.pmid);
+    if (doiKey) aliases.set(doiKey, study.pmid);
+  };
+  for (const study of pubmedStudies) addStudy(study);
+  for (const study of [...(europeResult?.studies ?? []), ...(openAlexResult?.studies ?? [])]) addStudy(study);
   const studies = Array.from(merged.values());
   const crossref = await enrichFromCrossref(studies);
   return {
