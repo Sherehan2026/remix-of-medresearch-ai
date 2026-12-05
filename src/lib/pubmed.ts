@@ -102,9 +102,25 @@ async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
   });
 }
 
+async function fetchEuropePmcWithRetry(url: string): Promise<Response> {
+  // Europe PMC can briefly return 503 during upstream maintenance or load spikes.
+  // Retry only transient responses, honoring Retry-After when supplied.
+  const retryable = new Set([408, 429, 500, 502, 503, 504]);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const response = await fetchWithTimeout(url);
+    if (!retryable.has(response.status) || attempt === 2) return response;
+    const retryAfter = Number(response.headers.get("Retry-After"));
+    const delayMs = Number.isFinite(retryAfter) && retryAfter > 0
+      ? Math.min(retryAfter * 1000, 5000)
+      : 500 * (2 ** attempt);
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+  throw new Error("Europe PMC search failed after retries.");
+}
+
 async function searchEuropePmc(term: string, start: number, max: number) {
   const q = new URLSearchParams({ query: plainSearchTerm(term), format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
-  const res = await fetchWithTimeout(`${EUROPE_PMC}/search?${q}`);
+  const res = await fetchEuropePmcWithRetry(`${EUROPE_PMC}/search?${q}`);
   if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
   const data = await res.json();
   const studies: Study[] = (data?.resultList?.result ?? [])
