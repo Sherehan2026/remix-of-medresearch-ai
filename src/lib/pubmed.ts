@@ -1,12 +1,14 @@
-// Client-side access to the free NCBI PubMed E-utilities API (CORS-enabled, no key required).
+// Multi-source literature search: PubMed + Europe PMC, with DOI metadata enrichment from Crossref.
 const BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
 const TOOL = "tool=medresearch-ai";
+const EUROPE_PMC = "https://www.ebi.ac.uk/europepmc/webservices/rest";
+const CROSSREF = "https://api.crossref.org/works";
 
 export type Study = {
   pmid: string;
   title: string;
-  authors: string[]; // Vancouver form: "Smith AB"
-  journal: string; // ISO abbreviation when available
+  authors: string[];
+  journal: string;
   journalFull: string;
   year: string;
   volume: string;
@@ -15,21 +17,25 @@ export type Study = {
   doi: string;
   abstract: { label: string; text: string }[];
   pubTypes: string[];
+  source?: "PubMed" | "Europe PMC";
+  sourceUrl?: string;
+  metadataSources?: string[];
 };
 
-export type SearchResult = { total: number; studies: Study[]; usedTerm?: string; broadened?: boolean };
+export type SearchResult = {
+  total: number;
+  studies: Study[];
+  usedTerm?: string;
+  broadened?: boolean;
+  pubmedTotal: number;
+  europePmcTotal: number;
+  sourceStatus: { pubmed: "ok" | "error"; europePmc: "ok" | "error"; crossref: "ok" | "partial" | "unavailable" };
+};
 
 const STOP = new Set(["the", "a", "an", "of", "in", "on", "for", "and", "or", "not", "with", "to", "by", "vs", "versus", "is", "are", "does", "do", "what", "how", "effect", "effects", "patients"]);
 
-/** Broader fallback queries, from mild to wide. Pure; exported for tests. */
 export function broaderQueries(term: string): string[] {
-  const plain = term
-    .replace(/\[[^\]]*\]/g, " ")
-    .replace(/["()*]/g, " ")
-    .replace(/\b(AND|OR|NOT)\b/g, " ")
-    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const plain = term.replace(/\[[^\]]*\]/g, " ").replace(/["()*]/g, " ").replace(/\b(AND|OR|NOT)\b/g, " ").replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
   const words = plain.split(" ").filter((w) => w.length > 1 && !STOP.has(w.toLowerCase()));
   const out: string[] = [];
   const add = (q: string) => { if (q && q !== term.trim() && !out.includes(q)) out.push(q); };
@@ -42,29 +48,15 @@ export function broaderQueries(term: string): string[] {
 async function esearch(term: string, start: number, max: number) {
   const q = new URLSearchParams({ db: "pubmed", term, retmode: "json", retstart: String(start), retmax: String(max), sort: "relevance" });
   const res = await fetch(`${BASE}/esearch.fcgi?${q}&${TOOL}`);
-  if (!res.ok) throw new Error(`PubMed search failed (HTTP ${res.status}). Please try again.`);
+  if (!res.ok) throw new Error(`PubMed search failed (HTTP ${res.status}).`);
   const data = await res.json();
   return { ids: (data?.esearchresult?.idlist ?? []) as string[], total: Number(data?.esearchresult?.count ?? 0) };
 }
 
-export async function searchPubMed(term: string, start = 0, max = 10): Promise<SearchResult> {
-  let used = term;
-  let r = await esearch(term, start, max);
-  if (r.total === 0) {
-    for (const alt of broaderQueries(term)) {
-      await new Promise((r) => setTimeout(r, 400)); // PubMed allows ~3 requests/sec without a key
-      const b = await esearch(alt, start, max);
-      if (b.total > 0) { r = b; used = alt; break; }
-    }
-  }
-  const broadened = used !== term;
-  if (!r.ids.length) return { total: r.total, studies: [], usedTerm: used, broadened };
-  return { total: r.total, studies: await fetchStudies(r.ids), usedTerm: used, broadened };
-}
-
-export async function fetchStudies(ids: string[]): Promise<Study[]> {
+async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
+  if (!ids.length) return [];
   const res = await fetch(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`);
-  if (!res.ok) throw new Error(`Could not load study details (HTTP ${res.status}).`);
+  if (!res.ok) throw new Error(`Could not load PubMed study details (HTTP ${res.status}).`);
   const doc = new DOMParser().parseFromString(await res.text(), "text/xml");
   const txt = (el: Element | null | undefined, sel: string) => el?.querySelector(sel)?.textContent?.trim() ?? "";
   return Array.from(doc.querySelectorAll("PubmedArticle")).map((a) => {
@@ -75,28 +67,115 @@ export async function fetchStudies(ids: string[]): Promise<Study[]> {
       const coll = txt(au, "CollectiveName");
       return coll || `${txt(au, "LastName")} ${txt(au, "Initials")}`.trim();
     }).filter(Boolean);
-    const doi =
-      Array.from(a.querySelectorAll("PubmedData ArticleIdList ArticleId")).find((e) => e.getAttribute("IdType") === "doi")?.textContent?.trim() ??
-      Array.from(art?.querySelectorAll("ELocationID") ?? []).find((e) => e.getAttribute("EIdType") === "doi")?.textContent?.trim() ?? "";
+    const doi = Array.from(a.querySelectorAll("PubmedData ArticleIdList ArticleId")).find((e) => e.getAttribute("IdType") === "doi")?.textContent?.trim()
+      ?? Array.from(art?.querySelectorAll("ELocationID") ?? []).find((e) => e.getAttribute("EIdType") === "doi")?.textContent?.trim() ?? "";
+    const pmid = txt(a, "MedlineCitation > PMID");
     return {
-      pmid: txt(a, "MedlineCitation > PMID"),
-      title: art?.querySelector("ArticleTitle")?.textContent?.trim() ?? "(No title)",
-      authors,
+      pmid, title: art?.querySelector("ArticleTitle")?.textContent?.trim() ?? "(No title)", authors,
       journal: txt(art, "Journal ISOAbbreviation") || txt(art, "Journal Title"),
-      journalFull: txt(art, "Journal Title"),
-      year,
-      volume: txt(art, "JournalIssue Volume"),
-      issue: txt(art, "JournalIssue Issue"),
-      pages: txt(art, "Pagination MedlinePgn"),
-      doi,
-      abstract: Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((e) => ({
-        label: e.getAttribute("Label") ?? "",
-        text: e.textContent?.trim() ?? "",
-      })),
+      journalFull: txt(art, "Journal Title"), year, volume: txt(art, "JournalIssue Volume"),
+      issue: txt(art, "JournalIssue Issue"), pages: txt(art, "Pagination MedlinePgn"), doi,
+      abstract: Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((e) => ({ label: e.getAttribute("Label") ?? "", text: e.textContent?.trim() ?? "" })),
       pubTypes: Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).map((e) => e.textContent ?? ""),
+      source: "PubMed" as const, sourceUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, metadataSources: ["PubMed"],
     };
   });
 }
+
+async function searchEuropePmc(term: string, start: number, max: number) {
+  const q = new URLSearchParams({ query: term, format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
+  const res = await fetch(`${EUROPE_PMC}/search?${q}`);
+  if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
+  const data = await res.json();
+  const studies: Study[] = (data?.resultList?.result ?? [])
+    // The existing saved-reference/comparison schema uses PMID as its stable key.
+    // Keep records with a verified PMID; do not fabricate identifiers for other records.
+    .filter((r: any) => r.pmid && r.title)
+    .map((r: any) => ({
+      pmid: String(r.pmid), title: String(r.title), authors: String(r.authorString ?? "").split(", ").filter(Boolean),
+      journal: String(r.journalInfo?.journal?.medlineAbbreviation ?? r.journalTitle ?? ""),
+      journalFull: String(r.journalTitle ?? r.journalInfo?.journal?.title ?? ""),
+      year: String(r.firstPublicationDate ?? r.journalInfo?.yearOfPublication ?? "").slice(0, 4),
+      volume: String(r.journalInfo?.volume ?? ""), issue: String(r.journalInfo?.issue ?? ""),
+      pages: String(r.pageInfo ?? ""), doi: String(r.doi ?? ""),
+      abstract: r.abstractText ? [{ label: "", text: String(r.abstractText).replace(/<[^>]*>/g, " ") }] : [],
+      pubTypes: (r.pubTypeList?.pubType ?? []).map((p: any) => String(p)),
+      source: "Europe PMC" as const, sourceUrl: `https://europepmc.org/article/MED/${r.pmid}`, metadataSources: ["Europe PMC"],
+    }));
+  return { total: Number(data?.hitCount ?? 0), studies };
+}
+
+async function enrichFromCrossref(studies: Study[]) {
+  const candidates = studies.filter((s) => s.doi).slice(0, 10);
+  let success = 0;
+  await Promise.all(candidates.map(async (study) => {
+    try {
+      const res = await fetch(`${CROSSREF}/${encodeURIComponent(study.doi)}`, { headers: { Accept: "application/json" } });
+      if (!res.ok) return;
+      const work = (await res.json())?.message;
+      if (!work || !Array.isArray(work.title) || !work.title[0]) return;
+      const crossrefTitle = String(work.title[0]).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+      const sourceTitle = study.title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+      if (crossrefTitle !== sourceTitle) return; // DOI lookup must agree with the publication title.
+      study.volume ||= String(work.volume ?? "");
+      study.issue ||= String(work.issue ?? "");
+      study.pages ||= String(work.page ?? work.article-number ?? "");
+      study.journalFull ||= String(work["container-title"]?.[0] ?? "");
+      study.journal ||= study.journalFull;
+      study.year ||= String(work.published?.["date-parts"]?.[0]?.[0] ?? "");
+      study.metadataSources = [...new Set([...(study.metadataSources ?? []), "Crossref"])];
+      success++;
+    } catch { /* Crossref is enrichment only; preserve source records if it is unavailable. */ }
+  }));
+  return { success, attempted: candidates.length };
+}
+
+export async function searchStudies(term: string, start = 0, max = 10): Promise<SearchResult> {
+  let used = term;
+  let pubmed: { ids: string[]; total: number };
+  let pubmedError = false;
+  try {
+    pubmed = await esearch(term, start, max);
+    if (pubmed.total === 0) {
+      for (const alt of broaderQueries(term)) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        const broader = await esearch(alt, start, max);
+        if (broader.total > 0) { pubmed = broader; used = alt; break; }
+      }
+    }
+  } catch {
+    pubmed = { ids: [], total: 0 };
+    pubmedError = true;
+  }
+
+  const [pubmedStudies, europeResult] = await Promise.all([
+    fetchPubMedStudies(pubmed.ids).catch(() => { pubmedError = true; return [] as Study[]; }),
+    searchEuropePmc(term, start, max).catch(() => null),
+  ]);
+  const merged = new Map<string, Study>();
+  for (const study of pubmedStudies) merged.set(study.pmid, study);
+  for (const study of europeResult?.studies ?? []) {
+    const existing = merged.get(study.pmid);
+    if (existing) {
+      if (!existing.doi && study.doi) existing.doi = study.doi;
+      if (!existing.abstract.length && study.abstract.length) existing.abstract = study.abstract;
+      existing.metadataSources = [...new Set([...(existing.metadataSources ?? []), "Europe PMC"])];
+    } else merged.set(study.pmid, study);
+  }
+  const studies = Array.from(merged.values());
+  const crossref = await enrichFromCrossref(studies);
+  return {
+    total: pubmed.total + (europeResult?.total ?? 0), studies, usedTerm: used, broadened: used !== term,
+    pubmedTotal: pubmed.total, europePmcTotal: europeResult?.total ?? 0,
+    sourceStatus: { pubmed: pubmedError ? "error" : "ok", europePmc: europeResult ? "ok" : "error",
+      crossref: crossref.success === 0 ? (crossref.attempted === 0 ? "unavailable" : "partial") : crossref.success === crossref.attempted ? "ok" : "partial" },
+  };
+}
+
+// Backwards-compatible alias for existing internal consumers.
+export const searchPubMed = searchStudies;
+
+export function fetchStudies(ids: string[]): Promise<Study[]> { return fetchPubMedStudies(ids); }
 
 export function vancouver(s: Study): string {
   const au = s.authors.length > 6 ? `${s.authors.slice(0, 6).join(", ")}, et al.` : s.authors.join(", ");
@@ -105,5 +184,5 @@ export function vancouver(s: Study): string {
   if (s.volume) src += `;${s.volume}`;
   if (s.issue) src += `(${s.issue})`;
   if (s.pages) src += `:${s.pages}`;
-  return `${au ? au + ". " : ""}${title}. ${src}.${s.doi ? ` doi:${s.doi}.` : ""} PMID: ${s.pmid}.`;
+  return `${au ? au + ". " : ""}${title}. ${src}.${s.doi ? ` doi:${s.doi}.` : ""}${s.pmid ? ` PMID: ${s.pmid}.` : ""}`;
 }
