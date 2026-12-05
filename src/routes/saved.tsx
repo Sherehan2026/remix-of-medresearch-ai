@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Copy, Check, Trash2 } from "lucide-react";
+import { Copy, Check, Trash2, Download } from "lucide-react";
 import { removeSaved, useSaved } from "@/lib/library";
 import { vancouver } from "@/lib/pubmed";
+import { toBibTeX, toRis } from "@/lib/citation-export";
 import { PageHeader } from "@/components/AppShell";
 
 export const Route = createFileRoute("/saved")({
@@ -23,10 +24,25 @@ function Saved() {
   const saved = useSaved();
   const [copied, setCopied] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState("");
-  const copy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(id);
-    setTimeout(() => setCopied(null), 1500);
+  const copy = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(id);
+      window.setTimeout(() => setCopied(null), 1500);
+    } catch {
+      setRemoveError("Could not copy citation. Check clipboard permissions.");
+    }
+  };
+  const download = (filename: string, content: string, mime: string) => {
+    const blob = new Blob(["\\uFEFF", content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const all = saved.map((s, i) => `${i + 1}. ${vancouver(s)}`).join("\n");
   return (
@@ -39,9 +55,15 @@ function Saved() {
         </div>
       ) : (
         <>
-          <div className="mb-4 flex justify-end">
+          <div className="mb-4 flex flex-wrap justify-end gap-2">
             <button onClick={() => copy("all", all)} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">
               {copied === "all" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} Copy all (Vancouver)
+            </button>
+            <button onClick={() => download("medresearch-references.ris", toRis(saved), "application/x-research-info-systems;charset=utf-8")} className="inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm">
+              <Download className="h-4 w-4" /> Export RIS
+            </button>
+            <button onClick={() => download("medresearch-references.bib", toBibTeX(saved), "application/x-bibtex;charset=utf-8")} className="inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm">
+              <Download className="h-4 w-4" /> Export BibTeX
             </button>
           </div>
           <ol className="space-y-3">
