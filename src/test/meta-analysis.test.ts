@@ -63,6 +63,13 @@ describe("Verified inverse-variance pooling", () => {
     const result = poolStudies([row("1", { estimate: "2", se: "1" }), row("2", { estimate: "2", se: "2" })], "estimate", "MD", "random", "Homogeneous test fixture");
     expect(result.Q).toBe(0); expect(result.I2).toBe(0); expect(result.tau2).toBe(0);
   });
+  it("accepts stable identifiers from non-PubMed sources and rejects blank identifiers", () => {
+    const doi = row("DOI:10.1000/example", { estimate: "0.2", se: "0.1" });
+    const pmcid = row("PMCID:PMC123456", { estimate: "0.3", se: "0.1" });
+    expect(importSchema.safeParse({ version: 1, rows: [doi, pmcid] }).success).toBe(true);
+    expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "   " }] }).success).toBe(false);
+    expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "x".repeat(201) }] }).success).toBe(false);
+  });
   it("validates imports and preserves explicit provenance", () => {
     expect(importSchema.safeParse({ version: 1, rows: [row("1", { provenance: "imported" })] }).success).toBe(true);
     expect(importSchema.safeParse({ version: 1, rows: [{ pmid: "1", pValue: ".01" }] }).success).toBe(false);
