@@ -34,4 +34,24 @@ describe("citation export", () => {
     expect(toRis([])).toBe("");
     expect(toBibTeX([])).toBe("");
   });
+
+  it("preserves DOI-only source identity and DOI URLs in RIS and BibTeX exports", () => {
+    const crossref: Study = {
+      ...study,
+      pmid: "DOI:10.1000/example",
+      doi: "10.1000/example",
+      source: "Crossref",
+      sourceUrl: "https://doi.org/10.1000/example",
+      metadataSources: ["Crossref"],
+    };
+    const ris = toRis([crossref]);
+    const bib = toBibTeX([crossref]);
+    expect(ris).toContain("ID  - DOI:10.1000/example");
+    expect(ris).toContain("DO  - 10.1000/example");
+    expect(ris).toContain("UR  - https://doi.org/10.1000/example");
+    expect(ris).not.toContain("AN  - PMID:");
+    expect(bib).toContain("doi = {10.1000/example}");
+    expect(bib).toContain("url = {https://doi.org/10.1000/example}");
+    expect(bib).not.toContain("pmid = {");
+  });
 });
