@@ -20,6 +20,10 @@ describe("Evidence safeguards", () => {
     expect(evidenceInputSchema.safeParse({ studies: Array.from({ length: 5 }, (_, i) => ({ ...studies[0], pmid: String(i + 1) })) }).success).toBe(false);
     expect(evidenceInputSchema.safeParse({ studies: Array.from({ length: 4 }, (_, i) => ({ ...studies[0], pmid: String(i + 1) })) }).success).toBe(true);
   });
+  it("accepts stable non-PubMed identifiers without pretending they are PMIDs", () => {
+    const doiStudy = { ...studies[0], pmid: "DOI:10.1000/example" };
+    expect(evidenceInputSchema.safeParse({ studies: [doiStudy, studies[1]] }).success).toBe(true);
+  });
   it("does not replace existing selections when a fifth study is selected", () => {
     expect(toggleComparisonSelection(["1", "2", "3", "4"], "5")).toEqual(["1", "2", "3", "4"]);
     expect(toggleComparisonSelection(["1", "2", "3", "4"], "2")).toEqual(["1", "3", "4"]);
