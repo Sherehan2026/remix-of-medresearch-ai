@@ -293,6 +293,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       if (!duplicate || duplicate === target) continue;
       if (target) mergeStudyMetadata(target, duplicate);
       else { target = duplicate; canonicalKey = duplicateKey; }
+      for (const [alias, value] of aliases) if (value === duplicateKey) aliases.set(alias, canonicalKey);
       merged.delete(duplicateKey);
     }
 
@@ -300,6 +301,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     else { target = incoming; canonicalKey = incoming.pmid; }
 
     if (/^\d+$/.test(target.pmid)) canonicalKey = target.pmid;
+    for (const [alias, value] of aliases) if (matches.includes(value)) aliases.set(alias, canonicalKey);
     for (const [key, value] of merged) {
       if (value === target && key !== canonicalKey) merged.delete(key);
     }
