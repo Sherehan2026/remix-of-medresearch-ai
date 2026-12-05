@@ -36,6 +36,18 @@ function SavedReadback() { const saved = useSaved(); return <span data-testid="s
 afterEach(() => { cleanup(); mockState.rows = []; });
 describe("Saved PubMed records", () => {
 
+  it("saves and unsaves the exact study in the authenticated Supabase library", async () => {
+    render(<><StudyCard s={study} /><SavedReadback /></>);
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Save Study" }));
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("123456"));
+    expect(mockState.rows).toHaveLength(1);
+    expect(mockState.rows[0]).toMatchObject({ pmid: "123456", user_id: "test-user", title: study.title });
+    expect(screen.getByRole("button", { name: "Unsave study" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Unsave study" }));
+    await waitFor(() => expect(mockState.rows).toHaveLength(0));
+    expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
+  });
   it("saves a DOI-only non-PubMed record without replacing its stable source identifier", async () => {
     const crossrefStudy: Study = {
       ...study,
@@ -64,16 +76,4 @@ describe("Saved PubMed records", () => {
     });
   });
 
-  it("saves and unsaves the exact study in the authenticated Supabase library", async () => {
-    render(<><StudyCard s={study} /><SavedReadback /></>);
-    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Save Study" }));
-    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("123456"));
-    expect(mockState.rows).toHaveLength(1);
-    expect(mockState.rows[0]).toMatchObject({ pmid: "123456", user_id: "test-user", title: study.title });
-    expect(screen.getByRole("button", { name: "Unsave study" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Unsave study" }));
-    await waitFor(() => expect(mockState.rows).toHaveLength(0));
-    expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
-  });
 });
