@@ -35,6 +35,35 @@ const study: Study = { pmid: "123456", title: "Saved library test fixture", auth
 function SavedReadback() { const saved = useSaved(); return <span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span>; }
 afterEach(() => { cleanup(); mockState.rows = []; });
 describe("Saved PubMed records", () => {
+
+  it("saves a DOI-only non-PubMed record without replacing its stable source identifier", async () => {
+    const crossrefStudy: Study = {
+      ...study,
+      pmid: "DOI:10.1000/example",
+      doi: "10.1000/example",
+      source: "Crossref",
+      sourceUrl: "https://doi.org/10.1000/example",
+      metadataSources: ["Crossref"],
+      title: "Crossref-only reference",
+    };
+    render(<><StudyCard s={crossrefStudy} /><SavedReadback /></>);
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Save Study" }));
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("DOI:10.1000/example"));
+    expect(mockState.rows).toHaveLength(1);
+    expect(mockState.rows[0]).toMatchObject({
+      pmid: "DOI:10.1000/example",
+      user_id: "test-user",
+      title: "Crossref-only reference",
+    });
+    expect(JSON.parse(String(mockState.rows[0].notes).slice("MEDRESEARCH_STUDY_JSON:".length))).toMatchObject({
+      pmid: "DOI:10.1000/example",
+      doi: "10.1000/example",
+      source: "Crossref",
+      metadataSources: ["Crossref"],
+    });
+  });
+
   it("saves and unsaves the exact study in the authenticated Supabase library", async () => {
     render(<><StudyCard s={study} /><SavedReadback /></>);
     await waitFor(() => expect(screen.getByTestId("saved-pmids")).toBeInTheDocument());
