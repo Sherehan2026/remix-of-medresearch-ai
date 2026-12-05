@@ -72,7 +72,7 @@ export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: Effe
   if (rows.length < 2 || rows.length > 4 || new Set(rows.map((r) => r.pmid)).size !== rows.length) issues.push("Include 2–4 distinct selected studies.");
   if (!justified) issues.push("Record a scientific justification for the chosen pooling model.");
   for (const row of rows) {
-    const prefix = `PMID ${row.pmid}: `;
+    const prefix = `Study ${row.pmid}: `;
     for (const key of ["outcome", "definition", "units", "population", "intervention", "comparator", "followUp", "design", "sourceLocation", "sourceQuote"] as const) if (!row[key].trim()) issues.push(prefix + `${key} is missing.`);
     if (!safeSourceUrl(row.sourceUrl)) issues.push(prefix + "provide an HTTPS publication/data source link.");
     if (!row.verified) issues.push(prefix + "verify numerical inputs against a full-text table, supplement, or original dataset; an abstract alone is insufficient.");
