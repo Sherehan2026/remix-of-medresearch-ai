@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Calculator, Download, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
 import { ForestPlot } from "./ForestPlot";
 import { studyIdentifierLabel, type Study } from "@/lib/pubmed";
 import { emptyVerifiedRow, importSchema, numericFields, poolStudies, poolingIssues, safeSourceUrl, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
@@ -13,6 +14,8 @@ const storageKey = "medresearch.extraction.v1";
 export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Study[]; step: Step; onStep: (step: Step) => void }) {
   const [records, setRecords] = useState<Record<string, VerifiedRow>>({});
   const [hydrated, setHydrated] = useState(false);
+  const [scopedStorageKey, setScopedStorageKey] = useState<string | null>(null);
+  const storageGeneration = useRef(0);
   const [mode, setMode] = useState<DataMode>("binary");
   const [measure, setMeasure] = useState<EffectMeasure>("RR");
   const [model, setModel] = useState<PoolModel>("fixed");
@@ -23,11 +26,39 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   const rows = studies.map((s) => records[s.pmid] ?? emptyVerifiedRow(s.pmid));
   const signature = JSON.stringify(rows);
   useEffect(() => {
-    try {
-      const value = localStorage.getItem(storageKey);
-      if (value) { const parsed = importSchema.parse(JSON.parse(value)); setRecords(Object.fromEntries(parsed.rows.map((r) => [r.pmid, r]))); }
-    } catch { setError("Stored extraction data could not be read. Your saved research references are unchanged."); }
-    setHydrated(true);
+    let alive = true;
+    const applyAccount = async (userId: string | null) => {
+      const generation = ++storageGeneration.current;
+      setHydrated(false);
+      setScopedStorageKey(null);
+      setRecords({});
+      setResult(null);
+      const key = `${storageKey}.${userId ?? "anonymous"}`;
+      try {
+        const value = localStorage.getItem(key);
+        if (value) {
+          const parsed = importSchema.parse(JSON.parse(value));
+          if (generation !== storageGeneration.current || !alive) return;
+          setRecords(Object.fromEntries(parsed.rows.map((r) => [r.pmid, r])));
+        }
+      } catch {
+        if (generation === storageGeneration.current && alive) setError("Stored extraction data could not be read. Your saved research references are unchanged.");
+      }
+      if (generation === storageGeneration.current && alive) {
+        setScopedStorageKey(key);
+        setHydrated(true);
+      }
+    };
+    void supabase.auth.getUser().then(({ data, error }) => {
+      if (error) throw error;
+      if (alive) void applyAccount(data.user?.id ?? null);
+    }).catch(() => {
+      if (alive) { setError("Could not identify the active account. Extraction drafts remain read-only."); setHydrated(false); }
+    });
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (alive) void applyAccount(session?.user.id ?? null);
+    });
+    return () => { alive = false; storageGeneration.current++; data.subscription.unsubscribe(); };
   }, []);
   useEffect(() => { setResult(null); }, [signature, mode, measure, model, justification]);
   // Persist extraction separately; never overwrite the saved PubMed library.
@@ -42,7 +73,8 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = "medresearch-evidence-data.json"; a.click(); URL.revokeObjectURL(url);
   }
   function saveDraft() {
-    try { localStorage.setItem(storageKey, JSON.stringify({ version: 1, rows })); setError(""); }
+    if (!scopedStorageKey || !hydrated) { setError("Wait for the active account's extraction draft to load before saving."); return; }
+    try { localStorage.setItem(scopedStorageKey, JSON.stringify({ version: 1, rows })); setError(""); }
     catch { setError("Could not save extraction data in this browser. Export the data instead."); }
   }
   async function importRows(file: File | undefined) {
