@@ -15,7 +15,7 @@ export const Route = createFileRoute("/compare")({
       { title: "Compare Evidence — MedResearch AI" },
       { name: "description", content: "Compare source-linked studies from multiple research databases, verify extracted data and pool compatible numerical outcomes transparently." },
       { property: "og:title", content: "Compare Evidence — MedResearch AI" },
-      { property: "og:description", content: "Compare source-linked PubMed studies, verify extracted data and pool compatible numerical outcomes transparently." },
+      { property: "og:description", content: "Compare source-linked research records, verify extracted data and pool compatible numerical outcomes transparently." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
