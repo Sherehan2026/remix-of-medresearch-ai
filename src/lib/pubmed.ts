@@ -36,7 +36,7 @@ export type SearchResult = {
 const OPENALEX = "https://api.openalex.org/works";
 
 function plainSearchTerm(term: string): string {
-  return term.replace(/\\[[^\\]]*\\]/g, " ").replace(/["(){}]/g, " ").replace(/\\b(AND|OR|NOT)\\b/gi, " ").replace(/\\s+/g, " ").trim();
+  return term.replace(/\[[^\]]*\]/g, " ").replace(/["(){}]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 const STOP = new Set(["the", "a", "an", "of", "in", "on", "for", "and", "or", "not", "with", "to", "by", "vs", "versus", "is", "are", "does", "do", "what", "how", "effect", "effects", "patients"]);
@@ -132,8 +132,8 @@ async function searchOpenAlex(term: string, start: number, max: number) {
         }
         abstractText = words.filter(Boolean).join(" ");
       }
-      const pmid = String(r.ids.pmid).replace(/^https?:\\/\\/pubmed\\.ncbi\\.nlm\\.nih\\.gov\\//, "").replace(/\\/$/, "");
-      const doi = String(r.doi ?? "").replace(/^https?:\\/\\/doi\\.org\\//i, "");
+      const pmid = String(r.ids.pmid).replace(/^https?:\/\/pubmed\.ncbi\.nlm\.nih\.gov\//, "").replace(/\/$/, "");
+      const doi = String(r.doi ?? "").replace(/^https?:\/\/doi\.org\//i, "");
       const journal = String(r.primary_location?.source?.host_organization_name ?? "");
       return {
         pmid, title: String(r.title), authors, journal, journalFull: journal,
@@ -207,7 +207,7 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
   const studies = Array.from(merged.values());
   const crossref = await enrichFromCrossref(studies);
   return {
-    total: pubmed.total + (europeResult?.total ?? 0), studies, usedTerm: used, broadened: used !== term,
+    total: Math.max(pubmed.total, europeResult?.total ?? 0, openAlexResult?.total ?? 0), studies, usedTerm: used, broadened: used !== term,
     pubmedTotal: pubmed.total, europePmcTotal: europeResult?.total ?? 0, openAlexTotal: openAlexResult?.total ?? 0,
     sourceStatus: { pubmed: pubmedError ? "error" : "ok", europePmc: europeResult ? "ok" : "error", openAlex: openAlexResult ? "ok" : "error",
       crossref: crossref.success === 0 ? (crossref.attempted === 0 ? "unavailable" : "partial") : crossref.success === crossref.attempted ? "ok" : "partial" },
