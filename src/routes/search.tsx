@@ -89,6 +89,13 @@ function SearchPage() {
           <div className="mb-4 rounded-md border p-3 text-xs text-muted-foreground">
             <p className="font-medium text-foreground">Source checks</p>
             <p>PubMed: {data.sourceStatus.pubmed === "ok" ? `Connected · ${data.pubmedTotal.toLocaleString()} results` : "Unavailable"} · Europe PMC: {data.sourceStatus.europePmc === "ok" ? `Connected · ${data.europePmcTotal.toLocaleString()} results` : "Unavailable"} · OpenAlex: {data.sourceStatus.openAlex === "ok" ? `Connected · ${data.openAlexTotal.toLocaleString()} results` : "Unavailable"} · Crossref search: {data.sourceStatus.crossrefSearch === "ok" ? `Connected · ${data.crossrefTotal.toLocaleString()} results` : "Unavailable"} · DOI enrichment: {data.sourceStatus.crossref === "ok" ? "Complete" : data.sourceStatus.crossref === "partial" ? "Partial" : "Unavailable"}</p>
+            {data.sourceErrors && Object.keys(data.sourceErrors).length > 0 && (
+              <ul className="mt-2 space-y-1 text-destructive">
+                {Object.entries(data.sourceErrors).map(([source, message]) => (
+                  <li key={source}>{source}: {message}</li>
+                ))}
+              </ul>
+            )}
             <p className="mt-1">PubMed records: {data.pubmedTotal.toLocaleString()} · Europe PMC records: {data.europePmcTotal.toLocaleString()} · OpenAlex records: {data.openAlexTotal.toLocaleString()} · Crossref records: {data.crossrefTotal.toLocaleString()} (overlap may exist; records are merged by verified PMID, DOI or PMCID).</p>
           </div>
           {data.studies.length === 0 ? (
