@@ -239,7 +239,7 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
     const doiKey = study.doi ? "doi:" + study.doi.toLowerCase().replace(/^https?:\/\/doi\.org\//, "") : "";
     const pmidKey = /^\d+$/.test(study.pmid) ? "pmid:" + study.pmid : "";
     const pmcidKey = study.pmid.startsWith("PMCID:") ? "pmcid:" + study.pmid.slice(6).toLowerCase() : "";
-    const matchKey = (pmidKey && aliases.get(pmidKey)) || (doiKey && aliases.get(doiKey)) || study.pmid;
+    const matchKey = (pmidKey && aliases.get(pmidKey)) || (doiKey && aliases.get(doiKey)) || (pmcidKey && aliases.get(pmcidKey)) || study.pmid;
     const existing = merged.get(matchKey);
     if (existing) {
       if (!existing.doi && study.doi) existing.doi = study.doi;
@@ -262,7 +262,7 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
   };
   for (const study of pubmedStudies) addStudy(study);
   for (const study of [...(europeResult?.studies ?? []), ...(openAlexResult?.studies ?? []), ...(crossrefResult?.studies ?? [])]) addStudy(study);
-  const studies = Array.from(merged.values());
+  const studies = Array.from(merged.values()).slice(0, max);
   const crossref = await enrichFromCrossref(studies);
   return {
     total: Math.max(pubmed.total, europeResult?.total ?? 0, openAlexResult?.total ?? 0, crossrefResult?.total ?? 0), studies, usedTerm: used, broadened: used !== term,
