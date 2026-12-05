@@ -28,15 +28,17 @@ export function toRis(studies: Study[]): string {
 }
 
 function bibtexEscape(value: string): string {
-  return clean(value)
-    .replace(/[{}]/g, (match) => match === "{" ? "\\{" : "\\}")
-    .replace(/%/g, "\\%")
-    .replace(/&/g, "\\&")
-    .replace(/#/g, "\\#")
-    .replace(/_/g, "\\_")
-    .replace(/\\/g, "\\textbackslash{}");
+  const replacements: Record<string, string> = {
+    "\\": "\\textbackslash{}",
+    "{": "\\{",
+    "}": "\\}",
+    "%": "\\%",
+    "&": "\\&",
+    "#": "\\#",
+    "_": "\\_",
+  };
+  return clean(value).replace(/[\\{}%&#_]/g, (character) => replacements[character] ?? character);
 }
-
 function bibtexKey(study: Study, index: number): string {
   const firstAuthor = clean(study.authors[0] ?? "medresearch").split(/[\s,]+/)[0];
   const author = firstAuthor.replace(/[^\p{L}\p{N}]/gu, "") || "medresearch";
