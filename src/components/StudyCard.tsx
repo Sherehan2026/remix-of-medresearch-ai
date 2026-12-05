@@ -36,7 +36,7 @@ export function StudyCard({ s }: { s: Study }) {
           </div>
           <button onClick={() => setOpen(!open)} className="text-sm font-medium text-accent">{open ? "Show less" : "Show full abstract"}</button>
         </div>
-      ) : <p className="mt-3 text-sm italic text-muted-foreground">No abstract available in PubMed.</p>}
+      ) : <p className="mt-3 text-sm italic text-muted-foreground">No abstract available from the indexed source.</p>}
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
         <span>PMID: {s.pmid}</span>
         {s.doi && <a className="hover:text-accent" href={`https://doi.org/${s.doi}`} target="_blank" rel="noreferrer">DOI: {s.doi}</a>}
