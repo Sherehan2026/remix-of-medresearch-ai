@@ -14,7 +14,7 @@ export const Route = createFileRoute("/search")({
   head: () => ({
     meta: [
       { title: "Search Studies — MedResearch AI" },
-      { name: "description", content: "Search real PubMed publications by topic or clinical question." },
+      { name: "description", content: "Search source-linked publications across multiple research databases by topic or clinical question." },
       { property: "og:title", content: "Search Studies — MedResearch AI" },
       { property: "og:description", content: "Search real PubMed publications by topic or clinical question." },
       { property: "og:type", content: "website" },
