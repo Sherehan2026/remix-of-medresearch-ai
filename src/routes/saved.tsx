@@ -9,7 +9,7 @@ export const Route = createFileRoute("/saved")({
   head: () => ({
     meta: [
       { title: "Saved References — MedResearch AI" },
-      { name: "description", content: "Your saved PubMed references, formatted in Vancouver style." },
+      { name: "description", content: "Your saved research references, formatted in Vancouver style." },
       { property: "og:title", content: "Saved References — MedResearch AI" },
       { property: "og:description", content: "Your saved PubMed references, formatted in Vancouver style." },
       { property: "og:type", content: "website" },
@@ -31,11 +31,11 @@ function Saved() {
   const all = saved.map((s, i) => `${i + 1}. ${vancouver(s)}`).join("\n");
   return (
     <div>
-      <PageHeader title="Saved References" sub="Synced to your MedResearch account. Citations are built from PubMed metadata — verify before submission." />
+      <PageHeader title="Saved References" sub="Synced to your MedResearch account. Citations use source metadata — verify before submission." />
       {removeError && <p role="alert" className="mb-3 text-sm text-destructive">{removeError}</p>}
       {saved.length === 0 ? (
         <div className="rounded-lg border p-6 text-center text-sm text-muted-foreground">
-          No saved references yet. <Link to="/search" className="font-medium text-accent">Search PubMed</Link> and tap the bookmark icon.
+          No saved references yet. <Link to="/search" className="font-medium text-accent">Search research databases</Link> and tap the bookmark icon.
         </div>
       ) : (
         <>
