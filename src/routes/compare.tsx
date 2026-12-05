@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useSaved } from "@/lib/library";
+import { studyIdentifierLabel } from "@/lib/pubmed";
 import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { EvidenceAnalysis } from "@/components/EvidenceAnalysis";
@@ -12,7 +13,7 @@ export const Route = createFileRoute("/compare")({
   head: () => ({
     meta: [
       { title: "Compare Evidence — MedResearch AI" },
-      { name: "description", content: "Compare source-linked PubMed studies, verify extracted data and pool compatible numerical outcomes transparently." },
+      { name: "description", content: "Compare source-linked studies from multiple research databases, verify extracted data and pool compatible numerical outcomes transparently." },
       { property: "og:title", content: "Compare Evidence — MedResearch AI" },
       { property: "og:description", content: "Compare source-linked PubMed studies, verify extracted data and pool compatible numerical outcomes transparently." },
       { property: "og:type", content: "website" },
@@ -43,7 +44,7 @@ function Compare() {
             {saved.map((s) => (
               <label key={s.pmid} className="flex cursor-pointer gap-3 rounded-md border p-3 text-sm has-[:checked]:border-accent">
                 <input type="checkbox" checked={sel.includes(s.pmid)} disabled={!sel.includes(s.pmid) && chosen.length >= 4} onChange={() => toggle(s.pmid)} className="mt-1 shrink-0 accent-accent" />
-                <span className="min-w-0 break-words"><span className="font-medium">{s.title}</span> <span className="text-muted-foreground">({s.year || "Year unavailable"}) · PMID {s.pmid}</span></span>
+                <span className="min-w-0 break-words"><span className="font-medium">{s.title}</span> <span className="text-muted-foreground">({s.year || "Year unavailable"}) · {studyIdentifierLabel(s)}</span></span>
               </label>
             ))}
           </div>
