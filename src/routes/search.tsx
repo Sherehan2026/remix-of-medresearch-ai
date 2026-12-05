@@ -47,7 +47,7 @@ function SearchPage() {
 
   return (
     <div>
-      <PageHeader title="Search Studies" sub="Search publications across PubMed and Europe PMC, with DOI metadata checked against Crossref." />
+      <PageHeader title="Search Studies" sub="Search publications across PubMed, Europe PMC and OpenAlex, with DOI metadata checked against Crossref." />
       <form onSubmit={(e) => { e.preventDefault(); go(input); }} className="flex gap-2">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -88,8 +88,8 @@ function SearchPage() {
           </p>
           <div className="mb-4 rounded-md border p-3 text-xs text-muted-foreground">
             <p className="font-medium text-foreground">Source checks</p>
-            <p>PubMed: {data.sourceStatus.pubmed === "ok" ? "Connected" : "Unavailable"} · Europe PMC: {data.sourceStatus.europePmc === "ok" ? "Connected" : "Unavailable"} · Crossref: {data.sourceStatus.crossref === "ok" ? "DOI metadata enriched" : data.sourceStatus.crossref === "partial" ? "Partially enriched / no verified DOI matches for some records" : "No DOI enrichment available for this result set"}</p>
-            <p className="mt-1">PubMed records: {data.pubmedTotal.toLocaleString()} · Europe PMC records: {data.europePmcTotal.toLocaleString()} (overlap may exist; displayed records are deduplicated by PMID).</p>
+            <p>PubMed: {data.sourceStatus.pubmed === "ok" ? "Connected" : "Unavailable"} · Europe PMC: {data.sourceStatus.europePmc === "ok" ? "Connected" : "Unavailable"} · OpenAlex: {data.sourceStatus.openAlex === "ok" ? "Connected" : "Unavailable"} · Crossref: {data.sourceStatus.crossref === "ok" ? "DOI metadata enriched" : data.sourceStatus.crossref === "partial" ? "Partially enriched / no verified DOI matches for some records" : "No DOI enrichment available for this result set"}</p>
+            <p className="mt-1">PubMed records: {data.pubmedTotal.toLocaleString()} · Europe PMC records: {data.europePmcTotal.toLocaleString()} · OpenAlex records: {data.openAlexTotal.toLocaleString()} (overlap may exist; displayed records are deduplicated by PMID).</p>
           </div>
           {data.studies.length === 0 ? (
             <div className="rounded-lg border p-6 text-center">
