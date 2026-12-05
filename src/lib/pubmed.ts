@@ -41,7 +41,7 @@ export type SearchResult = {
 const OPENALEX = "https://api.openalex.org/works";
 
 function plainSearchTerm(term: string): string {
-  return term.replace(/\[[^\]]*\]/g, " ").replace(/["(){}]/g, " ").replace(/\s+/g, " ").trim();
+  return term.replace(/\[[^\]]*\]/g, " ").replace(/["(){}]/g, " ").replace(/\b(AND|OR|NOT)\b/gi, " ").replace(/\s+/g, " ").trim();
 }
 
 const STOP = new Set(["the", "a", "an", "of", "in", "on", "for", "and", "or", "not", "with", "to", "by", "vs", "versus", "is", "are", "does", "do", "what", "how", "effect", "effects", "patients"]);
@@ -95,7 +95,7 @@ async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
 }
 
 async function searchEuropePmc(term: string, start: number, max: number) {
-  const q = new URLSearchParams({ query: "(" + plainSearchTerm(term) + ") AND (SRC:PMC OR SRC:PPR)", format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
+  const q = new URLSearchParams({ query: plainSearchTerm(term), format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
   const res = await fetch(`${EUROPE_PMC}/search?${q}`);
   if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
   const data = await res.json();
