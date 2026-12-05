@@ -136,7 +136,7 @@ async function searchCrossref(term: string, start: number, max: number) {
       const doi = String(r.DOI).toLowerCase();
       const authors = (r.author ?? []).map((a: any) => [a.family, a.given].filter(Boolean).join(" ")).filter(Boolean);
       const dateParts = r.published?.["date-parts"]?.[0] ?? r["published-print"]?.["date-parts"]?.[0] ?? r["published-online"]?.["date-parts"]?.[0] ?? [];
-      const abstract = String(r.abstract ?? "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+      const abstract = String(r.abstract ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
       return {
         pmid: "DOI:" + doi, title: String(r.title[0]), authors,
         journal: String(r["container-title"]?.[0] ?? ""), journalFull: String(r["container-title"]?.[0] ?? ""),
@@ -238,6 +238,7 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
   const addStudy = (study: Study) => {
     const doiKey = study.doi ? "doi:" + study.doi.toLowerCase().replace(/^https?:\/\/doi\.org\//, "") : "";
     const pmidKey = /^\d+$/.test(study.pmid) ? "pmid:" + study.pmid : "";
+    const pmcidKey = study.pmid.startsWith("PMCID:") ? "pmcid:" + study.pmid.slice(6).toLowerCase() : "";
     const matchKey = (pmidKey && aliases.get(pmidKey)) || (doiKey && aliases.get(doiKey)) || study.pmid;
     const existing = merged.get(matchKey);
     if (existing) {
