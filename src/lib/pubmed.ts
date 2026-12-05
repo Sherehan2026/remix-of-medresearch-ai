@@ -119,7 +119,7 @@ async function enrichFromCrossref(studies: Study[]) {
       if (crossrefTitle !== sourceTitle) return; // DOI lookup must agree with the publication title.
       study.volume ||= String(work.volume ?? "");
       study.issue ||= String(work.issue ?? "");
-      study.pages ||= String(work.page ?? work.article-number ?? "");
+      study.pages ||= String(work.page ?? work["article-number"] ?? "");
       study.journalFull ||= String(work["container-title"]?.[0] ?? "");
       study.journal ||= study.journalFull;
       study.year ||= String(work.published?.["date-parts"]?.[0]?.[0] ?? "");
