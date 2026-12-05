@@ -103,18 +103,29 @@ async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
 }
 
 async function fetchEuropePmcWithRetry(url: string): Promise<Response> {
-  // Europe PMC can briefly return 503 during upstream maintenance or load spikes.
-  // Retry only transient responses, honoring Retry-After when supplied.
+  // Europe PMC may return transient HTTP errors or time out before responding.
+  // Retry both cases, honoring Retry-After when the server supplies it.
   const retryable = new Set([408, 429, 500, 502, 503, 504]);
+  let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const response = await fetchWithTimeout(url);
-    if (!retryable.has(response.status) || attempt === 2) return response;
-    const retryAfter = Number(response.headers.get("Retry-After"));
-    const delayMs = Number.isFinite(retryAfter) && retryAfter > 0
-      ? Math.min(retryAfter * 1000, 5000)
-      : 500 * (2 ** attempt);
-    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    try {
+      const response = await fetchWithTimeout(url);
+      if (!retryable.has(response.status) || attempt === 2) return response;
+      const retryAfter = Number(response.headers.get("Retry-After"));
+      const delayMs = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(retryAfter * 1000, 5000)
+        : 500 * (2 ** attempt);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    } catch (error) {
+      lastError = error;
+      if (attempt === 2) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`Europe PMC request failed after 3 attempts: ${detail}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500 * (2 ** attempt)));
+    }
   }
+  if (lastError) throw lastError;
   throw new Error("Europe PMC search failed after retries.");
 }
 
