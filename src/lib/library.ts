@@ -67,7 +67,7 @@ export async function toggleSaved(study: Study) {
       user_id: auth.user.id, pmid: study.pmid, title: study.title,
       authors: study.authors.join("; "), journal: study.journalFull || study.journal,
       publication_year: study.year, abstract: study.abstract.map((part) => part.text).join("\n\n"),
-      url: `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/`,
+      url: study.sourceUrl || (/^\d+$/.test(study.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/` : study.doi ? `https://doi.org/${encodeURIComponent(study.doi)}` : ""),
       notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(study),
     });
     if (error) throw error;
