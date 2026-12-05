@@ -40,7 +40,7 @@ export function StudyCard({ s }: { s: Study }) {
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
         <span>{studyIdentifierLabel(s)}</span>
         {s.doi && <a className="hover:text-accent" href={`https://doi.org/${encodeURIComponent(s.doi)}`} target="_blank" rel="noreferrer">DOI: {s.doi}</a>}
-        <a className="inline-flex items-center gap-1 font-medium text-accent" href={s.sourceUrl || (/^\\d+$/.test(s.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/` : s.doi ? `https://doi.org/${encodeURIComponent(s.doi)}` : "#")} target="_blank" rel="noreferrer">
+        <a className="inline-flex items-center gap-1 font-medium text-accent" href={s.sourceUrl || (/^\d+$/.test(s.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/` : s.doi ? `https://doi.org/${encodeURIComponent(s.doi)}` : "#")} target="_blank" rel="noreferrer">
           View original source <ExternalLink className="h-3 w-3" />
         </a>
       </div>
