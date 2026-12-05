@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Study } from "./pubmed";
 
 const studySchema = z.object({
-  pmid: z.string().regex(/^\d{1,10}$/, "A valid PubMed ID is required."),
+  pmid: z.string().min(1).max(200),
   title: z.string().trim().min(1).max(3000),
   journal: z.string().max(1000),
   year: z.string().max(20),
