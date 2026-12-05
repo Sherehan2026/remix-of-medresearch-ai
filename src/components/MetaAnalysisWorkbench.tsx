@@ -26,7 +26,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     try {
       const value = localStorage.getItem(storageKey);
       if (value) { const parsed = importSchema.parse(JSON.parse(value)); setRecords(Object.fromEntries(parsed.rows.map((r) => [r.pmid, r]))); }
-    } catch { setError("Stored extraction data could not be read. Your saved PubMed studies are unchanged."); }
+    } catch { setError("Stored extraction data could not be read. Your saved research references are unchanged."); }
     setHydrated(true);
   }, []);
   useEffect(() => { setResult(null); }, [signature, mode, measure, model, justification]);
@@ -50,7 +50,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     try {
       if (file.size > 200000) throw new Error("Import file is too large; keep it under 200 KB.");
       const parsed = importSchema.parse(JSON.parse(await file.text()));
-      if (new Set(parsed.rows.map((r) => r.pmid)).size !== parsed.rows.length || parsed.rows.some((r) => !studies.some((s) => s.pmid === r.pmid))) throw new Error("Imported rows must have unique PMIDs matching selected studies.");
+      if (new Set(parsed.rows.map((r) => r.pmid)).size !== parsed.rows.length || parsed.rows.some((r) => !studies.some((s) => s.pmid === r.pmid))) throw new Error("Imported rows must have unique source identifiers matching selected studies.");
       setRecords((old) => ({ ...old, ...Object.fromEntries(parsed.rows.map((r) => [r.pmid, { ...r, provenance: "imported" as const, verified: false, independent: false, compatible: false }])) }));
       setResult(null); setError(""); onStep("data");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not import the evidence data."); }
