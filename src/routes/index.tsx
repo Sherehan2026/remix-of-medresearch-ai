@@ -6,7 +6,7 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "MedResearch AI — Medical research assistant" },
-      { name: "description", content: "Search real PubMed studies, compare evidence, plan research and format Vancouver citations." },
+      { name: "description", content: "Discover source-linked medical literature, compare evidence, plan research and manage references." },
       { property: "og:title", content: "MedResearch AI — Medical research assistant" },
       { property: "og:description", content: "Search real PubMed studies, compare evidence, plan research and format Vancouver citations." },
       { property: "og:type", content: "website" },
@@ -30,7 +30,7 @@ function Dashboard() {
       <section className="rounded-xl bg-primary p-6 text-primary-foreground md:p-10">
         <p className="text-sm font-medium text-accent">For clinicians, students & researchers</p>
         <h1 className="mt-2 max-w-2xl text-3xl font-semibold md:text-4xl">Evidence you can trace back to the source.</h1>
-        <p className="mt-3 max-w-xl text-primary-foreground/75">Every study shown comes directly from PubMed. Nothing is invented.</p>
+        <p className="mt-3 max-w-xl text-primary-foreground/75">Discover research across scholarly databases. Every record links back to its source.</p>
         <Link to="/search" className="mt-6 inline-flex items-center gap-2 rounded-md bg-accent px-5 py-2.5 font-medium text-accent-foreground">
           <Search className="h-4 w-4" /> Start searching
         </Link>
