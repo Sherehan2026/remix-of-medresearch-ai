@@ -6,6 +6,7 @@ const listeners = new Set<() => void>();
 let cache: Study[] = [];
 let loaded = false;
 let loading: Promise<void> | null = null;
+let loadVersion = 0;
 const EMPTY: Study[] = [];
 
 function emit() { listeners.forEach((listener) => listener()); }
@@ -20,10 +21,18 @@ function decodeStudy(row: { pmid: string | null; title: string; authors: string 
   };
 }
 async function loadSaved() {
-  const { data: auth } = await supabase.auth.getUser();
+  const version = ++loadVersion;
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (version !== loadVersion) return;
   if (!auth.user) { cache = []; loaded = true; emit(); return; }
   const { data, error } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
   if (error) throw error;
+  // A slower response from a previous account must never overwrite the current account cache.
+  if (version !== loadVersion) return;
+  const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
+  if (currentAuthError) throw currentAuthError;
+  if (version !== loadVersion || currentAuth.user?.id !== auth.user.id) return;
   cache = (data ?? []).map(decodeStudy).filter((study) => study.pmid);
   loaded = true;
   emit();
@@ -39,6 +48,7 @@ export function useSaved() {
       void ensureLoaded();
       const { data } = supabase.auth.onAuthStateChange((event, session) => {
         if (event === "SIGNED_OUT" || event === "SIGNED_IN" || event === "USER_UPDATED") {
+          loadVersion++;
           cache = [];
           loaded = false;
           loading = null;
