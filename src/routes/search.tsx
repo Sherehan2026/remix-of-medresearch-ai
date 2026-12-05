@@ -96,7 +96,8 @@ function SearchPage() {
                 ))}
               </ul>
             )}
-            <p className="mt-1">Source hit counts (not unique totals): PubMed {data.pubmedTotal.toLocaleString()} · Europe PMC {data.europePmcTotal.toLocaleString()} · OpenAlex {data.openAlexTotal.toLocaleString()} · Crossref {data.crossrefTotal.toLocaleString()}. Counts can overlap because the same publication may appear in more than one source.</p>\n            <p className="mt-1">Crossref is a broad scholarly DOI and publication-metadata registry, not a medical-specialty database. Its records are included as supplementary discovery and metadata.</p>
+            <p className="mt-1">Source hit counts (not unique totals): PubMed {data.pubmedTotal.toLocaleString()} · Europe PMC {data.europePmcTotal.toLocaleString()} · OpenAlex {data.openAlexTotal.toLocaleString()} · Crossref {data.crossrefTotal.toLocaleString()}. Counts can overlap because the same publication may appear in more than one source.</p>
+            <p className="mt-1">Crossref is a broad scholarly DOI and publication-metadata registry, not a medical-specialty database. Its records are included as supplementary discovery and metadata.</p>
           </div>
           {data.studies.length === 0 ? (
             <div className="rounded-lg border p-6 text-center">
