@@ -8,6 +8,13 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/planner")({ component: Planner });
 
 const KEY = "medresearch.plan.v1";
+function validPlan(value: unknown): value is Plan {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return ["p", "i", "c", "o"].every((key) => typeof item[key] === "string" && (item[key] as string).length <= 2000)
+    && Array.isArray(item.objectives) && item.objectives.length >= 1 && item.objectives.length <= 30
+    && item.objectives.every((objective) => typeof objective === "string" && objective.length <= 1000);
+}
 type Plan = { p: string; i: string; c: string; o: string; objectives: string[] };
 type Project = { id: string; title: string; description: string | null; query: string | null; created_at: string | null };
 const empty: Plan = { p: "", i: "", c: "", o: "", objectives: [""] };
@@ -22,6 +29,7 @@ const MARKER = "MEDRESEARCH_PICO_V1:";
 function Planner() {
   const [plan, setPlan] = useState<Plan>(empty);
   const [loaded, setLoaded] = useState(false);
+  const [activeStorageKey, setActiveStorageKey] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -36,7 +44,6 @@ function Planner() {
   }
 
   useEffect(() => {
-    try { const draft = localStorage.getItem(KEY); if (draft) setPlan(JSON.parse(draft)); } catch { /* retain empty draft */ }
     let alive = true;
     void supabase.auth.getUser().then(async ({ data, error }) => {
       if (error) throw error;
@@ -53,7 +60,25 @@ function Planner() {
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
 
-  useEffect(() => { if (loaded) localStorage.setItem(KEY, JSON.stringify(plan)); }, [plan, loaded]);
+  useEffect(() => {
+    const scopedKey = `${KEY}.${userId ?? "anonymous"}`;
+    setActiveStorageKey(null);
+    try {
+      const draft = localStorage.getItem(scopedKey);
+      if (draft) {
+        const parsed: unknown = JSON.parse(draft);
+        if (validPlan(parsed)) setPlan(parsed);
+        else { localStorage.removeItem(scopedKey); setPlan(empty); }
+      } else setPlan(empty);
+    } catch { setError("The local research draft could not be read. Your cloud projects are unchanged."); setPlan(empty); }
+    setActiveStorageKey(scopedKey);
+  }, [userId]);
+
+  useEffect(() => {
+    if (!activeStorageKey) return;
+    try { localStorage.setItem(activeStorageKey, JSON.stringify(plan)); }
+    catch { setError("Could not save this local draft. Your cloud projects are unchanged."); }
+  }, [plan, activeStorageKey]);
 
   const question = plan.p && plan.i && plan.o
     ? `In ${plan.p}, does ${plan.i}${plan.c ? ` compared with ${plan.c}` : ""} affect ${plan.o}?` : "";
@@ -84,8 +109,8 @@ function Planner() {
   function openProject(project: Project) {
     if (!project.description?.startsWith(MARKER)) { setError("This project does not contain a MedResearch PICO outline."); return; }
     try {
-      const parsed = JSON.parse(project.description.slice(MARKER.length)) as Plan;
-      if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.objectives)) throw new Error("Invalid project data");
+      const parsed: unknown = JSON.parse(project.description.slice(MARKER.length));
+      if (!validPlan(parsed)) throw new Error("Invalid project data");
       setPlan(parsed); setSelectedId(project.id); setError(""); setNotice("Research project loaded.");
     } catch { setError("This saved project could not be read. Your current outline has not been changed."); }
   }
