@@ -80,7 +80,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "MedResearch AI" },
-      { name: "description", content: "Medical research assistant with real PubMed search." },
+      { name: "description", content: "Medical research discovery and evidence appraisal across scholarly databases." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Lovable" },
