@@ -25,6 +25,7 @@ const fields = [
   ["o", "Outcome", "e.g. hospitalization for heart failure"],
 ] as const;
 const MARKER = "MEDRESEARCH_PICO_V1:";
+let projectLoadVersion = 0;
 
 function Planner() {
   const [plan, setPlan] = useState<Plan>(empty);
@@ -38,8 +39,13 @@ function Planner() {
   const [error, setError] = useState("");
 
   async function refreshProjects(uid: string) {
+    const version = ++projectLoadVersion;
     const { data, error } = await supabase.from("research_projects").select("id,title,description,query,created_at").eq("user_id", uid).order("created_at", { ascending: false });
     if (error) throw error;
+    if (version !== projectLoadVersion) return;
+    const { data: auth, error: authError } = await supabase.auth.getUser();
+    if (authError) throw authError;
+    if (version !== projectLoadVersion || auth.user?.id !== uid) return;
     setProjects(data ?? []);
   }
 
@@ -55,7 +61,7 @@ function Planner() {
       if (!alive) return;
       setUserId(session?.user.id ?? null);
       if (session?.user) void refreshProjects(session.user.id).catch((cause) => setError(cause.message));
-      else { setProjects([]); setSelectedId(null); }
+      else { projectLoadVersion++; setProjects([]); setSelectedId(null); }
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
