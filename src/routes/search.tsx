@@ -16,7 +16,7 @@ export const Route = createFileRoute("/search")({
       { title: "Search Studies — MedResearch AI" },
       { name: "description", content: "Search source-linked publications across multiple research databases by topic or clinical question." },
       { property: "og:title", content: "Search Studies — MedResearch AI" },
-      { property: "og:description", content: "Search real PubMed publications by topic or clinical question." },
+      { property: "og:description", content: "Search source-linked publications across PubMed, Europe PMC, OpenAlex and Crossref." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -88,7 +88,7 @@ function SearchPage() {
           </p>
           <div className="mb-4 rounded-md border p-3 text-xs text-muted-foreground">
             <p className="font-medium text-foreground">Source checks</p>
-            <p>PubMed: {data.sourceStatus.pubmed === "ok" ? "Connected" : "Unavailable"} · Europe PMC: {data.sourceStatus.europePmc === "ok" ? "Connected" : "Unavailable"} · OpenAlex: {data.sourceStatus.openAlex === "ok" ? "Connected" : "Unavailable"} · Crossref search: {data.sourceStatus.crossrefSearch === "ok" ? "Connected" : "Unavailable"} · DOI enrichment: {data.sourceStatus.crossref === "ok" ? "Complete" : data.sourceStatus.crossref === "partial" ? "Partial" : "Unavailable"}</p>
+            <p>PubMed: {data.sourceStatus.pubmed === "ok" ? `Connected · ${data.pubmedTotal.toLocaleString()} results` : "Unavailable"} · Europe PMC: {data.sourceStatus.europePmc === "ok" ? `Connected · ${data.europePmcTotal.toLocaleString()} results` : "Unavailable"} · OpenAlex: {data.sourceStatus.openAlex === "ok" ? `Connected · ${data.openAlexTotal.toLocaleString()} results` : "Unavailable"} · Crossref search: {data.sourceStatus.crossrefSearch === "ok" ? `Connected · ${data.crossrefTotal.toLocaleString()} results` : "Unavailable"} · DOI enrichment: {data.sourceStatus.crossref === "ok" ? "Complete" : data.sourceStatus.crossref === "partial" ? "Partial" : "Unavailable"}</p>
             <p className="mt-1">PubMed records: {data.pubmedTotal.toLocaleString()} · Europe PMC records: {data.europePmcTotal.toLocaleString()} · OpenAlex records: {data.openAlexTotal.toLocaleString()} · Crossref records: {data.crossrefTotal.toLocaleString()} (overlap may exist; records are merged by verified PMID, DOI or PMCID).</p>
           </div>
           {data.studies.length === 0 ? (
