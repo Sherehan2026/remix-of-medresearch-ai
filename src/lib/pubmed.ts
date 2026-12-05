@@ -37,6 +37,7 @@ export type SearchResult = {
   openAlexTotal: number;
   crossrefTotal: number;
   sourceStatus: { pubmed: "ok" | "error"; europePmc: "ok" | "error"; openAlex: "ok" | "error"; crossrefSearch: "ok" | "error"; crossref: "ok" | "partial" | "unavailable" };
+  sourceErrors?: { pubmed?: string; europePmc?: string; openAlex?: string; crossrefSearch?: string };
 };
 
 const OPENALEX = "https://api.openalex.org/works";
@@ -212,7 +213,7 @@ async function enrichFromCrossref(studies: Study[]) {
 export async function searchStudies(term: string, start = 0, max = 10): Promise<SearchResult> {
   let used = term;
   let pubmed: { ids: string[]; total: number };
-  let pubmedError = false;
+  let pubmedError: string | undefined;
   try {
     pubmed = await esearch(term, start, max);
     if (pubmed.total === 0) {
@@ -224,14 +225,17 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
     }
   } catch {
     pubmed = { ids: [], total: 0 };
-    pubmedError = true;
+    pubmedError = "PubMed search request failed.";
   }
 
+  let europePmcError: string | undefined;
+  let openAlexError: string | undefined;
+  let crossrefSearchError: string | undefined;
   const [pubmedStudies, europeResult, openAlexResult, crossrefResult] = await Promise.all([
-    fetchPubMedStudies(pubmed.ids).catch(() => { pubmedError = true; return [] as Study[]; }),
-    searchEuropePmc(term, start, max).catch(() => null),
-    searchOpenAlex(term, start, max).catch(() => null),
-    searchCrossref(term, start, max).catch(() => null),
+    fetchPubMedStudies(pubmed.ids).catch((error) => { pubmedError = error instanceof Error ? error.message : "PubMed details request failed."; return [] as Study[]; }),
+    searchEuropePmc(term, start, max).catch((error) => { europePmcError = error instanceof Error ? error.message : "Europe PMC request failed."; return null; }),
+    searchOpenAlex(term, start, max).catch((error) => { openAlexError = error instanceof Error ? error.message : "OpenAlex request failed."; return null; }),
+    searchCrossref(term, start, max).catch((error) => { crossrefSearchError = error instanceof Error ? error.message : "Crossref request failed."; return null; }),
   ]);
   const merged = new Map<string, Study>();
   const aliases = new Map<string, string>();
@@ -269,6 +273,7 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
     pubmedTotal: pubmed.total, europePmcTotal: europeResult?.total ?? 0, openAlexTotal: openAlexResult?.total ?? 0, crossrefTotal: crossrefResult?.total ?? 0,
     sourceStatus: { pubmed: pubmedError ? "error" : "ok", europePmc: europeResult ? "ok" : "error", openAlex: openAlexResult ? "ok" : "error", crossrefSearch: crossrefResult ? "ok" : "error",
       crossref: crossref.success === 0 ? (crossref.attempted === 0 ? "unavailable" : "partial") : crossref.success === crossref.attempted ? "ok" : "partial" },
+    sourceErrors: { ...(pubmedError ? { pubmed: pubmedError } : {}), ...(europePmcError ? { europePmc: europePmcError } : {}), ...(openAlexError ? { openAlex: openAlexError } : {}), ...(crossrefSearchError ? { crossrefSearch: crossrefSearchError } : {}) },
   };
 }
 
