@@ -89,7 +89,7 @@ function SearchPage() {
           <div className="mb-4 rounded-md border p-3 text-xs text-muted-foreground">
             <p className="font-medium text-foreground">Source checks</p>
             <p>PubMed: {data.sourceStatus.pubmed === "ok" ? "Connected" : "Unavailable"} · Europe PMC: {data.sourceStatus.europePmc === "ok" ? "Connected" : "Unavailable"} · OpenAlex: {data.sourceStatus.openAlex === "ok" ? "Connected" : "Unavailable"} · Crossref: {data.sourceStatus.crossref === "ok" ? "DOI metadata enriched" : data.sourceStatus.crossref === "partial" ? "Partially enriched / no verified DOI matches for some records" : "No DOI enrichment available for this result set"}</p>
-            <p className="mt-1">PubMed records: {data.pubmedTotal.toLocaleString()} · Europe PMC records: {data.europePmcTotal.toLocaleString()} · OpenAlex records: {data.openAlexTotal.toLocaleString()} (overlap may exist; displayed records are deduplicated by PMID).</p>
+            <p className="mt-1">PubMed records: {data.pubmedTotal.toLocaleString()} · Europe PMC records: {data.europePmcTotal.toLocaleString()} · OpenAlex records: {data.openAlexTotal.toLocaleString()} (overlap may exist; displayed records are merged by verified PMID or DOI).</p>
           </div>
           {data.studies.length === 0 ? (
             <div className="rounded-lg border p-6 text-center">
