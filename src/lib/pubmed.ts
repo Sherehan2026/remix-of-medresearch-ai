@@ -18,7 +18,7 @@ export type Study = {
   doi: string;
   abstract: { label: string; text: string }[];
   pubTypes: string[];
-  source?: "PubMed" | "Europe PMC" | "OpenAlex";
+  source?: "PubMed" | "Europe PMC" | "OpenAlex" | "Crossref";
   sourceUrl?: string;
   metadataSources?: string[];
 };
@@ -35,7 +35,8 @@ export type SearchResult = {
   pubmedTotal: number;
   europePmcTotal: number;
   openAlexTotal: number;
-  sourceStatus: { pubmed: "ok" | "error"; europePmc: "ok" | "error"; openAlex: "ok" | "error"; crossref: "ok" | "partial" | "unavailable" };
+  crossrefTotal: number;
+  sourceStatus: { pubmed: "ok" | "error"; europePmc: "ok" | "error"; openAlex: "ok" | "error"; crossrefSearch: "ok" | "error"; crossref: "ok" | "partial" | "unavailable" };
 };
 
 const OPENALEX = "https://api.openalex.org/works";
@@ -119,6 +120,36 @@ async function searchEuropePmc(term: string, start: number, max: number) {
   return { total: Number(data?.hitCount ?? 0), studies };
 }
 
+async function searchCrossref(term: string, start: number, max: number) {
+  const q = new URLSearchParams({
+    "query.bibliographic": plainSearchTerm(term),
+    rows: String(Math.min(max, 50)),
+    offset: String(start),
+    select: "DOI,title,author,container-title,published,published-print,published-online,volume,issue,page,article-number,abstract,type,URL",
+  });
+  const res = await fetch(`${CROSSREF}?${q}`, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error(`Crossref search failed (HTTP ${res.status}).`);
+  const data = await res.json();
+  const studies: Study[] = (data?.message?.items ?? [])
+    .filter((r: any) => r.DOI && Array.isArray(r.title) && r.title[0])
+    .map((r: any) => {
+      const doi = String(r.DOI).toLowerCase();
+      const authors = (r.author ?? []).map((a: any) => [a.family, a.given].filter(Boolean).join(" ")).filter(Boolean);
+      const dateParts = r.published?.["date-parts"]?.[0] ?? r["published-print"]?.["date-parts"]?.[0] ?? r["published-online"]?.["date-parts"]?.[0] ?? [];
+      const abstract = String(r.abstract ?? "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+      return {
+        pmid: "DOI:" + doi, title: String(r.title[0]), authors,
+        journal: String(r["container-title"]?.[0] ?? ""), journalFull: String(r["container-title"]?.[0] ?? ""),
+        year: String(dateParts[0] ?? ""), volume: String(r.volume ?? ""), issue: String(r.issue ?? ""),
+        pages: String(r.page ?? r["article-number"] ?? ""), doi,
+        abstract: abstract ? [{ label: "", text: abstract }] : [],
+        pubTypes: [String(r.type ?? "journal-article")], source: "Crossref" as const,
+        sourceUrl: String(r.URL ?? ("https://doi.org/" + encodeURIComponent(doi))), metadataSources: ["Crossref"],
+      };
+    });
+  return { total: Number(data?.message?.["total-results"] ?? 0), studies };
+}
+
 async function searchOpenAlex(term: string, start: number, max: number) {
   const q = new URLSearchParams({ search: plainSearchTerm(term), per_page: String(Math.min(max, 25)), page: String(Math.floor(start / Math.min(max, 25)) + 1),
     select: "id,doi,title,publication_year,authorships,primary_location,ids,biblio,abstract_inverted_index,type" });
@@ -196,10 +227,11 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
     pubmedError = true;
   }
 
-  const [pubmedStudies, europeResult, openAlexResult] = await Promise.all([
+  const [pubmedStudies, europeResult, openAlexResult, crossrefResult] = await Promise.all([
     fetchPubMedStudies(pubmed.ids).catch(() => { pubmedError = true; return [] as Study[]; }),
     searchEuropePmc(term, start, max).catch(() => null),
     searchOpenAlex(term, start, max).catch(() => null),
+    searchCrossref(term, start, max).catch(() => null),
   ]);
   const merged = new Map<string, Study>();
   const aliases = new Map<string, string>();
@@ -225,15 +257,16 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
     merged.set(study.pmid, study);
     if (pmidKey) aliases.set(pmidKey, study.pmid);
     if (doiKey) aliases.set(doiKey, study.pmid);
+    if (pmcidKey) aliases.set(pmcidKey, study.pmid);
   };
   for (const study of pubmedStudies) addStudy(study);
-  for (const study of [...(europeResult?.studies ?? []), ...(openAlexResult?.studies ?? [])]) addStudy(study);
+  for (const study of [...(europeResult?.studies ?? []), ...(openAlexResult?.studies ?? []), ...(crossrefResult?.studies ?? [])]) addStudy(study);
   const studies = Array.from(merged.values());
   const crossref = await enrichFromCrossref(studies);
   return {
-    total: Math.max(pubmed.total, europeResult?.total ?? 0, openAlexResult?.total ?? 0), studies, usedTerm: used, broadened: used !== term,
-    pubmedTotal: pubmed.total, europePmcTotal: europeResult?.total ?? 0, openAlexTotal: openAlexResult?.total ?? 0,
-    sourceStatus: { pubmed: pubmedError ? "error" : "ok", europePmc: europeResult ? "ok" : "error", openAlex: openAlexResult ? "ok" : "error",
+    total: Math.max(pubmed.total, europeResult?.total ?? 0, openAlexResult?.total ?? 0, crossrefResult?.total ?? 0), studies, usedTerm: used, broadened: used !== term,
+    pubmedTotal: pubmed.total, europePmcTotal: europeResult?.total ?? 0, openAlexTotal: openAlexResult?.total ?? 0, crossrefTotal: crossrefResult?.total ?? 0,
+    sourceStatus: { pubmed: pubmedError ? "error" : "ok", europePmc: europeResult ? "ok" : "error", openAlex: openAlexResult ? "ok" : "error", crossrefSearch: crossrefResult ? "ok" : "error",
       crossref: crossref.success === 0 ? (crossref.attempted === 0 ? "unavailable" : "partial") : crossref.success === crossref.attempted ? "ok" : "partial" },
   };
 }
