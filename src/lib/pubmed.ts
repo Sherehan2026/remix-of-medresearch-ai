@@ -17,7 +17,7 @@ export type Study = {
   doi: string;
   abstract: { label: string; text: string }[];
   pubTypes: string[];
-  source?: "PubMed" | "Europe PMC";
+  source?: "PubMed" | "Europe PMC" | "OpenAlex";
   sourceUrl?: string;
   metadataSources?: string[];
 };
@@ -29,8 +29,15 @@ export type SearchResult = {
   broadened?: boolean;
   pubmedTotal: number;
   europePmcTotal: number;
-  sourceStatus: { pubmed: "ok" | "error"; europePmc: "ok" | "error"; crossref: "ok" | "partial" | "unavailable" };
+  openAlexTotal: number;
+  sourceStatus: { pubmed: "ok" | "error"; europePmc: "ok" | "error"; openAlex: "ok" | "error"; crossref: "ok" | "partial" | "unavailable" };
 };
+
+const OPENALEX = "https://api.openalex.org/works";
+
+function plainSearchTerm(term: string): string {
+  return term.replace(/\\[[^\\]]*\\]/g, " ").replace(/["(){}]/g, " ").replace(/\\b(AND|OR|NOT)\\b/gi, " ").replace(/\\s+/g, " ").trim();
+}
 
 const STOP = new Set(["the", "a", "an", "of", "in", "on", "for", "and", "or", "not", "with", "to", "by", "vs", "versus", "is", "are", "does", "do", "what", "how", "effect", "effects", "patients"]);
 
@@ -83,7 +90,7 @@ async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
 }
 
 async function searchEuropePmc(term: string, start: number, max: number) {
-  const q = new URLSearchParams({ query: term, format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
+  const q = new URLSearchParams({ query: plainSearchTerm(term), format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
   const res = await fetch(`${EUROPE_PMC}/search?${q}`);
   if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
   const data = await res.json();
@@ -103,6 +110,40 @@ async function searchEuropePmc(term: string, start: number, max: number) {
       source: "Europe PMC" as const, sourceUrl: `https://europepmc.org/article/MED/${r.pmid}`, metadataSources: ["Europe PMC"],
     }));
   return { total: Number(data?.hitCount ?? 0), studies };
+}
+
+async function searchOpenAlex(term: string, start: number, max: number) {
+  const q = new URLSearchParams({ search: plainSearchTerm(term), per_page: String(Math.min(max, 25)), page: String(Math.floor(start / Math.min(max, 25)) + 1),
+    select: "id,doi,title,publication_year,authorships,primary_location,ids,biblio,abstract_inverted_index,type" });
+  const res = await fetch(`${OPENALEX}?${q}`, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error(`OpenAlex search failed (HTTP ${res.status}).`);
+  const data = await res.json();
+  const studies: Study[] = (data?.results ?? [])
+    // Keep the current saved/comparison contract intact: only use records with a source-verified PMID.
+    .filter((r: any) => r.ids?.pmid && r.title)
+    .map((r: any) => {
+      const authors = (r.authorships ?? []).map((a: any) => a.author?.display_name).filter(Boolean);
+      const inverted = r.abstract_inverted_index;
+      let abstractText = "";
+      if (inverted && typeof inverted === "object") {
+        const words: string[] = [];
+        for (const [word, positions] of Object.entries(inverted) as [string, number[]][]) {
+          for (const position of positions) words[position] = word;
+        }
+        abstractText = words.filter(Boolean).join(" ");
+      }
+      const pmid = String(r.ids.pmid).replace(/^https?:\\/\\/pubmed\\.ncbi\\.nlm\\.nih\\.gov\\//, "").replace(/\\/$/, "");
+      const doi = String(r.doi ?? "").replace(/^https?:\\/\\/doi\\.org\\//i, "");
+      const journal = String(r.primary_location?.source?.host_organization_name ?? "");
+      return {
+        pmid, title: String(r.title), authors, journal, journalFull: journal,
+        year: String(r.publication_year ?? ""), volume: String(r.biblio?.volume ?? ""),
+        issue: String(r.biblio?.issue ?? ""), pages: String(r.biblio?.first_page ?? ""),
+        doi, abstract: abstractText ? [{ label: "", text: abstractText }] : [], pubTypes: [String(r.type ?? "Article")],
+        source: "OpenAlex" as const, sourceUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, metadataSources: ["OpenAlex"],
+      };
+    });
+  return { total: Number(data?.meta?.count ?? 0), studies };
 }
 
 async function enrichFromCrossref(studies: Study[]) {
@@ -148,13 +189,14 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
     pubmedError = true;
   }
 
-  const [pubmedStudies, europeResult] = await Promise.all([
+  const [pubmedStudies, europeResult, openAlexResult] = await Promise.all([
     fetchPubMedStudies(pubmed.ids).catch(() => { pubmedError = true; return [] as Study[]; }),
     searchEuropePmc(term, start, max).catch(() => null),
+    searchOpenAlex(term, start, max).catch(() => null),
   ]);
   const merged = new Map<string, Study>();
   for (const study of pubmedStudies) merged.set(study.pmid, study);
-  for (const study of europeResult?.studies ?? []) {
+  for (const study of [...(europeResult?.studies ?? []), ...(openAlexResult?.studies ?? [])]) {
     const existing = merged.get(study.pmid);
     if (existing) {
       if (!existing.doi && study.doi) existing.doi = study.doi;
@@ -166,8 +208,8 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
   const crossref = await enrichFromCrossref(studies);
   return {
     total: pubmed.total + (europeResult?.total ?? 0), studies, usedTerm: used, broadened: used !== term,
-    pubmedTotal: pubmed.total, europePmcTotal: europeResult?.total ?? 0,
-    sourceStatus: { pubmed: pubmedError ? "error" : "ok", europePmc: europeResult ? "ok" : "error",
+    pubmedTotal: pubmed.total, europePmcTotal: europeResult?.total ?? 0, openAlexTotal: openAlexResult?.total ?? 0,
+    sourceStatus: { pubmed: pubmedError ? "error" : "ok", europePmc: europeResult ? "ok" : "error", openAlex: openAlexResult ? "ok" : "error",
       crossref: crossref.success === 0 ? (crossref.attempted === 0 ? "unavailable" : "partial") : crossref.success === crossref.attempted ? "ok" : "partial" },
   };
 }
