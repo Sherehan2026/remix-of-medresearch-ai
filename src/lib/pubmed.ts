@@ -1,4 +1,4 @@
-// Multi-source literature search: PubMed + Europe PMC, with DOI metadata enrichment from Crossref.
+// Multi-source literature search: PubMed, Europe PMC and OpenAlex, with DOI metadata enrichment from Crossref.
 const BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
 const TOOL = "tool=medresearch-ai";
 const EUROPE_PMC = "https://www.ebi.ac.uk/europepmc/webservices/rest";
@@ -250,6 +250,6 @@ export function vancouver(s: Study): string {
   if (s.volume) src += `;${s.volume}`;
   if (s.issue) src += `(${s.issue})`;
   if (s.pages) src += `:${s.pages}`;
-  const sourceId = /^\\d+$/.test(s.pmid) ? ` PMID: ${s.pmid}.` : !s.doi && s.pmid ? ` Source ID: ${s.pmid}.` : "";
+  const sourceId = /^\d+$/.test(s.pmid) ? ` PMID: ${s.pmid}.` : !s.doi && s.pmid ? ` Source ID: ${s.pmid}.` : "";
   return `${au ? au + ". " : ""}${title}. ${src}.${s.doi ? ` doi:${s.doi}.` : ""}${sourceId}`;
 }
