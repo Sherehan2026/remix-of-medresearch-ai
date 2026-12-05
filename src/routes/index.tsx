@@ -17,10 +17,10 @@ export const Route = createFileRoute("/")({
 });
 
 const sections = [
-  { to: "/search", title: "Search Studies", desc: "Query PubMed for real, peer-indexed publications.", icon: Search, status: "Live" },
-  { to: "/compare", title: "Compare Evidence", desc: "Compare study data and pool verified, compatible outcomes.", icon: GitCompare, status: "Live" },
+  { to: "/search", title: "Search Studies", desc: "Discover source-linked publications across scholarly research databases.", icon: Search, status: "Live" },
+  { to: "/compare", title: "Compare Evidence", desc: "Review study characteristics and assess compatible evidence transparently.", icon: GitCompare, status: "Live" },
   { to: "/planner", title: "Research Planner", desc: "Draft PICO questions and review AI planning suggestions.", icon: NotebookPen, status: "AI-powered" },
-  { to: "/saved", title: "Saved References", desc: "Your library with Vancouver citations.", icon: BookMarked, status: "Live" },
+  { to: "/saved", title: "Saved References", desc: "Organize references and export Vancouver, RIS and BibTeX citations.", icon: BookMarked, status: "Live" },
 ] as const;
 
 function Dashboard() {
@@ -50,7 +50,7 @@ function Dashboard() {
       </div>
       <div className="mt-6 flex gap-3 rounded-lg border p-4 text-sm text-muted-foreground">
         <ShieldCheck className="h-5 w-5 shrink-0 text-accent" />
-        <p>Research integrity: PubMed records are published sources. AI extraction and interpretations require source verification; planning suggestions are not evidence. Statistical pooling requires reviewed, compatible data and does not replace critical appraisal.</p>
+        <p>Research integrity: Database records are source-linked publications, not proof of study quality. AI extraction and interpretations require source verification; planning suggestions are not evidence. Statistical pooling requires reviewed, compatible data and does not replace critical appraisal.</p>
       </div>
     </div>
   );
