@@ -42,6 +42,12 @@ export type SearchResult = {
 
 const OPENALEX = "https://api.openalex.org/works";
 
+const REQUEST_TIMEOUT_MS = 15_000;
+
+function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  return fetch(input, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+}
+
 function plainSearchTerm(term: string): string {
   return term.replace(/\[[^\]]*\]/g, " ").replace(/["(){}]/g, " ").replace(/\b(AND|OR|NOT)\b/gi, " ").replace(/\s+/g, " ").trim();
 }
@@ -61,7 +67,7 @@ export function broaderQueries(term: string): string[] {
 
 async function esearch(term: string, start: number, max: number) {
   const q = new URLSearchParams({ db: "pubmed", term, retmode: "json", retstart: String(start), retmax: String(max), sort: "relevance" });
-  const res = await fetch(`${BASE}/esearch.fcgi?${q}&${TOOL}`);
+  const res = await fetchWithTimeout(`${BASE}/esearch.fcgi?${q}&${TOOL}`);
   if (!res.ok) throw new Error(`PubMed search failed (HTTP ${res.status}).`);
   const data = await res.json();
   return { ids: (data?.esearchresult?.idlist ?? []) as string[], total: Number(data?.esearchresult?.count ?? 0) };
@@ -69,7 +75,7 @@ async function esearch(term: string, start: number, max: number) {
 
 async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
   if (!ids.length) return [];
-  const res = await fetch(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`);
+  const res = await fetchWithTimeout(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`);
   if (!res.ok) throw new Error(`Could not load PubMed study details (HTTP ${res.status}).`);
   const doc = new DOMParser().parseFromString(await res.text(), "text/xml");
   const txt = (el: Element | null | undefined, sel: string) => el?.querySelector(sel)?.textContent?.trim() ?? "";
@@ -98,7 +104,7 @@ async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
 
 async function searchEuropePmc(term: string, start: number, max: number) {
   const q = new URLSearchParams({ query: plainSearchTerm(term), format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
-  const res = await fetch(`${EUROPE_PMC}/search?${q}`);
+  const res = await fetchWithTimeout(`${EUROPE_PMC}/search?${q}`);
   if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
   const data = await res.json();
   const studies: Study[] = (data?.resultList?.result ?? [])
@@ -128,7 +134,7 @@ async function searchCrossref(term: string, start: number, max: number) {
     offset: String(start),
     select: "DOI,title,author,container-title,published,published-print,published-online,volume,issue,page,article-number,abstract,type,URL",
   });
-  const res = await fetch(`${CROSSREF}?${q}`, { headers: { Accept: "application/json" } });
+  const res = await fetchWithTimeout(`${CROSSREF}?${q}`, { headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error(`Crossref search failed (HTTP ${res.status}).`);
   const data = await res.json();
   const studies: Study[] = (data?.message?.items ?? [])
@@ -154,7 +160,7 @@ async function searchCrossref(term: string, start: number, max: number) {
 async function searchOpenAlex(term: string, start: number, max: number) {
   const q = new URLSearchParams({ search: plainSearchTerm(term), per_page: String(Math.min(max, 25)), page: String(Math.floor(start / Math.min(max, 25)) + 1),
     select: "id,doi,title,publication_year,authorships,primary_location,ids,biblio,abstract_inverted_index,type" });
-  const res = await fetch(`${OPENALEX}?${q}`, { headers: { Accept: "application/json" } });
+  const res = await fetchWithTimeout(`${OPENALEX}?${q}`, { headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error(`OpenAlex search failed (HTTP ${res.status}).`);
   const data = await res.json();
   const studies: Study[] = (data?.results ?? [])
@@ -190,7 +196,7 @@ async function enrichFromCrossref(studies: Study[]) {
   let success = 0;
   await Promise.all(candidates.map(async (study) => {
     try {
-      const res = await fetch(`${CROSSREF}/${encodeURIComponent(study.doi)}`, { headers: { Accept: "application/json" } });
+      const res = await fetchWithTimeout(`${CROSSREF}/${encodeURIComponent(study.doi)}`, { headers: { Accept: "application/json" } });
       if (!res.ok) return;
       const work = (await res.json())?.message;
       if (!work || !Array.isArray(work.title) || !work.title[0]) return;
