@@ -29,7 +29,7 @@ const number = (value: string, name: string): number => {
   if (!Number.isFinite(n)) throw new Error(`${name} must be a finite number.`);
   return n;
 };
-const nCount = (value: string, name: string, minimum = 1) => { const n = number(value, name); if (!Number.isInteger(n) || n < minimum) throw new Error(`${name} must be an integer of at least ${minimum}.`); return n; };
+const nCount = (value: string, name: string, minimum = 1) => { const n = number(value, name); if (!Number.isSafeInteger(n) || n < minimum) throw new Error(`${name} must be a safe integer of at least ${minimum}.`); return n; };
 export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMeasure): { y: number; variance: number } {
   if (mode === "binary") {
     if (!["RR", "OR"].includes(measure)) throw new Error("Binary arms require RR or OR.");
