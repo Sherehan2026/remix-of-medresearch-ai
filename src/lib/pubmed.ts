@@ -95,7 +95,7 @@ async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
 }
 
 async function searchEuropePmc(term: string, start: number, max: number) {
-  const q = new URLSearchParams({ query: plainSearchTerm(term), format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
+  const q = new URLSearchParams({ query: "(" + plainSearchTerm(term) + ") AND (SRC:PMC OR SRC:PPR)", format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
   const res = await fetch(`${EUROPE_PMC}/search?${q}`);
   if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
   const data = await res.json();
@@ -250,5 +250,6 @@ export function vancouver(s: Study): string {
   if (s.volume) src += `;${s.volume}`;
   if (s.issue) src += `(${s.issue})`;
   if (s.pages) src += `:${s.pages}`;
-  return `${au ? au + ". " : ""}${title}. ${src}.${s.doi ? ` doi:${s.doi}.` : ""}${s.pmid ? ` PMID: ${s.pmid}.` : ""}`;
+  const sourceId = /^\\d+$/.test(s.pmid) ? ` PMID: ${s.pmid}.` : !s.doi && s.pmid ? ` Source ID: ${s.pmid}.` : "";
+  return `${au ? au + ". " : ""}${title}. ${src}.${s.doi ? ` doi:${s.doi}.` : ""}${sourceId}`;
 }
