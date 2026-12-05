@@ -1,128 +1,74 @@
 # MedResearch AI
 
-Build a professional web application called MedResearch AI, an AI-powered medical research assistant for doctors, medical students, and researchers across all medical specialties.
+MedResearch AI is a research-support application for clinicians, medical students, and researchers across medical specialties.
 
+It is designed to help users discover source-linked scholarly records, organize references, compare study information, and plan research questions. It is not an automated paper-writing service and must not fabricate publications, citations, statistics, or evidence.
 
+## Current application areas
 
-IMPORTANT: Build the application in small, manageable stages. Start with the core interface and a fully functional PubMed search. Do not attempt to implement every feature at once.
+- **Search Studies:** searches scholarly records using PubMed, Europe PMC, OpenAlex, and Crossref integrations. Availability is reported per source at runtime; an integration in the code does not guarantee that an external provider is currently reachable.
+- **Compare Evidence:** compares selected saved records and offers cautious AI-assisted extraction with source-quote validation. AI interpretation is explicitly distinguished from published evidence.
+- **Research Planner:** supports PICO question development and research-project organization.
+- **Saved References:** stores references for authenticated users and supports Vancouver copy, RIS export, and BibTeX export.
 
+## Research integrity
 
+- Every publication must remain traceable to its originating source.
+- Preserve stable identifiers such as PMID, PMCID, and DOI.
+- Never invent missing metadata, sample sizes, findings, or citations.
+- Abstract-based extraction is not full-text appraisal.
+- Statistical pooling requires independently checked, compatible numerical data; it must not be inferred from abstracts or AI summaries.
+- Planning suggestions and AI interpretations are not published evidence or clinical advice.
 
-STAGE 1 — CORE APPLICATION
+## Technology
 
+- React 19, TypeScript, Vite, and TanStack Start
+- Supabase Auth and Postgres with row-level security
+- Vitest and Testing Library
+- Scholarly metadata/search integrations: PubMed E-utilities, Europe PMC, OpenAlex, and Crossref
 
+## Environment configuration
 
-1. Design a modern, professional, responsive web application that works on mobile phones and computers.
+Server-side functions require the following server environment variables:
 
-2. Use English for the interface, with a white background, dark navy blue, and teal accents.
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` — server only; never expose this value to browser code.
+- `LOVABLE_API_KEY` — required only for the Lovable AI gateway features.
 
-3. Create a clean dashboard with four main sections:
+The browser Supabase client uses the public project URL and publishable/anon key configured for the client build. Never put a service-role key in a `VITE_*` variable or any client-exposed setting.
 
-   - Search Studies
+A successful build does not prove that production environment variables, Supabase migrations, authentication redirects, database policies, or external search providers are configured correctly. Verify those separately in the deployed environment.
 
-   - Compare Evidence
+## Local development
 
-   - Research Planner
-
-   - Saved References
-
-
-
-STAGE 2 — REAL PUBMED SEARCH
-
-
-
-1. Integrate the official PubMed E-utilities API to search for real scientific publications.
-
-2. Allow users to enter a medical research topic or question.
-
-3. Retrieve actual publications from PubMed and display:
-
-   - Study title
-
-   - Authors
-
-   - Publication year
-
-   - Journal
-
-   - Abstract when available
-
-   - PMID
-
-   - DOI when available
-
-   - Direct link to the original PubMed record
-
-4. Include loading indicators, error handling, and helpful messages when no results are found.
-
-5. Never generate fake studies or citations.
-
-6. The search must work without requiring a paid API subscription.
-
-
-
-STAGE 3 — RESEARCH TOOLS
-
-
-
-Create initial interfaces for:
-
-- Comparing selected studies.
-
-- Planning a research question and outlining research objectives.
-
-- Saving references and formatting citations in Vancouver style.
-
-
-
-Clearly identify any features that are not yet functional. Do not pretend that AI summaries or comparisons work unless they are implemented.
-
-
-
-ETHICAL REQUIREMENTS
-
-
-
-The application assists scientific research but must not fabricate evidence, invent references, or misrepresent AI-generated content as published findings. It should help researchers prepare their own work rather than generate a complete paper for submission as their original work.
-
-
-
-TECHNICAL REQUIREMENTS
-
-
-
-- Build a working application, not merely a static mockup.
-
-- Keep the architecture simple.
-
-- Use free services wherever possible.
-
-- Do not require paid AI APIs.
-
-- Prioritize a functioning PubMed search before adding complex features.
-
-
-
-Begin with Stage 1 and Stage 2. Test the search functionality and fix errors before proceeding.
-
-This project was built with [Lovable](https://lovable.dev).
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/4810a04c-0fff-52b7-9b97-1e23cf7c75ca).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Use the lockfile and Bun version expected by CI:
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+bun install --frozen-lockfile
+bun run dev
 ```
+
+## Validation
+
+```sh
+bun run build
+bun run test
+bun run lint
+```
+
+CI currently runs the build and test suite on Node.js 22 and 24. Lint is available as a separate script and should also be run during release checks.
+
+## Deployment and release checklist
+
+Before calling a release production-ready:
+
+1. Confirm all required server and client environment variables are present in the deployment environment.
+2. Confirm Supabase migrations have been applied to the intended project.
+3. Verify RLS policies with two separate authenticated test users.
+4. Test sign-up, email confirmation, sign-in, password reset, and sign-out on the deployed domain.
+5. Test each external literature provider independently and verify the displayed source status.
+6. Save, reload, remove, and export references for more than one source type.
+7. Test the application on a mobile browser as well as desktop.
+8. Confirm no server-only secret appears in built client assets or browser network responses.
+
