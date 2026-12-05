@@ -31,7 +31,7 @@ function SearchPage() {
   const navigate = useNavigate({ from: "/search" });
   const [input, setInput] = useState(q);
   const { data, isFetching, error, refetch } = useQuery({
-    queryKey: ["pubmed", q, page],
+    queryKey: ["literature-search", q, page],
     queryFn: () => searchPubMed(q, (page - 1) * PAGE, PAGE),
     enabled: q.trim().length > 0,
     placeholderData: keepPreviousData,
@@ -47,7 +47,7 @@ function SearchPage() {
 
   return (
     <div>
-      <PageHeader title="Search Studies" sub="Enter a topic or research question. Results come live from PubMed." />
+      <PageHeader title="Search Studies" sub="Search publications across PubMed and Europe PMC, with DOI metadata checked against Crossref." />
       <form onSubmit={(e) => { e.preventDefault(); go(input); }} className="flex gap-2">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -67,12 +67,12 @@ function SearchPage() {
       )}
 
       {q && isFetching && !data && (
-        <div className="mt-10 flex items-center justify-center gap-2 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Searching PubMed…</div>
+        <div className="mt-10 flex items-center justify-center gap-2 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Searching research databases…</div>
       )}
       {q && error && (
         <div className="mt-6 flex gap-3 rounded-md border border-destructive/30 p-4 text-sm">
           <AlertCircle className="h-5 w-5 shrink-0 text-destructive" />
-          <div><p className="font-medium">Couldn't reach PubMed.</p><p className="text-muted-foreground">{(error as Error).message || "Check your connection and try again."}</p>
+          <div><p className="font-medium">Could not complete the literature search.</p><p className="text-muted-foreground">{(error as Error).message || "Check your connection and try again."}</p>
             <button onClick={() => refetch()} className="mt-2 font-medium text-accent">Retry</button></div>
         </div>
       )}
@@ -84,8 +84,13 @@ function SearchPage() {
             </div>
           )}
           <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-            {data.total.toLocaleString()} results for “{data.broadened ? data.usedTerm : q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
+            {data.studies.length.toLocaleString()} unique records displayed for “{data.broadened ? data.usedTerm : q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
           </p>
+          <div className="mb-4 rounded-md border p-3 text-xs text-muted-foreground">
+            <p className="font-medium text-foreground">Source checks</p>
+            <p>PubMed: {data.sourceStatus.pubmed === "ok" ? "Connected" : "Unavailable"} · Europe PMC: {data.sourceStatus.europePmc === "ok" ? "Connected" : "Unavailable"} · Crossref: {data.sourceStatus.crossref === "ok" ? "DOI metadata enriched" : data.sourceStatus.crossref === "partial" ? "Partially enriched / no verified DOI matches for some records" : "No DOI enrichment available for this result set"}</p>
+            <p className="mt-1">PubMed records: {data.pubmedTotal.toLocaleString()} · Europe PMC records: {data.europePmcTotal.toLocaleString()} (overlap may exist; displayed records are deduplicated by PMID).</p>
+          </div>
           {data.studies.length === 0 ? (
             <div className="rounded-lg border p-6 text-center">
               <p className="font-medium">No studies found.</p>
