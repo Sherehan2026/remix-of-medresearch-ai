@@ -34,7 +34,7 @@ function Saved() {
     }
   };
   const download = (filename: string, content: string, mime: string) => {
-    const blob = new Blob(["\\uFEFF", content], { type: mime });
+    const blob = new Blob(["\uFEFF", content], { type: mime });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
