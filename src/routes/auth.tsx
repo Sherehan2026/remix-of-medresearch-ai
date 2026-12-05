@@ -84,7 +84,7 @@ function AuthPage() {
       </form>}
       {error && <p role="alert" className="mt-4 rounded-md border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
       {message && <p role="status" className="mt-4 rounded-md border border-accent/30 p-3 text-sm">{message}</p>}
-      <p className="mt-5 text-sm text-muted-foreground"><Link to="/search" className="text-accent underline">Continue searching PubMed</Link></p>
+      <p className="mt-5 text-sm text-muted-foreground"><Link to="/search" className="text-accent underline">Continue searching research databases</Link></p>
     </div>
   </div>;
 }
