@@ -29,12 +29,12 @@ export function toRis(studies: Study[]): string {
 
 function bibtexEscape(value: string): string {
   return clean(value)
-    .replace(/\\/g, "\\textbackslash{}")
     .replace(/[{}]/g, (match) => match === "{" ? "\\{" : "\\}")
     .replace(/%/g, "\\%")
     .replace(/&/g, "\\&")
     .replace(/#/g, "\\#")
-    .replace(/_/g, "\\_");
+    .replace(/_/g, "\\_")
+    .replace(/\\/g, "\\textbackslash{}");
 }
 
 function bibtexKey(study: Study, index: number): string {
