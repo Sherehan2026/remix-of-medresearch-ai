@@ -22,6 +22,7 @@ export function StudyCard({ s }: { s: Study }) {
       </div>
       {saveError && <p role="alert" className="mt-2 text-xs text-destructive">{saveError} <Link to="/auth" className="underline">Sign in</Link></p>}
       <p className="mt-1 text-sm text-muted-foreground">{authors || "No authors listed"}</p>
+      <div className="mt-2 flex flex-wrap gap-1">{(s.metadataSources ?? [s.source ?? "PubMed"]).map((source) => <span key={source} className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{source}</span>)}</div>
       <p className="mt-1 text-sm"><span className="italic">{s.journalFull || s.journal}</span>{s.year && ` · ${s.year}`}</p>
       {s.pubTypes.filter((t) => t !== "Journal Article").slice(0, 3).map((t) => (
         <span key={t} className="mr-1 mt-2 inline-block rounded bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{t}</span>
@@ -39,8 +40,8 @@ export function StudyCard({ s }: { s: Study }) {
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
         <span>PMID: {s.pmid}</span>
         {s.doi && <a className="hover:text-accent" href={`https://doi.org/${s.doi}`} target="_blank" rel="noreferrer">DOI: {s.doi}</a>}
-        <a className="inline-flex items-center gap-1 font-medium text-accent" href={`https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/`} target="_blank" rel="noreferrer">
-          View on PubMed <ExternalLink className="h-3 w-3" />
+        <a className="inline-flex items-center gap-1 font-medium text-accent" href={s.sourceUrl || `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/`} target="_blank" rel="noreferrer">
+          View original source <ExternalLink className="h-3 w-3" />
         </a>
       </div>
     </article>
