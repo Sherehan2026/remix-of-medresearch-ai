@@ -248,6 +248,68 @@ export function interleaveStudiesBySource(studies: Study[], max: number): Study[
   return result;
 }
 
+function normalizedDoi(doi: string): string {
+  return doi.trim().toLowerCase().replace(/^https?:\/\/doi\.org\//i, "");
+}
+
+function studyIdentityKeys(study: Study): string[] {
+  const keys: string[] = [];
+  const id = study.pmid.trim();
+  if (/^\d+$/.test(id)) keys.push("pmid:" + id);
+  else if (id.startsWith("PMCID:")) keys.push("pmcid:" + id.slice(6).toLowerCase());
+  else if (id.startsWith("DOI:")) keys.push("doi:" + normalizedDoi(id.slice(4)));
+  else if (id) keys.push("id:" + id.toLowerCase());
+  if (study.doi.trim()) keys.push("doi:" + normalizedDoi(study.doi));
+  return [...new Set(keys)];
+}
+
+function mergeStudyMetadata(target: Study, incoming: Study): void {
+  if (!target.doi && incoming.doi) target.doi = incoming.doi;
+  if (!target.abstract.length && incoming.abstract.length) target.abstract = incoming.abstract;
+  if (!target.authors.length && incoming.authors.length) target.authors = incoming.authors;
+  if (!target.journal && incoming.journal) target.journal = incoming.journal;
+  if (!target.journalFull && incoming.journalFull) target.journalFull = incoming.journalFull;
+  if (!target.year && incoming.year) target.year = incoming.year;
+  if (!target.volume && incoming.volume) target.volume = incoming.volume;
+  if (!target.issue && incoming.issue) target.issue = incoming.issue;
+  if (!target.pages && incoming.pages) target.pages = incoming.pages;
+  if (!target.sourceUrl && incoming.sourceUrl) target.sourceUrl = incoming.sourceUrl;
+  target.metadataSources = [...new Set([...(target.metadataSources ?? [target.source ?? "Unknown"]), ...(incoming.metadataSources ?? [incoming.source ?? "Unknown"])])];
+  if (!/^\d+$/.test(target.pmid) && /^\d+$/.test(incoming.pmid)) target.pmid = incoming.pmid;
+}
+
+/** Merges records connected by any verified PMID, DOI or PMCID alias, including bridge records. */
+export function mergeStudiesByIdentity(records: Study[]): Study[] {
+  const merged = new Map<string, Study>();
+  const aliases = new Map<string, string>();
+  for (const incoming of records) {
+    const keys = studyIdentityKeys(incoming);
+    const matches = [...new Set(keys.map((key) => aliases.get(key)).filter((key): key is string => Boolean(key)))];
+    let canonicalKey = matches[0] ?? incoming.pmid;
+    let target = matches.length ? merged.get(canonicalKey) : undefined;
+
+    for (const duplicateKey of matches.slice(1)) {
+      const duplicate = merged.get(duplicateKey);
+      if (!duplicate || duplicate === target) continue;
+      if (target) mergeStudyMetadata(target, duplicate);
+      else { target = duplicate; canonicalKey = duplicateKey; }
+      merged.delete(duplicateKey);
+    }
+
+    if (target) mergeStudyMetadata(target, incoming);
+    else { target = incoming; canonicalKey = incoming.pmid; }
+
+    if (/^\d+$/.test(target.pmid)) canonicalKey = target.pmid;
+    for (const [key, value] of merged) {
+      if (value === target && key !== canonicalKey) merged.delete(key);
+    }
+    merged.set(canonicalKey, target);
+    for (const key of keys) aliases.set(key, canonicalKey);
+    for (const key of studyIdentityKeys(target)) aliases.set(key, canonicalKey);
+  }
+  return [...merged.values()];
+}
+
 export async function searchStudies(term: string, start = 0, max = 10): Promise<SearchResult> {
   let used = term;
   let pubmed: { ids: string[]; total: number };
@@ -275,35 +337,12 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
     searchOpenAlex(term, start, max).catch((error) => { openAlexError = error instanceof Error ? error.message : "OpenAlex request failed."; return null; }),
     searchCrossref(term, start, max).catch((error) => { crossrefSearchError = error instanceof Error ? error.message : "Crossref request failed."; return null; }),
   ]);
-  const merged = new Map<string, Study>();
-  const aliases = new Map<string, string>();
-  const addStudy = (study: Study) => {
-    const doiKey = study.doi ? "doi:" + study.doi.toLowerCase().replace(/^https?:\/\/doi\.org\//, "") : "";
-    const pmidKey = /^\d+$/.test(study.pmid) ? "pmid:" + study.pmid : "";
-    const pmcidKey = study.pmid.startsWith("PMCID:") ? "pmcid:" + study.pmid.slice(6).toLowerCase() : "";
-    const matchKey = (pmidKey && aliases.get(pmidKey)) || (doiKey && aliases.get(doiKey)) || (pmcidKey && aliases.get(pmcidKey)) || study.pmid;
-    const existing = merged.get(matchKey);
-    if (existing) {
-      if (!existing.doi && study.doi) existing.doi = study.doi;
-      if (!existing.abstract.length && study.abstract.length) existing.abstract = study.abstract;
-      if (!existing.authors.length && study.authors.length) existing.authors = study.authors;
-      if (!existing.journalFull && study.journalFull) existing.journalFull = study.journalFull;
-      if (!existing.year && study.year) existing.year = study.year;
-      existing.metadataSources = [...new Set([...(existing.metadataSources ?? []), ...(study.metadataSources ?? [study.source ?? "Unknown"])])];
-      if (!/^\d+$/.test(existing.pmid) && /^\d+$/.test(study.pmid)) {
-        merged.delete(matchKey); existing.pmid = study.pmid; merged.set(study.pmid, existing);
-        aliases.set("pmid:" + study.pmid, study.pmid);
-        if (doiKey) aliases.set(doiKey, study.pmid);
-      }
-      return;
-    }
-    merged.set(study.pmid, study);
-    if (pmidKey) aliases.set(pmidKey, study.pmid);
-    if (doiKey) aliases.set(doiKey, study.pmid);
-    if (pmcidKey) aliases.set(pmcidKey, study.pmid);
-  };
-  for (const study of pubmedStudies) addStudy(study);
-  for (const study of [...(europeResult?.studies ?? []), ...(openAlexResult?.studies ?? []), ...(crossrefResult?.studies ?? [])]) addStudy(study);
+  const merged = mergeStudiesByIdentity([
+    ...pubmedStudies,
+    ...(europeResult?.studies ?? []),
+    ...(openAlexResult?.studies ?? []),
+    ...(crossrefResult?.studies ?? []),
+  ]);
   const studies = interleaveStudiesBySource(Array.from(merged.values()), max);
   const crossref = await enrichFromCrossref(studies);
   return {
