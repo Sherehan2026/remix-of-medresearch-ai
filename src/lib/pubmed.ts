@@ -216,6 +216,38 @@ async function enrichFromCrossref(studies: Study[]) {
   return { success, attempted: candidates.length };
 }
 
+/** Keeps the merged page representative across sources without duplicating records. */
+export function interleaveStudiesBySource(studies: Study[], max: number): Study[] {
+  const sourceOrder: NonNullable<Study["source"]>[] = ["PubMed", "Europe PMC", "OpenAlex", "Crossref"];
+  const buckets = new Map(sourceOrder.map((source) => [source, [] as Study[]]));
+  const other: Study[] = [];
+  for (const study of studies) {
+    const bucket = study.source ? buckets.get(study.source) : undefined;
+    if (bucket) bucket.push(study);
+    else other.push(study);
+  }
+  const result: Study[] = [];
+  let index = 0;
+  while (result.length < max) {
+    let added = false;
+    for (const source of sourceOrder) {
+      const study = buckets.get(source)?.[index];
+      if (study) {
+        result.push(study);
+        added = true;
+        if (result.length >= max) break;
+      }
+    }
+    if (!added) break;
+    index++;
+  }
+  for (const study of other) {
+    if (result.length >= max) break;
+    result.push(study);
+  }
+  return result;
+}
+
 export async function searchStudies(term: string, start = 0, max = 10): Promise<SearchResult> {
   let used = term;
   let pubmed: { ids: string[]; total: number };
@@ -272,7 +304,7 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
   };
   for (const study of pubmedStudies) addStudy(study);
   for (const study of [...(europeResult?.studies ?? []), ...(openAlexResult?.studies ?? []), ...(crossrefResult?.studies ?? [])]) addStudy(study);
-  const studies = Array.from(merged.values()).slice(0, max);
+  const studies = interleaveStudiesBySource(Array.from(merged.values()), max);
   const crossref = await enrichFromCrossref(studies);
   return {
     total: Math.max(pubmed.total, europeResult?.total ?? 0, openAlexResult?.total ?? 0, crossrefResult?.total ?? 0), studies, usedTerm: used, broadened: used !== term,
