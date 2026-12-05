@@ -96,7 +96,7 @@ function SearchPage() {
                 ))}
               </ul>
             )}
-            <p className="mt-1">PubMed records: {data.pubmedTotal.toLocaleString()} · Europe PMC records: {data.europePmcTotal.toLocaleString()} · OpenAlex records: {data.openAlexTotal.toLocaleString()} · Crossref records: {data.crossrefTotal.toLocaleString()} (overlap may exist; records are merged by verified PMID, DOI or PMCID).</p>
+            <p className="mt-1">Source hit counts (not unique totals): PubMed {data.pubmedTotal.toLocaleString()} · Europe PMC {data.europePmcTotal.toLocaleString()} · OpenAlex {data.openAlexTotal.toLocaleString()} · Crossref {data.crossrefTotal.toLocaleString()}. Counts can overlap because the same publication may appear in more than one source.</p>\n            <p className="mt-1">Crossref is a broad scholarly DOI and publication-metadata registry, not a medical-specialty database. Its records are included as supplementary discovery and metadata.</p>
           </div>
           {data.studies.length === 0 ? (
             <div className="rounded-lg border p-6 text-center">
@@ -109,7 +109,7 @@ function SearchPage() {
           {pages > 1 && (
             <div className="mt-6 flex items-center justify-center gap-3 text-sm">
               <button disabled={page <= 1 || isFetching} onClick={() => go(q, page - 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Previous</button>
-              <span>Page {page} of {pages.toLocaleString()}</span>
+              <span>Page {page} of {pages.toLocaleString()} <span className="text-muted-foreground">(based on the largest source hit count)</span></span>
               <button disabled={page >= pages || isFetching} onClick={() => go(q, page + 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Next</button>
             </div>
           )}
