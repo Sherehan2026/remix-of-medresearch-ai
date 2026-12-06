@@ -34,7 +34,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 const study: Study = { pmid: "123456", title: "Saved library test fixture", authors: ["Smith AB"], journal: "Journal", journalFull: "Journal", year: "2020", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [] };
 function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoaded(); return <><span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span><span data-testid="saved-loaded">{String(loaded)}</span></>; }
-afterEach(() => { cleanup(); if (mockState.pendingOrderResolve) { mockState.authListener?.("SIGNED_OUT", null); mockState.pendingOrderResolve({ data: [], error: null }); } mockState.rows = []; mockState.authListener = null; mockState.authSubscribeCount = 0; mockState.authActiveCount = 0; mockState.maxAuthActiveCount = 0; mockState.authUserId = "test-user"; mockState.nextOrderPromise = null; mockState.orderCallCount = 0; mockState.pendingOrderResolve = null; mockState.nextInsertPromise = null; mockState.insertCallCount = 0; mockState.nextDeletePromise = null; mockState.deleteCallCount = 0; });
+afterEach(() => { cleanup(); if (mockState.pendingOrderResolve) { mockState.authListener?.("SIGNED_OUT", null); mockState.pendingOrderResolve({ data: [], error: null }); } mockState.rows = []; mockState.authActiveCount = mockState.authListener ? 1 : 0; mockState.maxAuthActiveCount = mockState.authActiveCount; mockState.authUserId = "test-user"; mockState.nextOrderPromise = null; mockState.orderCallCount = 0; mockState.pendingOrderResolve = null; mockState.nextInsertPromise = null; mockState.insertCallCount = 0; mockState.nextDeletePromise = null; mockState.deleteCallCount = 0; });
 describe("Saved PubMed records", () => {
 
   it("shares one auth-state subscription across multiple saved-library consumers", async () => {
@@ -42,6 +42,20 @@ describe("Saved PubMed records", () => {
     await waitFor(() => expect(screen.getAllByTestId("saved-loaded").every((node) => node.textContent === "true")).toBe(true));
     expect(mockState.authActiveCount).toBe(1);
     expect(mockState.maxAuthActiveCount).toBe(1);
+  });
+
+  it("keeps account changes synchronized while the saved route is unmounted", async () => {
+    mockState.rows = [{ pmid: "first-account-study", title: "First account", authors: "A", journal: "J", publication_year: "2020", abstract: null, notes: null, user_id: "test-user" }];
+    const firstMount = render(<SavedReadback />);
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("first-account-study"));
+    firstMount.unmount();
+    expect(mockState.authActiveCount).toBe(1);
+    mockState.authUserId = "second-user";
+    mockState.rows = [{ pmid: "second-account-study", title: "Second account", authors: "B", journal: "J", publication_year: "2021", abstract: null, notes: null, user_id: "second-user" }];
+    act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "second-user" } }); });
+    render(<SavedReadback />);
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("second-account-study"));
+    expect(screen.getByTestId("saved-pmids")).not.toHaveTextContent("first-account-study");
   });
 
   it("ignores a pending library response after sign-out", async () => {
