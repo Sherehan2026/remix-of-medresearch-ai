@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { AlertCircle, Loader2, Search } from "lucide-react";
 import { searchPubMed } from "@/lib/pubmed";
@@ -30,11 +30,11 @@ function SearchPage() {
   const { q = "", page = 1 } = Route.useSearch();
   const navigate = useNavigate({ from: "/search" });
   const [input, setInput] = useState(q);
+  useEffect(() => { setInput(q); }, [q]);
   const { data, isFetching, error, refetch } = useQuery({
     queryKey: ["literature-search", q, page],
     queryFn: () => searchPubMed(q, (page - 1) * PAGE, PAGE),
     enabled: q.trim().length > 0,
-    placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
     retry: 1,
   });
