@@ -305,38 +305,72 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   if (!/^\d+$/.test(target.pmid) && /^\d+$/.test(incoming.pmid)) target.pmid = incoming.pmid;
 }
 
-/** Merges records connected by any verified PMID, DOI or PMCID alias, including bridge records. */
+/**
+ * Merge only records whose verified identifiers do not contradict one another.
+ * A shared DOI/PMCID alias is ignored when it is attached to multiple distinct
+ * PMIDs. Bridge records are also prevented from joining groups with conflicting
+ * PMID identities.
+ */
 export function mergeStudiesByIdentity(records: Study[]): Study[] {
-  const merged = new Map<string, Study>();
-  const aliases = new Map<string, string>();
-  for (const incoming of records) {
-    const keys = studyIdentityKeys(incoming);
-    const matches = [...new Set(keys.map((key) => aliases.get(key)).filter((key): key is string => Boolean(key)))];
-    let canonicalKey = matches[0] ?? incoming.pmid;
-    let target = matches.length ? merged.get(canonicalKey) : undefined;
+  const parent = records.map((_, index) => index);
+  const find = (index: number): number => {
+    if (parent[index] !== index) parent[index] = find(parent[index]);
+    return parent[index];
+  };
 
-    for (const duplicateKey of matches.slice(1)) {
-      const duplicate = merged.get(duplicateKey);
-      if (!duplicate || duplicate === target) continue;
-      if (target) mergeStudyMetadata(target, duplicate);
-      else { target = duplicate; canonicalKey = duplicateKey; }
-      for (const [alias, value] of aliases) if (value === duplicateKey) aliases.set(alias, canonicalKey);
-      merged.delete(duplicateKey);
+  const indicesByAlias = new Map<string, number[]>();
+  records.forEach((record, index) => {
+    for (const alias of studyIdentityKeys(record)) {
+      const indices = indicesByAlias.get(alias) ?? [];
+      indices.push(index);
+      indicesByAlias.set(alias, indices);
     }
+  });
 
-    if (target) mergeStudyMetadata(target, incoming);
-    else { target = incoming; canonicalKey = incoming.pmid; }
+  const pmidsByRoot = records.map((record) =>
+    new Set(/^\\d+$/.test(record.pmid.trim()) ? [record.pmid.trim()] : []),
+  );
+  const unionSafely = (left: number, right: number) => {
+    const a = find(left);
+    const b = find(right);
+    if (a === b) return;
+    const aPmids = pmidsByRoot[a];
+    const bPmids = pmidsByRoot[b];
+    if ([...aPmids].some((pmid) => [...bPmids].some((other) => other !== pmid))) return;
+    parent[b] = a;
+    for (const pmid of bPmids) aPmids.add(pmid);
+  };
 
-    if (/^\d+$/.test(target.pmid)) canonicalKey = target.pmid;
-    for (const [alias, value] of aliases) if (matches.includes(value)) aliases.set(alias, canonicalKey);
-    for (const [key, value] of merged) {
-      if (value === target && key !== canonicalKey) merged.delete(key);
+  for (const [alias, indices] of indicesByAlias) {
+    const distinctPmids = new Set(
+      indices
+        .map((index) => records[index].pmid.trim())
+        .filter((pmid) => /^\\d+$/.test(pmid)),
+    );
+    if (distinctPmids.size > 1) continue;
+    for (let index = 1; index < indices.length; index += 1) {
+      unionSafely(indices[0], indices[index]);
     }
-    merged.set(canonicalKey, target);
-    for (const key of keys) aliases.set(key, canonicalKey);
-    for (const key of studyIdentityKeys(target)) aliases.set(key, canonicalKey);
   }
-  return [...merged.values()];
+
+  const groups = new Map<number, Study>();
+  records.forEach((record, index) => {
+    const root = find(index);
+    const previous = groups.get(root);
+    if (!previous) {
+      groups.set(root, {
+        ...record,
+        metadataSources: [...new Set(record.metadataSources ?? [record.source ?? "Unknown"])],
+      });
+      return;
+    }
+    const preferred = previous.source === "PubMed" ? previous : record.source === "PubMed" ? record : previous;
+    const other = preferred === previous ? record : previous;
+    const merged = { ...preferred };
+    mergeStudyMetadata(merged, other);
+    groups.set(root, merged);
+  });
+  return [...groups.values()];
 }
 
 export async function searchStudies(term: string, start = 0, max = 10): Promise<SearchResult> {
