@@ -71,7 +71,15 @@ export function toBibTeX(studies: Study[]): string {
     if (study.pages) fields.push(["pages", study.pages]);
     if (study.doi) fields.push(["doi", study.doi]);
     if (study.sourceUrl) fields.push(["url", study.sourceUrl]);
-    if (/^\d+$/.test(study.pmid)) fields.push(["pmid", study.pmid]);
+    if (/^\d+$/.test(study.pmid)) {
+      fields.push(["pmid", study.pmid]);
+    } else if (/^PMCID:/i.test(study.pmid)) {
+      const pmcid = study.pmid.slice("PMCID:".length).trim();
+      if (pmcid) fields.push(["pmcid", pmcid]);
+    } else if (study.pmid && !/^DOI:/i.test(study.pmid)) {
+      // Preserve non-PubMed source identity for importers that retain note fields.
+      fields.push(["note", "MedResearch source ID: " + study.pmid]);
+    }
     const body = fields.map(([key, value]) => `  ${key} = {${bibtexEscape(value)}}`).join(",\n");
     return `@article{${bibtexKey(study, index)},\n${body}\n}`;
   }).join("\n\n");
