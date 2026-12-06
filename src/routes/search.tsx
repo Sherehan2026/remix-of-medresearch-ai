@@ -1,11 +1,12 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { AlertCircle, Loader2, Search } from "lucide-react";
 import { searchPubMed } from "@/lib/pubmed";
 import { StudyCard } from "@/components/StudyCard";
 import { PageHeader } from "@/components/AppShell";
+import { areAllSearchProvidersUnavailable } from "@/lib/search-status";
 
 const PAGE = 10;
 
@@ -30,11 +31,11 @@ function SearchPage() {
   const { q = "", page = 1 } = Route.useSearch();
   const navigate = useNavigate({ from: "/search" });
   const [input, setInput] = useState(q);
+  useEffect(() => { setInput(q); }, [q]);
   const { data, isFetching, error, refetch } = useQuery({
     queryKey: ["literature-search", q, page],
     queryFn: () => searchPubMed(q, (page - 1) * PAGE, PAGE),
     enabled: q.trim().length > 0,
-    placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
     retry: 1,
   });
@@ -44,6 +45,7 @@ function SearchPage() {
     window.scrollTo({ top: 0 });
   };
   const pages = data ? Math.ceil(Math.min(data.total, 9990) / PAGE) : 0;
+  const allSourcesUnavailable = Boolean(data && areAllSearchProvidersUnavailable(data.sourceStatus));
 
   return (
     <div>
@@ -99,9 +101,14 @@ function SearchPage() {
             <p className="mt-1">Source hit counts (not unique totals): PubMed {data.pubmedTotal.toLocaleString()} · Europe PMC {data.europePmcTotal.toLocaleString()} · OpenAlex {data.openAlexTotal.toLocaleString()} · Crossref {data.crossrefTotal.toLocaleString()}. Counts can overlap because the same publication may appear in more than one source.</p>
             <p className="mt-1">Crossref is a broad scholarly DOI and publication-metadata registry, not a medical-specialty database. Its records are included as supplementary discovery and metadata.</p>
           </div>
-          {data.studies.length === 0 ? (
+          {allSourcesUnavailable ? (
+            <div role="alert" className="rounded-lg border border-destructive/30 p-5">
+              <p className="font-medium">Literature search is temporarily unavailable.</p>
+              <p className="mt-1 text-sm text-muted-foreground">None of the connected research providers returned a response. This does not mean that no studies exist. Please try again later.</p>
+            </div>
+          ) : data.studies.length === 0 ? (
             <div className="rounded-lg border p-6 text-center">
-              <p className="font-medium">No studies found.</p>
+              <p className="font-medium">No studies found in the available sources.</p>
               <p className="mt-1 text-sm text-muted-foreground">Try fewer or broader terms, check spelling, or use synonyms (e.g. “MI” → “myocardial infarction”).</p>
             </div>
           ) : (
