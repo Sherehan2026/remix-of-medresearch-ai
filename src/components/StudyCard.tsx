@@ -12,7 +12,7 @@ export function StudyCard({ s }: { s: Study }) {
   const [saving, setSaving] = useState(false);
   const save = async () => { setSaving(true); setSaveError(""); try { await toggleSaved(s); } catch (cause) { setSaveError(cause instanceof Error ? cause.message : "Could not save this study."); } finally { setSaving(false); } };
   const authors = s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
-  const candidateSourceUrl = s.sourceUrl || (/^\\d+$/.test(s.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/` : s.doi ? `https://doi.org/${s.doi.trim()}` : "");
+  const candidateSourceUrl = s.sourceUrl || (/^\d+$/.test(s.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/` : s.doi ? `https://doi.org/${encodeURIComponent(s.doi.trim())}` : "");
   let verifiedSourceUrl = "";
   try {
     const parsed = new URL(candidateSourceUrl);
