@@ -1,10 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudyCard } from "@/components/StudyCard";
-import { decodeStudy, useSaved, useSavedLoaded } from "@/lib/library";
+import { decodeStudy, toggleSaved, useSaved, useSavedLoaded } from "@/lib/library";
 import type { Study } from "@/lib/pubmed";
 
-const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, authListener: null as null | ((event: string, session: any) => void), authSubscribeCount: 0, authActiveCount: 0, maxAuthActiveCount: 0, authUserId: "test-user", nextOrderPromise: null as null | Promise<{ data: Array<Record<string, unknown>>; error: null }>, orderCallCount: 0, pendingOrderResolve: null as null | ((value: { data: Array<Record<string, unknown>>; error: null }) => void) }));
+const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, authListener: null as null | ((event: string, session: any) => void), authSubscribeCount: 0, authActiveCount: 0, maxAuthActiveCount: 0, authUserId: "test-user", nextOrderPromise: null as null | Promise<{ data: Array<Record<string, unknown>>; error: null }>, orderCallCount: 0, pendingOrderResolve: null as null | ((value: { data: Array<Record<string, unknown>>; error: null }) => void), nextInsertPromise: null as null | Promise<{ error: null }> }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: {
@@ -19,7 +19,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         eq(column: string, value: unknown) { filters.push([column, value]); return this; },
         order() { mockState.orderCallCount++; if (mockState.nextOrderPromise) { const pending = mockState.nextOrderPromise; mockState.nextOrderPromise = null; return pending; } return Promise.resolve({ data: mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: null }); },
         maybeSingle() { return Promise.resolve({ data: mockState.rows.find(row => filters.every(([key, value]) => row[key] === value)) ?? null, error: null }); },
-        insert(row: Record<string, unknown>) { mockState.rows.push(row); return Promise.resolve({ error: null }); },
+        insert(row: Record<string, unknown>) { if (mockState.nextInsertPromise) { const pending = mockState.nextInsertPromise; mockState.nextInsertPromise = null; return pending.then((result) => { mockState.rows.push(row); return result; }); } mockState.rows.push(row); return Promise.resolve({ error: null }); },
         delete() { deleting = true; return this; },
         then(resolve: (value: { error: null }) => unknown, reject?: (reason: unknown) => unknown) {
           if (deleting) mockState.rows = mockState.rows.filter(row => !filters.every(([key, value]) => row[key] === value));
@@ -33,7 +33,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 const study: Study = { pmid: "123456", title: "Saved library test fixture", authors: ["Smith AB"], journal: "Journal", journalFull: "Journal", year: "2020", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [] };
 function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoaded(); return <><span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span><span data-testid="saved-loaded">{String(loaded)}</span></>; }
-afterEach(() => { cleanup(); if (mockState.pendingOrderResolve) { mockState.authListener?.("SIGNED_OUT", null); mockState.pendingOrderResolve({ data: [], error: null }); } mockState.rows = []; mockState.authListener = null; mockState.authSubscribeCount = 0; mockState.authActiveCount = 0; mockState.maxAuthActiveCount = 0; mockState.authUserId = "test-user"; mockState.nextOrderPromise = null; mockState.orderCallCount = 0; mockState.pendingOrderResolve = null; });
+afterEach(() => { cleanup(); if (mockState.pendingOrderResolve) { mockState.authListener?.("SIGNED_OUT", null); mockState.pendingOrderResolve({ data: [], error: null }); } mockState.rows = []; mockState.authListener = null; mockState.authSubscribeCount = 0; mockState.authActiveCount = 0; mockState.maxAuthActiveCount = 0; mockState.authUserId = "test-user"; mockState.nextOrderPromise = null; mockState.orderCallCount = 0; mockState.pendingOrderResolve = null; mockState.nextInsertPromise = null; });
 describe("Saved PubMed records", () => {
 
   it("shares one auth-state subscription across multiple saved-library consumers", async () => {
@@ -74,6 +74,30 @@ describe("Saved PubMed records", () => {
     });
     expect(screen.getByTestId("saved-pmids")).toHaveTextContent("second-user-study");
     expect(screen.getByTestId("saved-pmids")).not.toHaveTextContent("first-user-study");
+  });
+
+  it("does not write a completed save into the next account cache", async () => {
+    let resolveInsert!: (value: { error: null }) => void;
+    mockState.nextInsertPromise = new Promise((resolve) => { resolveInsert = resolve; });
+    render(<SavedReadback />);
+    await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));
+    let savePromise!: Promise<void>;
+    await act(async () => {
+      savePromise = toggleSaved({ ...study, pmid: "account-a-study" });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    mockState.authUserId = "second-user";
+    mockState.rows = [{ pmid: "second-user-study", title: "Second account", authors: "B", journal: "J", publication_year: "2021", abstract: null, notes: null, user_id: "second-user" }];
+    act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "second-user" } }); });
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("second-user-study"));
+    await act(async () => {
+      resolveInsert({ error: null });
+      await savePromise;
+    });
+    expect(mockState.rows).toContainEqual(expect.objectContaining({ pmid: "account-a-study", user_id: "test-user" }));
+    expect(screen.getByTestId("saved-pmids")).toHaveTextContent("second-user-study");
+    expect(screen.getByTestId("saved-pmids")).not.toHaveTextContent("account-a-study");
   });
 
   it("settles the saved-library state immediately after sign-out", async () => {
