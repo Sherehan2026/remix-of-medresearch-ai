@@ -34,6 +34,17 @@ describe("citation export", () => {
     expect(special).toContain(String.raw`Cost \$5 \textasciicircum{} 2 \textasciitilde{} 10`);
   });
 
+  it("preserves PMCID and non-DOI source identifiers in BibTeX", () => {
+    const pmcidStudy = { ...study, pmid: "PMCID:PMC7654321", doi: "" };
+    const pmcidBib = toBibTeX([pmcidStudy]);
+    expect(pmcidBib).toContain("pmcid = {PMC7654321}");
+    expect(pmcidBib).not.toContain("pmid = {");
+
+    const openAlexStudy = { ...study, pmid: "OPENALEX:W1234567890", doi: "" };
+    const openAlexBib = toBibTeX([openAlexStudy]);
+    expect(openAlexBib).toContain("note = {MedResearch source ID: OPENALEX:W1234567890}");
+  });
+
   it("parses en-dash and em-dash page ranges without corrupting electronic article numbers", () => {
     const enDash = toRis([{ ...study, pages: "101–109" }]);
     expect(enDash).toContain("SP  - 101");
