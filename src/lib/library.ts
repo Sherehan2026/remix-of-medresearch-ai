@@ -126,7 +126,8 @@ export function useSavedLoaded() {
     (listener) => {
       listeners.add(listener);
       void ensureLoaded();
-      return () => { listeners.delete(listener); };
+      const unsubscribeAuth = subscribeToAuthChanges();
+      return () => { listeners.delete(listener); unsubscribeAuth(); };
     },
     () => loaded,
     () => false,
@@ -138,7 +139,8 @@ export function useSavedStatus() {
     (listener) => {
       listeners.add(listener);
       void ensureLoaded();
-      return () => { listeners.delete(listener); };
+      const unsubscribeAuth = subscribeToAuthChanges();
+      return () => { listeners.delete(listener); unsubscribeAuth(); };
     },
     () => loadError,
     () => null,
