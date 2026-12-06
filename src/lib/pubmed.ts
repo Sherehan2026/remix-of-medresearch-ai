@@ -279,11 +279,17 @@ function normalizedDoi(doi: string): string {
   return doi.trim().toLowerCase().replace(/^https?:\/\/doi\.org\//i, "");
 }
 
+function normalizedPmcid(value: string): string {
+  const trimmed = value.trim();
+  const match = trimmed.match(/PMC\\d+/i);
+  return match ? match[0].toUpperCase() : trimmed.replace(/\\/+$/, "").toUpperCase();
+}
+
 function studyIdentityKeys(study: Study): string[] {
   const keys: string[] = [];
   const id = study.pmid.trim();
   if (/^\d+$/.test(id)) keys.push("pmid:" + id);
-  else if (id.startsWith("PMCID:")) keys.push("pmcid:" + id.slice(6).toLowerCase());
+  else if (id.startsWith("PMCID:")) keys.push("pmcid:" + normalizedPmcid(id.slice(6)));
   else if (id.startsWith("DOI:")) keys.push("doi:" + normalizedDoi(id.slice(4)));
   else if (id) keys.push("id:" + id.toLowerCase());
   if (study.doi.trim()) keys.push("doi:" + normalizedDoi(study.doi));
