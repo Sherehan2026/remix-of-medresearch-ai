@@ -71,8 +71,15 @@ function corpus(study: EvidenceStudy) {
 export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[]): EvidenceAnalysis {
   const parsed = evidenceAnalysisSchema.parse(input);
   const sources = new Map(studies.map((s) => [s.pmid, corpus(s)]));
-  const abstracts = new Map(studies.map((s) => [s.pmid, s.abstract.map((p) => normalize(p.text)).join("\n")]));
+  const abstractParagraphs = new Map(studies.map((s) => [s.pmid, s.abstract.map((p) => normalize(p.text)).filter(Boolean)]));
+  const abstracts = new Map(studies.map((s) => [s.pmid, (abstractParagraphs.get(s.pmid) ?? []).join("\n")]));
   const fail = () => { throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed."); };
+  // A citation must be contained in one actual abstract paragraph. Titles and publication types
+  // may identify a study or its design, but cannot substantiate findings or interpretations.
+  const isAbstractQuote = (pmid: string, quote: string) => {
+    const normalized = normalize(quote);
+    return Boolean(normalized && abstractParagraphs.get(pmid)?.some((paragraph) => paragraph.includes(normalized)));
+  };
   const isQuote = (pmid: string, quote: string) => Boolean(normalize(quote) && sources.get(pmid)?.includes(normalize(quote)));
   if (parsed.studies.length !== studies.length || new Set(parsed.studies.map((s) => s.pmid)).size !== studies.length) fail();
   for (const study of parsed.studies) {
@@ -82,13 +89,13 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       if (quote !== null && !isQuote(study.pmid, quote)) fail();
       if (quote !== null && !["objective", "design"].includes(key) && !abstracts.get(study.pmid)?.includes(normalize(quote))) fail();
     }
-    if (study.evidenceQuote !== null && !isQuote(study.pmid, study.evidenceQuote)) fail();
+    if (study.evidenceQuote !== null && !isAbstractQuote(study.pmid, study.evidenceQuote)) fail();
     if (study.evidenceType !== "unclear" && study.evidenceQuote === null) fail();
   }
   for (const items of [parsed.agreements, parsed.disagreements, parsed.limitations, parsed.clinicalImplications]) {
     if (items.length > 6) fail();
     for (const item of items) {
-      if (!item.text.trim() || item.sources.length === 0 || item.sources.some((s) => !isQuote(s.pmid, s.quote))) fail();
+      if (!item.text.trim() || item.sources.length === 0 || item.sources.some((s) => !isAbstractQuote(s.pmid, s.quote))) fail();
       // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
       const quotedNumbers = new Set(item.sources.flatMap((s) => s.quote.match(/\d+(?:[.,]\d+)*%?/g) ?? []));
       if ((item.text.match(/\d+(?:[.,]\d+)*%?/g) ?? []).some((n) => !quotedNumbers.has(n))) fail();

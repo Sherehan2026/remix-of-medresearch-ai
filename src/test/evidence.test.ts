@@ -46,6 +46,15 @@ describe("Evidence safeguards", () => {
     first.pmid = "123"; first.evidenceQuote = "A clinical trial proved benefit.";
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
+  it("rejects title-only and publication-type-only citations as evidence", () => {
+    const titleOnly = { ...output(), clinicalImplications: [{ text: "A claim supported only by the title.", sources: [{ pmid: "123", quote: "Cell study" }] }] };
+    expect(() => validateEvidenceAnalysis(titleOnly, studies)).toThrow();
+    const typeOnly = { ...output(), limitations: [{ text: "A claim supported only by publication type.", sources: [{ pmid: "456", quote: "Randomized Controlled Trial" }] }] };
+    expect(() => validateEvidenceAnalysis(typeOnly, studies)).toThrow();
+    const classification = output();
+    required(classification.studies[1]).evidenceQuote = "Randomized Controlled Trial";
+    expect(() => validateEvidenceAnalysis(classification, studies)).toThrow();
+  });
   it("does not accept title-only claims as reported numerical results", () => {
     const bad = output(); Object.assign(required(bad.studies[0]), { numericalResults: "Cell study" });
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
