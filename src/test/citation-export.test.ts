@@ -31,7 +31,7 @@ describe("citation export", () => {
     expect(bib).toContain("doi = {10.1000/example}");
     expect(bib).toContain("pmid = {123456}");
     const special = toBibTeX([{ ...study, title: "Cost $5 ^ 2 ~ 10" }]);
-    expect(special).toContain("Cost \\\\$5 \\\\textasciicircum{} 2 \\\\textasciitilde{} 10");
+    expect(special).toContain(String.raw`Cost \$5 \textasciicircum{} 2 \textasciitilde{} 10`);
   });
 
   it("returns an empty string for an empty library", () => {
