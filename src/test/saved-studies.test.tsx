@@ -49,6 +49,7 @@ describe("Saved PubMed records", () => {
     mockState.nextOrderPromise = new Promise((resolve) => { resolveOrder = resolve; mockState.pendingOrderResolve = resolve; });
     render(<SavedReadback />);
     await waitFor(() => expect(mockState.authListener).toBeTypeOf("function"));
+    act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "test-user" } }); });
     await waitFor(() => expect(mockState.orderCallCount).toBeGreaterThan(0));
     act(() => { mockState.authListener?.("SIGNED_OUT", null); });
     await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));
@@ -64,6 +65,7 @@ describe("Saved PubMed records", () => {
     mockState.nextOrderPromise = new Promise((resolve) => { resolveFirstOrder = resolve; mockState.pendingOrderResolve = resolve; });
     render(<SavedReadback />);
     await waitFor(() => expect(mockState.authListener).toBeTypeOf("function"));
+    act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "test-user" } }); });
     await waitFor(() => expect(mockState.orderCallCount).toBeGreaterThan(0));
     mockState.authUserId = "second-user";
     mockState.rows = [{ pmid: "second-user-study", title: "Second account", authors: "B", journal: "J", publication_year: "2021", abstract: null, notes: null, user_id: "second-user" }];
@@ -110,6 +112,8 @@ describe("Saved PubMed records", () => {
     ];
     mockState.nextDeletePromise = new Promise((resolve) => { resolveDelete = resolve; });
     render(<SavedReadback />);
+    await waitFor(() => expect(mockState.authListener).toBeTypeOf("function"));
+    act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "test-user" } }); });
     await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("same-study-id"));
     let removePromise!: Promise<void>;
     await act(async () => {
