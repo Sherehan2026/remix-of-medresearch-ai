@@ -45,7 +45,9 @@ describe("Saved PubMed records", () => {
     act(() => { fireEvent.click(screen.getByRole("button", { name: "Retry saved load" })); });
     await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));
     expect(screen.getByTestId("saved-error")).toBeEmptyDOMElement();
-  });\n\n  it("shares one auth-state subscription across multiple saved-library consumers", async () => {
+  });
+
+  it("shares one auth-state subscription across multiple saved-library consumers", async () => {
     render(<><SavedReadback /><SavedReadback /></>);
     await waitFor(() => expect(screen.getAllByTestId("saved-loaded").every((node) => node.textContent === "true")).toBe(true));
     expect(mockState.authActiveCount).toBe(1);
