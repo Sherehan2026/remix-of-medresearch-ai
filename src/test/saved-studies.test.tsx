@@ -216,6 +216,13 @@ describe("Saved PubMed records", () => {
     });
     expect(pmcRow.pmid).toBe("PMCID:PMC7654321");
 
+    const modernPmcRow = decodeStudy({
+      pmid: null, title: "Modern PMC URL row", authors: null, journal: null,
+      publication_year: null, abstract: null, notes: null,
+      url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC8765432/",
+    });
+    expect(modernPmcRow.pmid).toBe("PMCID:PMC8765432");
+
     const pubmedRow = decodeStudy({
       pmid: null, title: "Legacy PubMed row", authors: null, journal: null,
       publication_year: null, abstract: null, notes: null,
