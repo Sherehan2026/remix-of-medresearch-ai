@@ -33,7 +33,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 const study: Study = { pmid: "123456", title: "Saved library test fixture", authors: ["Smith AB"], journal: "Journal", journalFull: "Journal", year: "2020", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [] };
 function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoaded(); return <><span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span><span data-testid="saved-loaded">{String(loaded)}</span></>; }
-afterEach(() => { cleanup(); mockState.rows = []; mockState.authListener = null; mockState.authSubscribeCount = 0; mockState.authActiveCount = 0; mockState.maxAuthActiveCount = 0; mockState.authUserId = "test-user"; mockState.nextOrderPromise = null; mockState.orderCallCount = 0; mockState.pendingOrderResolve = null; });
+afterEach(() => { cleanup(); if (mockState.pendingOrderResolve) { mockState.authListener?.("SIGNED_OUT", null); mockState.pendingOrderResolve({ data: [], error: null }); } mockState.rows = []; mockState.authListener = null; mockState.authSubscribeCount = 0; mockState.authActiveCount = 0; mockState.maxAuthActiveCount = 0; mockState.authUserId = "test-user"; mockState.nextOrderPromise = null; mockState.orderCallCount = 0; mockState.pendingOrderResolve = null; });
 describe("Saved PubMed records", () => {
 
   it("shares one auth-state subscription across multiple saved-library consumers", async () => {
