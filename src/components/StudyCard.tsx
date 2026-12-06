@@ -12,6 +12,12 @@ export function StudyCard({ s }: { s: Study }) {
   const [saving, setSaving] = useState(false);
   const save = async () => { setSaving(true); setSaveError(""); try { await toggleSaved(s); } catch (cause) { setSaveError(cause instanceof Error ? cause.message : "Could not save this study."); } finally { setSaving(false); } };
   const authors = s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
+  const candidateSourceUrl = s.sourceUrl || (/^\\d+$/.test(s.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/` : s.doi ? `https://doi.org/${s.doi.trim()}` : "");
+  let verifiedSourceUrl = "";
+  try {
+    const parsed = new URL(candidateSourceUrl);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") verifiedSourceUrl = parsed.toString();
+  } catch { /* Never render a placeholder or malformed source as an original-study link. */ }
   return (
     <article className="rounded-lg border bg-card p-4 md:p-5">
       <div className="flex gap-3">
@@ -40,9 +46,13 @@ export function StudyCard({ s }: { s: Study }) {
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
         <span>{studyIdentifierLabel(s)}</span>
         {s.doi && <a className="hover:text-accent" href={`https://doi.org/${encodeURIComponent(s.doi)}`} target="_blank" rel="noreferrer">DOI: {s.doi}</a>}
-        <a className="inline-flex items-center gap-1 font-medium text-accent" href={s.sourceUrl || (/^\d+$/.test(s.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/` : s.doi ? `https://doi.org/${encodeURIComponent(s.doi)}` : "#")} target="_blank" rel="noreferrer">
-          View original source <ExternalLink className="h-3 w-3" />
-        </a>
+        {verifiedSourceUrl ? (
+          <a className="inline-flex items-center gap-1 font-medium text-accent" href={verifiedSourceUrl} target="_blank" rel="noopener noreferrer">
+            View original source <ExternalLink className="h-3 w-3" />
+          </a>
+        ) : (
+          <span className="italic">Original source link unavailable</span>
+        )}
       </div>
     </article>
   );
