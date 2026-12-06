@@ -71,9 +71,14 @@ function corpus(study: EvidenceStudy) {
 export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[]): EvidenceAnalysis {
   const parsed = evidenceAnalysisSchema.parse(input);
   const sources = new Map(studies.map((s) => [s.pmid, corpus(s)]));
-  const abstracts = new Map(studies.map((s) => [s.pmid, s.abstract.map((p) => normalize(p.text)).join("\n")]));
+  const abstractParagraphs = new Map(studies.map((s) => [s.pmid, s.abstract.map((p) => normalize(p.text)).filter(Boolean)]));
+  const abstracts = new Map(studies.map((s) => [s.pmid, (abstractParagraphs.get(s.pmid) ?? []).join("\n")]));
   const fail = () => { throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed."); };
   const isQuote = (pmid: string, quote: string) => Boolean(normalize(quote) && sources.get(pmid)?.includes(normalize(quote)));
+  const isAbstractQuote = (pmid: string, quote: string) => {
+    const normalized = normalize(quote);
+    return Boolean(normalized && abstractParagraphs.get(pmid)?.some((paragraph) => paragraph.includes(normalized)));
+  };
   if (parsed.studies.length !== studies.length || new Set(parsed.studies.map((s) => s.pmid)).size !== studies.length) fail();
   for (const study of parsed.studies) {
     if (!sources.has(study.pmid)) fail();
@@ -82,17 +87,29 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       if (quote !== null && !isQuote(study.pmid, quote)) fail();
       if (quote !== null && !["objective", "design"].includes(key) && !abstracts.get(study.pmid)?.includes(normalize(quote))) fail();
     }
-    if (study.evidenceQuote !== null && !isQuote(study.pmid, study.evidenceQuote)) fail();
+    // Evidence-setting labels must be grounded in abstract text, never inferred from a title alone.
+    if (study.evidenceQuote !== null && !isAbstractQuote(study.pmid, study.evidenceQuote)) fail();
     if (study.evidenceType !== "unclear" && study.evidenceQuote === null) fail();
   }
-  for (const items of [parsed.agreements, parsed.disagreements, parsed.limitations, parsed.clinicalImplications]) {
-    if (items.length > 6) fail();
-    for (const item of items) {
-      if (!item.text.trim() || item.sources.length === 0 || item.sources.some((s) => !isQuote(s.pmid, s.quote))) fail();
+  const groups = [
+    { items: parsed.agreements, max: 4, needsMultipleStudies: true },
+    { items: parsed.disagreements, max: 4, needsMultipleStudies: true },
+    { items: parsed.limitations, max: 4, needsMultipleStudies: false },
+    { items: parsed.clinicalImplications, max: 3, needsMultipleStudies: false },
+  ];
+  for (const group of groups) {
+    if (group.items.length > group.max) fail();
+    for (const item of group.items) {
+      if (!item.text.trim() || item.sources.length === 0) fail();
+      const citedStudies = new Set(item.sources.map((s) => s.pmid));
+      if (item.sources.some((s) => !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
+      if (group.needsMultipleStudies && citedStudies.size < 2) fail();
       // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
       const quotedNumbers = new Set(item.sources.flatMap((s) => s.quote.match(/\d+(?:[.,]\d+)*%?/g) ?? []));
       if ((item.text.match(/\d+(?:[.,]\d+)*%?/g) ?? []).some((n) => !quotedNumbers.has(n))) fail();
-      if ((items === parsed.agreements || items === parsed.disagreements) && new Set(item.sources.map((s) => s.pmid)).size < 2) fail();
+      // The evidence assistant may discuss research relevance, but must never issue treatment instructions.
+      if (group.items === parsed.clinicalImplications
+        && /\b(?:patients?|clinicians?)\s+(?:should|must|need to|are advised to)\s+(?:take|use|start|stop|receive|undergo|be treated|be prescribed|be administered|prescribe|administer)\b|\b(?:do not|don't)\s+(?:take|use|start|stop)\b|\bclinically proven to (?:be )?(?:effective|safe)\b/i.test(item.text)) fail();
     }
   }
   return { ...parsed, kind: "ai-interpretation", publishedEvidence: false };
