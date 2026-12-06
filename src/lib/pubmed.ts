@@ -328,7 +328,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   });
 
   const pmidsByRoot = records.map((record) =>
-    new Set(/^\\d+$/.test(record.pmid.trim()) ? [record.pmid.trim()] : []),
+    new Set(/^\d+$/.test(record.pmid.trim()) ? [record.pmid.trim()] : []),
   );
   const unionSafely = (left: number, right: number) => {
     const a = find(left);
@@ -345,7 +345,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     const distinctPmids = new Set(
       indices
         .map((index) => records[index].pmid.trim())
-        .filter((pmid) => /^\\d+$/.test(pmid)),
+        .filter((pmid) => /^\d+$/.test(pmid)),
     );
     if (distinctPmids.size > 1) continue;
     for (let index = 1; index < indices.length; index += 1) {
