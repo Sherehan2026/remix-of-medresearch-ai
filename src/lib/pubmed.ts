@@ -320,7 +320,13 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   // A shared secondary identifier is unsafe after it appears on records
   // with different verified PMIDs (for example, a reused DOI).
   const ambiguousAliases = new Set<string>();
-  for (const incoming of records) {
+  // Process verified PMID records first. DOI/PMCID-only records are then
+  // attached only when their aliases resolve unambiguously, making results
+  // independent of source response order.
+  const orderedRecords = [...records].sort((a, b) =>
+    Number(!/^\\d+$/.test(a.pmid)) - Number(!/^\\d+$/.test(b.pmid))
+  );
+  for (const incoming of orderedRecords) {
     const keys = studyIdentityKeys(incoming);
     let matches = [...new Set(keys
       .filter((key) => !ambiguousAliases.has(key))
