@@ -101,6 +101,18 @@ describe("publication identity merging", () => {
     expect(merged.map((study) => study.pmid).filter((id) => /^\\d+$/.test(id)).sort()).toEqual(["111", "222"]);
   });
 
+  it("does not transitively merge two PMID records through a multi-identifier bridge", () => {
+    const merged = mergeStudiesByIdentity([
+      record("111", "", "PubMed"),
+      record("222", "", "PubMed"),
+      record("DOI:10.1000/shared", "10.1000/shared", "Crossref"),
+      record("111", "10.1000/shared", "Europe PMC"),
+      record("222", "10.1000/shared", "OpenAlex"),
+    ]);
+    expect(merged).toHaveLength(2);
+    expect(merged.map((study) => study.pmid).sort()).toEqual(["111", "222"]);
+  });
+
   it("preserves records with distinct verified identifiers", () => {
     const merged = mergeStudiesByIdentity([
       record("111", "10.1000/one"),
