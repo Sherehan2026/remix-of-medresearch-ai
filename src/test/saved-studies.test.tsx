@@ -47,6 +47,9 @@ describe("Saved PubMed records", () => {
   it("keeps account changes synchronized while the saved route is unmounted", async () => {
     mockState.rows = [{ pmid: "first-account-study", title: "First account", authors: "A", journal: "J", publication_year: "2020", abstract: null, notes: null, user_id: "test-user" }];
     const firstMount = render(<SavedReadback />);
+    // Earlier tests may have already loaded the module-level cache. Simulate
+    // the auth event that invalidates it and starts a fresh account load.
+    act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "test-user" } }); });
     await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("first-account-study"));
     firstMount.unmount();
     expect(mockState.authActiveCount).toBe(1);
