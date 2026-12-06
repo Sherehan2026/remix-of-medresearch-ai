@@ -53,7 +53,8 @@ function Saved() {
       {removeError && <p role="alert" className="mb-3 text-sm text-destructive">{removeError}</p>}
       {loadError ? ( 
         <div role="alert" className="rounded-lg border border-destructive/40 p-6 text-center text-sm text-destructive">Could not load your saved references. They have not been deleted. Please retry after checking your connection. <button onClick={() => window.location.reload()} className="ml-1 underline">Retry</button></div>
-      ) : !loaded ? (\n        <div role="status" className="rounded-lg border p-6 text-center text-sm text-muted-foreground">Loading your saved references…</div>
+      ) : !loaded ? (
+        <div role="status" className="rounded-lg border p-6 text-center text-sm text-muted-foreground">Loading your saved references…</div>
       ) : saved.length === 0 ? (
         <div className="rounded-lg border p-6 text-center text-sm text-muted-foreground">
           No saved references yet. <Link to="/search" className="font-medium text-accent">Search research databases</Link> and tap the bookmark icon.
