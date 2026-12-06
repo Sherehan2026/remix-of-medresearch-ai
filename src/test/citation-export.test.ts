@@ -17,6 +17,8 @@ describe("citation export", () => {
     expect(ris).toContain("TI  - A study on {evidence} & outcomes");
     expect(ris).toContain("JO  - Journal of Tests");
     expect(ris).toContain("DO  - 10.1000/example");
+    expect(ris).toContain("SP  - 45");
+    expect(ris).toContain("EP  - 52");
     expect(ris).toContain("AN  - PMID: 123456");
     expect(ris).toContain("ER  - ");
   });
@@ -28,6 +30,8 @@ describe("citation export", () => {
     expect(bib).toContain("author = {Smith AB and Jones CD}");
     expect(bib).toContain("doi = {10.1000/example}");
     expect(bib).toContain("pmid = {123456}");
+    const special = toBibTeX([{ ...study, title: "Cost $5 ^ 2 ~ 10" }]);
+    expect(special).toContain("Cost \\\\$5 \\\\textasciicircum{} 2 \\\\textasciitilde{} 10");
   });
 
   it("returns an empty string for an empty library", () => {
