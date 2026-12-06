@@ -7,6 +7,7 @@ import { searchPubMed } from "@/lib/pubmed";
 import { StudyCard } from "@/components/StudyCard";
 import { PageHeader } from "@/components/AppShell";
 import { areAllSearchProvidersUnavailable } from "@/lib/search-status";
+import { areAllSearchProvidersUnavailable } from "@/lib/search-status";
 
 const PAGE = 10;
 
@@ -32,6 +33,7 @@ function SearchPage() {
   const navigate = useNavigate({ from: "/search" });
   const [input, setInput] = useState(q);
   useEffect(() => { setInput(q); }, [q]);
+  useEffect(() => { setInput(q); }, [q]);
   const { data, isFetching, error, refetch } = useQuery({
     queryKey: ["literature-search", q, page],
     queryFn: () => searchPubMed(q, (page - 1) * PAGE, PAGE),
@@ -45,6 +47,7 @@ function SearchPage() {
     window.scrollTo({ top: 0 });
   };
   const pages = data ? Math.ceil(Math.min(data.total, 9990) / PAGE) : 0;
+  const allSourcesUnavailable = Boolean(data && areAllSearchProvidersUnavailable(data.sourceStatus));
   const allSourcesUnavailable = Boolean(data && areAllSearchProvidersUnavailable(data.sourceStatus));
 
   return (
