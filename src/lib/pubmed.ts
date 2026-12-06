@@ -276,14 +276,14 @@ export function interleaveStudiesBySource(studies: Study[], max: number): Study[
 }
 
 function normalizedDoi(doi: string): string {
-  return doi.trim().toLowerCase().replace(/^https?:\\/\\/(?:dx\\.)?doi\\.org\\//i, "").replace(/^doi:/i, "");
+  return doi.trim().toLowerCase().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "").replace(/^doi:/i, "");
 }
 
 function normalizedPmcid(value: string): string {
-  const trimmed = value.trim().replace(/\\/+$/, "");
+  const trimmed = value.trim().replace(/\/+$/, "");
   // Accept a bare PMCID or a PMCID as a complete URL path segment.
   // Do not extract PMC digits from arbitrary malformed text.
-  const match = trimmed.match(/(?:^|[/:])(PMC\\d+)(?:\\/|$)/i);
+  const match = trimmed.match(/(?:^|[/:])(PMC\d+)(?:\/|$)/i);
   return match ? match[1].toUpperCase() : trimmed.toUpperCase();
 }
 
