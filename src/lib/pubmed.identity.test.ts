@@ -40,8 +40,10 @@ describe("mergeStudiesByIdentity", () => {
 
     const result = mergeStudiesByIdentity([first, bridge, second]);
 
-    expect(result).toHaveLength(2);
-    expect(result.map((item) => item.pmid)).toEqual(["111111", "222222"]);
+    // The bridge has no PMID, so its DOI is ambiguous and it must remain
+    // separate rather than being attached to either conflicting PMID group.
+    expect(result).toHaveLength(3);
+    expect(result.map((item) => item.pmid)).toEqual(["111111", "", "222222"]);
     expect(result.some((item) => item.title === "Bridge metadata")).toBe(true);
   });
 
