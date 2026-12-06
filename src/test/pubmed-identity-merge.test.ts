@@ -40,6 +40,28 @@ describe("publication identity merging", () => {
     expect(merged[0].metadataSources).toEqual(expect.arrayContaining(["Europe PMC", "OpenAlex"]));
   });
 
+  it("normalizes lowercase PMCID/DOI prefixes and legacy dx.doi.org URLs", () => {
+    const pmcid = mergeStudiesByIdentity([
+      record("pmcid:pmc123456", "", "Europe PMC"),
+      record("PMCID:https://www.ncbi.nlm.nih.gov/pmc/articles/PMC123456/", "", "OpenAlex"),
+    ]);
+    expect(pmcid).toHaveLength(1);
+
+    const doi = mergeStudiesByIdentity([
+      record("doi:10.1000/ABC", "", "Crossref"),
+      record("DOI:https://dx.doi.org/10.1000/abc", "", "OpenAlex"),
+    ]);
+    expect(doi).toHaveLength(1);
+  });
+
+  it("does not extract PMCID digits from malformed identifier text", () => {
+    const merged = mergeStudiesByIdentity([
+      record("PMCID:NOTPMC123456BAD", "", "Europe PMC"),
+      record("PMCID:PMC123456", "", "OpenAlex"),
+    ]);
+    expect(merged).toHaveLength(2);
+  });
+
   it("merges PMCID, DOI and PMID aliases connected through bridge records", () => {
     const merged = mergeStudiesByIdentity([
       record("PMCID:PMC7654321", "", "Europe PMC"),
