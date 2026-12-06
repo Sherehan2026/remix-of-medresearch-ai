@@ -39,7 +39,8 @@ describe("Saved PubMed records", () => {
   it("shares one auth-state subscription across multiple saved-library consumers", async () => {
     render(<><SavedReadback /><SavedReadback /></>);
     await waitFor(() => expect(screen.getAllByTestId("saved-loaded").every((node) => node.textContent === "true")).toBe(true));
-    expect(mockState.authActiveCount).toBe(1);\n    expect(mockState.maxAuthActiveCount).toBe(1);
+    expect(mockState.authActiveCount).toBe(1);
+    expect(mockState.maxAuthActiveCount).toBe(1);
   });
 
   it("settles the saved-library state immediately after sign-out", async () => {
