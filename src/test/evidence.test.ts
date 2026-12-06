@@ -58,6 +58,19 @@ describe("Evidence safeguards", () => {
     const bad = { ...output(), clinicalImplications: [{ text: "There were 999 participants.", sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }] }] };
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
+  it("rejects evidence-setting classifications supported only by a title", () => {
+    const bad = output();
+    required(bad.studies[0]).evidenceQuote = "Cell study";
+    expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
+  });
+  it("rejects short or title-only interpretation excerpts", () => {
+    const bad = { ...output(), limitations: [{ text: "A limitation.", sources: [{ pmid: "123", quote: "Cell study" }] }] };
+    expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
+  });
+  it("rejects treatment instructions in clinical implications", () => {
+    const bad = { ...output(), clinicalImplications: [{ text: "Clinicians should prescribe treatment.", sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }] }] };
+    expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
+  });
   it("rejects empty, refused or unexpected result structures", () => {
     expect(() => validateEvidenceAnalysis(undefined, studies)).toThrow();
     expect(() => validateEvidenceAnalysis({ ...output(), citations: ["Invented"] }, studies)).toThrow();
