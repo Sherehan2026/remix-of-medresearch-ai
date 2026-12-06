@@ -81,6 +81,26 @@ describe("publication identity merging", () => {
     expect(merged[0].metadataSources).toEqual(expect.arrayContaining(["Europe PMC", "Crossref", "OpenAlex", "PubMed"]));
   });
 
+  it("does not merge different verified PMIDs through a shared DOI", () => {
+    const merged = mergeStudiesByIdentity([
+      record("111", "10.1000/reused"),
+      record("222", "10.1000/reused", "OpenAlex"),
+    ]);
+    expect(merged).toHaveLength(2);
+    expect(merged.map((study) => study.pmid).sort()).toEqual(["111", "222"]);
+  });
+
+  it("marks a conflicting DOI ambiguous even when a DOI-only bridge arrived first", () => {
+    const merged = mergeStudiesByIdentity([
+      record("DOI:10.1000/reused", "10.1000/reused", "Crossref"),
+      record("111", "10.1000/reused", "PubMed"),
+      record("222", "10.1000/reused", "OpenAlex"),
+      record("DOI:10.1000/reused", "10.1000/reused", "Crossref"),
+    ]);
+    expect(merged).toHaveLength(2);
+    expect(merged.map((study) => study.pmid).filter((id) => /^\\d+$/.test(id)).sort()).toEqual(["111", "222"]);
+  });
+
   it("preserves records with distinct verified identifiers", () => {
     const merged = mergeStudiesByIdentity([
       record("111", "10.1000/one"),
