@@ -276,21 +276,23 @@ export function interleaveStudiesBySource(studies: Study[], max: number): Study[
 }
 
 function normalizedDoi(doi: string): string {
-  return doi.trim().toLowerCase().replace(/^https?:\/\/doi\.org\//i, "");
+  return doi.trim().toLowerCase().replace(/^https?:\\/\\/(?:dx\\.)?doi\\.org\\//i, "").replace(/^doi:/i, "");
 }
 
 function normalizedPmcid(value: string): string {
-  const trimmed = value.trim();
-  const match = trimmed.match(/PMC\d+/i);
-  return match ? match[0].toUpperCase() : trimmed.replace(/\/+$/, "").toUpperCase();
+  const trimmed = value.trim().replace(/\\/+$/, "");
+  // Accept a bare PMCID or a PMCID as a complete URL path segment.
+  // Do not extract PMC digits from arbitrary malformed text.
+  const match = trimmed.match(/(?:^|[/:])(PMC\\d+)(?:\\/|$)/i);
+  return match ? match[1].toUpperCase() : trimmed.toUpperCase();
 }
 
 function studyIdentityKeys(study: Study): string[] {
   const keys: string[] = [];
   const id = study.pmid.trim();
   if (/^\d+$/.test(id)) keys.push("pmid:" + id);
-  else if (id.startsWith("PMCID:")) keys.push("pmcid:" + normalizedPmcid(id.slice(6)));
-  else if (id.startsWith("DOI:")) keys.push("doi:" + normalizedDoi(id.slice(4)));
+  else if (/^PMCID:/i.test(id)) keys.push("pmcid:" + normalizedPmcid(id.slice(6)));
+  else if (/^DOI:/i.test(id)) keys.push("doi:" + normalizedDoi(id.slice(4)));
   else if (id) keys.push("id:" + id.toLowerCase());
   if (study.doi.trim()) keys.push("doi:" + normalizedDoi(study.doi));
   return [...new Set(keys)];
