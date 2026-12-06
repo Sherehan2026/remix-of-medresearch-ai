@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Study } from "@/lib/pubmed";
 import { toBibTeX, toRis } from "@/lib/citation-export";
+import { decodeStudy } from "@/lib/library";
 
 const study: Study = {
   pmid: "123456", title: "A study on {evidence} & outcomes", authors: ["Smith AB", "Jones CD"],
@@ -87,5 +88,32 @@ describe("citation export", () => {
     expect(bib).toContain("doi = {10.1000/example}");
     expect(bib).toContain("url = {https://doi.org/10.1000/example}");
     expect(bib).not.toContain("pmid = {");
+  });
+  it("exports RIS and BibTeX from a reference restored from the saved-library JSON payload", () => {
+    const restored = decodeStudy({
+      pmid: "PMCID:PMC7654321",
+      title: study.title,
+      authors: study.authors.join("; "),
+      journal: study.journalFull,
+      publication_year: study.year,
+      abstract: "Restored abstract",
+      url: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7654321/",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        ...study,
+        pmid: "PMCID:PMC7654321",
+        source: "Europe PMC",
+        metadataSources: ["Europe PMC", "Crossref"],
+      }),
+    });
+
+    const ris = toRis([restored]);
+    const bib = toBibTeX([restored]);
+    expect(restored.pmid).toBe("PMCID:PMC7654321");
+    expect(ris).toContain("ID  - PMCID:PMC7654321");
+    expect(ris).toContain("DO  - 10.1000/example");
+    expect(ris).toContain("UR  - https://doi.org/10.1000/example");
+    expect(bib).toContain("pmcid = {PMC7654321}");
+    expect(bib).toContain("doi = {10.1000/example}");
+    expect(bib).toContain("url = {https://doi.org/10.1000/example}");
   });
 });
