@@ -43,6 +43,8 @@ function ensureLoaded() {
   if (!loaded && !loading) {
     const request = loadSaved()
       .catch((error) => {
+        // Ignore failures from requests invalidated by sign-out or account switching.
+        if (loading !== request) return;
         loadError = error instanceof Error ? error.message : "Could not load saved references.";
         console.error("[MedResearch] Could not load saved studies:", error);
         emit();
