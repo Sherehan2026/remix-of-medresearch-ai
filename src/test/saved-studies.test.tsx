@@ -4,12 +4,12 @@ import { StudyCard } from "@/components/StudyCard";
 import { decodeStudy, useSaved, useSavedLoaded } from "@/lib/library";
 import type { Study } from "@/lib/pubmed";
 
-const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, authListener: null as null | ((event: string, session: any) => void) }));
+const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, authListener: null as null | ((event: string, session: any) => void), authSubscribeCount: 0 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: {
       getUser: vi.fn(async () => ({ data: { user: { id: "test-user" } }, error: null })),
-      onAuthStateChange: vi.fn((callback: (event: string, session: any) => void) => { mockState.authListener = callback; return { data: { subscription: { unsubscribe: vi.fn() } } }; }),
+      onAuthStateChange: vi.fn((callback: (event: string, session: any) => void) => { mockState.authSubscribeCount++; mockState.authListener = callback; return { data: { subscription: { unsubscribe: vi.fn() } } }; }),
     },
     from: vi.fn(() => {
       const filters: Array<[string, unknown]> = [];
@@ -33,8 +33,14 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 const study: Study = { pmid: "123456", title: "Saved library test fixture", authors: ["Smith AB"], journal: "Journal", journalFull: "Journal", year: "2020", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [] };
 function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoaded(); return <><span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span><span data-testid="saved-loaded">{String(loaded)}</span></>; }
-afterEach(() => { cleanup(); mockState.rows = []; mockState.authListener = null; });
+afterEach(() => { cleanup(); mockState.rows = []; mockState.authListener = null; mockState.authSubscribeCount = 0; });
 describe("Saved PubMed records", () => {
+
+  it("shares one auth-state subscription across multiple saved-library consumers", async () => {
+    render(<><SavedReadback /><SavedReadback /></>);
+    await waitFor(() => expect(screen.getAllByTestId("saved-loaded").every((node) => node.textContent === "true")).toBe(true));
+    expect(mockState.authSubscribeCount).toBe(1);
+  });
 
   it("settles the saved-library state immediately after sign-out", async () => {
     render(<SavedReadback />);
