@@ -324,7 +324,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   // attached only when their aliases resolve unambiguously, making results
   // independent of source response order.
   const orderedRecords = [...records].sort((a, b) =>
-    Number(!/^\\d+$/.test(a.pmid)) - Number(!/^\\d+$/.test(b.pmid))
+    Number(!/^\d+$/.test(a.pmid)) - Number(!/^\d+$/.test(b.pmid))
   );
   for (const incoming of orderedRecords) {
     const keys = studyIdentityKeys(incoming);
