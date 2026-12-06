@@ -317,9 +317,37 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
 export function mergeStudiesByIdentity(records: Study[]): Study[] {
   const merged = new Map<string, Study>();
   const aliases = new Map<string, string>();
+  // A shared secondary identifier is unsafe after it appears on records
+  // with different verified PMIDs (for example, a reused DOI).
+  const ambiguousAliases = new Set<string>();
   for (const incoming of records) {
     const keys = studyIdentityKeys(incoming);
-    const matches = [...new Set(keys.map((key) => aliases.get(key)).filter((key): key is string => Boolean(key)))];
+    let matches = [...new Set(keys
+      .filter((key) => !ambiguousAliases.has(key))
+      .map((key) => aliases.get(key))
+      .filter((key): key is string => Boolean(key)))];
+
+    const incomingPmid = /^\d+$/.test(incoming.pmid) ? incoming.pmid : "";
+    const conflictingMatches = new Set<string>();
+    if (incomingPmid) {
+      for (const match of matches) {
+        const existing = merged.get(match);
+        if (existing && /^\d+$/.test(existing.pmid) && existing.pmid !== incomingPmid) {
+          conflictingMatches.add(match);
+        }
+      }
+    }
+    if (conflictingMatches.size) {
+      for (const key of keys) {
+        const owner = aliases.get(key);
+        if (owner && conflictingMatches.has(owner)) {
+          ambiguousAliases.add(key);
+          aliases.delete(key);
+        }
+      }
+      matches = matches.filter((match) => !conflictingMatches.has(match));
+    }
+
     let canonicalKey = matches[0] ?? incoming.pmid;
     let target = matches.length ? merged.get(canonicalKey) : undefined;
 
@@ -341,8 +369,8 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       if (value === target && key !== canonicalKey) merged.delete(key);
     }
     merged.set(canonicalKey, target);
-    for (const key of keys) aliases.set(key, canonicalKey);
-    for (const key of studyIdentityKeys(target)) aliases.set(key, canonicalKey);
+    for (const key of keys) if (!ambiguousAliases.has(key)) aliases.set(key, canonicalKey);
+    for (const key of studyIdentityKeys(target)) if (!ambiguousAliases.has(key)) aliases.set(key, canonicalKey);
   }
   return [...merged.values()];
 }
