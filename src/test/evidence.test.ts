@@ -71,6 +71,26 @@ describe("Evidence safeguards", () => {
     const bad = { ...output(), clinicalImplications: [{ text: "Clinicians should prescribe treatment.", sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }] }] };
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
+  it("allows descriptive dose-response language that is not treatment advice", () => {
+    const descriptive = {
+      ...output(),
+      clinicalImplications: [{
+        text: "A dose-response relationship was described.",
+        sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(descriptive, studies)).not.toThrow();
+  });
+  it("rejects direct prescribing instructions in clinical implications", () => {
+    const directive = {
+      ...output(),
+      clinicalImplications: [{
+        text: "Clinicians should prescribe treatment.",
+        sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(directive, studies)).toThrow();
+  });
   it("rejects empty, refused or unexpected result structures", () => {
     expect(() => validateEvidenceAnalysis(undefined, studies)).toThrow();
     expect(() => validateEvidenceAnalysis({ ...output(), citations: ["Invented"] }, studies)).toThrow();
