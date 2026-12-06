@@ -328,8 +328,18 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       .filter((key): key is string => Boolean(key)))];
 
     const incomingPmid = /^\d+$/.test(incoming.pmid) ? incoming.pmid : "";
+    const matchedPmids = new Set(matches
+      .map((match) => merged.get(match)?.pmid ?? "")
+      .filter((pmid) => /^\d+$/.test(pmid)));
+    if (incomingPmid) matchedPmids.add(incomingPmid);
+
+    // Never collapse two already-verified PMID identities through a DOI,
+    // PMCID, or a multi-identifier bridge record.
+    const hasPmidConflict = matchedPmids.size > 1;
     const conflictingMatches = new Set<string>();
-    if (incomingPmid) {
+    if (hasPmidConflict) {
+      for (const match of matches) conflictingMatches.add(match);
+    } else if (incomingPmid) {
       for (const match of matches) {
         const existing = merged.get(match);
         if (existing && /^\d+$/.test(existing.pmid) && existing.pmid !== incomingPmid) {
@@ -337,10 +347,10 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
         }
       }
     }
-    if (conflictingMatches.size) {
+    if (hasPmidConflict || conflictingMatches.size) {
       for (const key of keys) {
         const owner = aliases.get(key);
-        if (owner && conflictingMatches.has(owner)) {
+        if (owner && (hasPmidConflict || conflictingMatches.has(owner))) {
           ambiguousAliases.add(key);
           aliases.delete(key);
         }
