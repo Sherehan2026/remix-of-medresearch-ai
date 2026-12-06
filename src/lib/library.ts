@@ -114,6 +114,13 @@ async function loadSaved() {
   loaded = true;
   emit();
 }
+export function retrySavedLoad() {
+  if (loaded) return Promise.resolve();
+  loadError = null;
+  emit();
+  return ensureLoaded();
+}
+
 function ensureLoaded() {
   if (!loaded && !loading) {
     const request = loadSaved()
