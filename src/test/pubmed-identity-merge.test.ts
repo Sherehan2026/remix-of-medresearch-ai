@@ -31,6 +31,28 @@ describe("publication identity merging", () => {
     expect(merged[0].metadataSources).toEqual(expect.arrayContaining(["Crossref", "OpenAlex"]));
   });
 
+  it("normalizes PMCID prefixes and Europe PMC/OpenAlex PMCID URL variants", () => {
+    const merged = mergeStudiesByIdentity([
+      record("PMCID:PMC123456", "", "Europe PMC"),
+      record("PMCID:https://www.ncbi.nlm.nih.gov/pmc/articles/PMC123456/", "", "OpenAlex"),
+    ]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].metadataSources).toEqual(expect.arrayContaining(["Europe PMC", "OpenAlex"]));
+  });
+
+  it("merges PMCID, DOI and PMID aliases connected through bridge records", () => {
+    const merged = mergeStudiesByIdentity([
+      record("PMCID:PMC7654321", "", "Europe PMC"),
+      record("DOI:10.1000/bridge", "10.1000/bridge", "Crossref"),
+      record("PMCID:https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7654321/", "10.1000/bridge", "OpenAlex"),
+      record("123456", "10.1000/bridge", "PubMed"),
+    ]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].pmid).toBe("123456");
+    expect(merged[0].doi).toBe("10.1000/bridge");
+    expect(merged[0].metadataSources).toEqual(expect.arrayContaining(["Europe PMC", "Crossref", "OpenAlex", "PubMed"]));
+  });
+
   it("preserves records with distinct verified identifiers", () => {
     const merged = mergeStudiesByIdentity([
       record("111", "10.1000/one"),
