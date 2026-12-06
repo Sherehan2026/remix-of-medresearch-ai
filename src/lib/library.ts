@@ -12,7 +12,6 @@ const EMPTY: Study[] = [];
 
 function emit() { listeners.forEach((listener) => listener()); }
 let authSubscription: { unsubscribe: () => void } | null = null;
-let authSubscriberCount = 0;
 function handleAuthStateChange(event: string, session: { user?: { id: string } } | null) {
   if (event === "SIGNED_OUT" || event === "SIGNED_IN" || event === "USER_UPDATED") {
     loadVersion++;
@@ -32,18 +31,14 @@ function handleAuthStateChange(event: string, session: { user?: { id: string } }
   }
 }
 function subscribeToAuthChanges() {
-  authSubscriberCount++;
+  // Keep this module-level listener alive for the app session. Otherwise an
+  // auth change while Saved References is unmounted could leave a stale cache
+  // visible when the route mounts again.
   if (!authSubscription) {
     const { data } = supabase.auth.onAuthStateChange(handleAuthStateChange);
     authSubscription = data.subscription;
   }
-  return () => {
-    authSubscriberCount = Math.max(0, authSubscriberCount - 1);
-    if (authSubscriberCount === 0 && authSubscription) {
-      authSubscription.unsubscribe();
-      authSubscription = null;
-    }
-  };
+  return () => {};
 }
 type SavedStudyRow = { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null; url?: string | null };
 
