@@ -3,7 +3,7 @@ type RateLimitResult =
   | { ok: false; status: 429; retryAfterSeconds: number; message: string }
   | { ok: false; status: 503; message: string };
 
-function isValidIpAddress(value: string): boolean {
+export function isValidIpAddress(value: string): boolean {
   if (value.length > 45 || value.includes(",")) return false;
 
   const octets = value.split(".");
@@ -20,7 +20,7 @@ function isValidIpAddress(value: string): boolean {
   }
 }
 
-async function hmacIdentifier(secret: string, ipAddress: string): Promise<string> {
+export async function hmacIdentifier(secret: string, ipAddress: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),
