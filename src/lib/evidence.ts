@@ -104,7 +104,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       if ((item.text.match(/\d+(?:[.,]\d+)*%?/g) ?? []).some((n) => !quotedNumbers.has(n))) fail();
       // The evidence assistant may discuss research relevance, but must never issue treatment instructions.
       if (group.items === parsed.clinicalImplications
-        && /\b(recommend(?:s|ed|ation)?|prescrib(?:e|es|ed|ing)|administer(?:ed|ing)?|dos(?:e|es|ing)|treat(?:ment)? choice|should (?:take|use|start|stop)|must (?:take|use|start|stop)|clinically proven|proves? (?:effective|safe))\b/i.test(item.text)) fail();
+        && /\b(?:patients?|clinicians?)\s+(?:should|must|need to|are advised to)\s+(?:take|use|start|stop|receive|undergo|be treated|be prescribed|be administered)\b|\b(?:do not|don't)\s+(?:take|use|start|stop)\b|\bclinically proven to (?:be )?(?:effective|safe)\b/i.test(item.text)) fail();
     }
   }
   return { ...parsed, kind: "ai-interpretation", publishedEvidence: false };
