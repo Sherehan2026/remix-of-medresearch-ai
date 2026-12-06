@@ -43,6 +43,18 @@ function ensureLoaded() {
   if (!loaded && !loading) loading = loadSaved().catch((error) => { loadError = error instanceof Error ? error.message : "Could not load saved references."; console.error("[MedResearch] Could not load saved studies:", error); emit(); }).finally(() => { loading = null; });
   return loading ?? Promise.resolve();
 }
+export function useSavedLoaded() {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      void ensureLoaded();
+      return () => { listeners.delete(listener); };
+    },
+    () => loaded,
+    () => false,
+  );
+}
+
 export function useSavedStatus() {
   return useSyncExternalStore(
     (listener) => {
