@@ -40,7 +40,19 @@ async function loadSaved() {
   emit();
 }
 function ensureLoaded() {
-  if (!loaded && !loading) loading = loadSaved().catch((error) => { loadError = error instanceof Error ? error.message : "Could not load saved references."; console.error("[MedResearch] Could not load saved studies:", error); emit(); }).finally(() => { loading = null; });
+  if (!loaded && !loading) {
+    const request = loadSaved()
+      .catch((error) => {
+        loadError = error instanceof Error ? error.message : "Could not load saved references.";
+        console.error("[MedResearch] Could not load saved studies:", error);
+        emit();
+      })
+      .finally(() => {
+        // An older request must not clear a newer account's in-flight load.
+        if (loading === request) loading = null;
+      });
+    loading = request;
+  }
   return loading ?? Promise.resolve();
 }
 export function useSavedLoaded() {
