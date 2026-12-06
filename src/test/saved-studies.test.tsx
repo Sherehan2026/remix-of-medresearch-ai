@@ -60,7 +60,7 @@ describe("Saved PubMed records", () => {
 
   it("does not leak the previous account library after switching users during load", async () => {
     let resolveFirstOrder!: (value: { data: Array<Record<string, unknown>>; error: null }) => void;
-    mockState.nextOrderPromise = new Promise((resolve) => { resolveFirstOrder = resolve; });
+    mockState.nextOrderPromise = new Promise((resolve) => { resolveFirstOrder = resolve; mockState.pendingOrderResolve = resolve; });
     render(<SavedReadback />);
     await waitFor(() => expect(mockState.authListener).toBeTypeOf("function"));
     await waitFor(() => expect(mockState.orderCallCount).toBeGreaterThan(0));
