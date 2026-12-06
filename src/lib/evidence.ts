@@ -82,17 +82,29 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       if (quote !== null && !isQuote(study.pmid, quote)) fail();
       if (quote !== null && !["objective", "design"].includes(key) && !abstracts.get(study.pmid)?.includes(normalize(quote))) fail();
     }
-    if (study.evidenceQuote !== null && !isQuote(study.pmid, study.evidenceQuote)) fail();
+    // Evidence-setting labels must be grounded in abstract text, never inferred from a title alone.
+    if (study.evidenceQuote !== null && !abstracts.get(study.pmid)?.includes(normalize(study.evidenceQuote))) fail();
     if (study.evidenceType !== "unclear" && study.evidenceQuote === null) fail();
   }
-  for (const items of [parsed.agreements, parsed.disagreements, parsed.limitations, parsed.clinicalImplications]) {
-    if (items.length > 6) fail();
-    for (const item of items) {
-      if (!item.text.trim() || item.sources.length === 0 || item.sources.some((s) => !isQuote(s.pmid, s.quote))) fail();
+  const groups = [
+    { items: parsed.agreements, max: 4, needsMultipleStudies: true },
+    { items: parsed.disagreements, max: 4, needsMultipleStudies: true },
+    { items: parsed.limitations, max: 4, needsMultipleStudies: false },
+    { items: parsed.clinicalImplications, max: 3, needsMultipleStudies: false },
+  ];
+  for (const group of groups) {
+    if (group.items.length > group.max) fail();
+    for (const item of group.items) {
+      if (!item.text.trim() || item.sources.length === 0) fail();
+      const citedStudies = new Set(item.sources.map((s) => s.pmid));
+      if (item.sources.some((s) => !abstracts.get(s.pmid)?.includes(normalize(s.quote)) || normalize(s.quote).length < 12)) fail();
+      if (group.needsMultipleStudies && citedStudies.size < 2) fail();
       // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
       const quotedNumbers = new Set(item.sources.flatMap((s) => s.quote.match(/\d+(?:[.,]\d+)*%?/g) ?? []));
       if ((item.text.match(/\d+(?:[.,]\d+)*%?/g) ?? []).some((n) => !quotedNumbers.has(n))) fail();
-      if ((items === parsed.agreements || items === parsed.disagreements) && new Set(item.sources.map((s) => s.pmid)).size < 2) fail();
+      // The evidence assistant may discuss research relevance, but must never issue treatment instructions.
+      if (group.items === parsed.clinicalImplications
+        && /\b(recommend(?:s|ed|ation)?|prescrib(?:e|es|ed|ing)|administer(?:ed|ing)?|dos(?:e|es|ing)|treat(?:ment)? choice|should (?:take|use|start|stop)|must (?:take|use|start|stop)|clinically proven|proves? (?:effective|safe))\b/i.test(item.text)) fail();
     }
   }
   return { ...parsed, kind: "ai-interpretation", publishedEvidence: false };
