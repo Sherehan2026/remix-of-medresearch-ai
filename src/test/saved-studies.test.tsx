@@ -37,7 +37,15 @@ function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoad
 afterEach(() => { cleanup(); if (mockState.pendingOrderResolve) { mockState.authListener?.("SIGNED_OUT", null); mockState.pendingOrderResolve({ data: [], error: null }); } mockState.rows = []; mockState.nextOrderError = false; mockState.authActiveCount = mockState.authListener ? 1 : 0; mockState.maxAuthActiveCount = mockState.authActiveCount; mockState.authUserId = "test-user"; mockState.nextOrderPromise = null; mockState.orderCallCount = 0; mockState.pendingOrderResolve = null; mockState.nextInsertPromise = null; mockState.insertCallCount = 0; mockState.nextDeletePromise = null; mockState.deleteCallCount = 0; });
 describe("Saved PubMed records", () => {
 
-  it("recovers from a temporary load failure with an in-place retry", async () => {\n    mockState.nextOrderError = true;\n    render(<SavedReadback />);\n    await waitFor(() => expect(screen.getByTestId("saved-error")).toHaveTextContent("Could not load saved references"));\n    expect(screen.getByTestId("saved-loaded")).toHaveTextContent("false");\n    act(() => { fireEvent.click(screen.getByRole("button", { name: "Retry saved load" })); });\n    await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));\n    expect(screen.getByTestId("saved-error")).toBeEmptyDOMElement();\n  });\n\n  it("shares one auth-state subscription across multiple saved-library consumers", async () => {
+  it("recovers from a temporary load failure with an in-place retry", async () => {
+    mockState.nextOrderError = true;
+    render(<SavedReadback />);
+    await waitFor(() => expect(screen.getByTestId("saved-error")).toHaveTextContent("Could not load saved references"));
+    expect(screen.getByTestId("saved-loaded")).toHaveTextContent("false");
+    act(() => { fireEvent.click(screen.getByRole("button", { name: "Retry saved load" })); });
+    await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));
+    expect(screen.getByTestId("saved-error")).toBeEmptyDOMElement();
+  });\n\n  it("shares one auth-state subscription across multiple saved-library consumers", async () => {
     render(<><SavedReadback /><SavedReadback /></>);
     await waitFor(() => expect(screen.getAllByTestId("saved-loaded").every((node) => node.textContent === "true")).toBe(true));
     expect(mockState.authActiveCount).toBe(1);
