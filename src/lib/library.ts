@@ -94,7 +94,14 @@ export function useSaved() {
           loaded = false;
           loading = null;
           emit();
-          if (session?.user) void Promise.resolve().then(() => ensureLoaded());
+          if (session?.user) {
+            void Promise.resolve().then(() => ensureLoaded());
+          } else if (event === "SIGNED_OUT") {
+            // Resolve the signed-out state immediately; do not leave Saved References
+            // waiting for a load request that cannot run without an authenticated user.
+            loaded = true;
+            emit();
+          }
         }
       });
       return () => { listeners.delete(listener); data.subscription.unsubscribe(); };
