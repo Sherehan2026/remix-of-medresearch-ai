@@ -1,7 +1,7 @@
 import type { MetaResult } from "@/lib/meta-analysis";
 
 export function forestStudyLabel(sourceId: string): string {
-  return /^\\d+$/.test(sourceId) ? `PMID ${sourceId}` : sourceId;
+  return /^\d+$/.test(sourceId) ? `PMID ${sourceId}` : sourceId;
 }
 
 export function ForestPlot({ result }: { result: MetaResult }) {
