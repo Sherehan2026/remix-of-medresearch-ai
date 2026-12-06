@@ -43,7 +43,19 @@ function ensureLoaded() {
   if (!loaded && !loading) loading = loadSaved().catch((error) => { loadError = error instanceof Error ? error.message : "Could not load saved references."; console.error("[MedResearch] Could not load saved studies:", error); emit(); }).finally(() => { loading = null; });
   return loading ?? Promise.resolve();
 }
-export function useSavedStatus() {\n  return useSyncExternalStore(\n    (listener) => {\n      listeners.add(listener);\n      void ensureLoaded();\n      return () => { listeners.delete(listener); };\n    },\n    () => loadError,\n    () => null,\n  );\n}\n\nexport function useSaved() {
+export function useSavedStatus() {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      void ensureLoaded();
+      return () => { listeners.delete(listener); };
+    },
+    () => loadError,
+    () => null,
+  );
+}
+
+export function useSaved() {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
@@ -52,6 +64,7 @@ export function useSavedStatus() {\n  return useSyncExternalStore(\n    (listene
         if (event === "SIGNED_OUT" || event === "SIGNED_IN" || event === "USER_UPDATED") {
           loadVersion++;
           cache = [];
+          loadError = null;
           loaded = false;
           loading = null;
           emit();
@@ -81,7 +94,9 @@ export async function toggleSaved(study: Study) {
     const { error } = await supabase.from("saved_studies").insert({
       user_id: auth.user.id, pmid: study.pmid, title: study.title,
       authors: study.authors.join("; "), journal: study.journalFull || study.journal,
-      publication_year: study.year, abstract: study.abstract.map((part) => part.text).join("\n\n"),
+      publication_year: study.year, abstract: study.abstract.map((part) => part.text).join("
+
+"),
       url: study.sourceUrl || (/^\d+$/.test(study.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/` : study.doi ? `https://doi.org/${encodeURIComponent(study.doi)}` : ""),
       notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(study),
     });
