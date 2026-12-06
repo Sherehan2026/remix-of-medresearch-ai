@@ -1,10 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudyCard } from "@/components/StudyCard";
-import { decodeStudy, removeSaved, toggleSaved, useSaved, useSavedLoaded } from "@/lib/library";
+import { decodeStudy, removeSaved, retrySavedLoad, toggleSaved, useSaved, useSavedLoaded, useSavedStatus } from "@/lib/library";
 import type { Study } from "@/lib/pubmed";
 
-const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, authListener: null as null | ((event: string, session: any) => void), authSubscribeCount: 0, authActiveCount: 0, maxAuthActiveCount: 0, authUserId: "test-user", nextOrderPromise: null as null | Promise<{ data: Array<Record<string, unknown>>; error: null }>, orderCallCount: 0, pendingOrderResolve: null as null | ((value: { data: Array<Record<string, unknown>>; error: null }) => void), nextInsertPromise: null as null | Promise<{ error: null }>, insertCallCount: 0, nextDeletePromise: null as null | Promise<{ error: null }>, deleteCallCount: 0 }));
+const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, nextOrderError: false, authListener: null as null | ((event: string, session: any) => void), authSubscribeCount: 0, authActiveCount: 0, maxAuthActiveCount: 0, authUserId: "test-user", nextOrderPromise: null as null | Promise<{ data: Array<Record<string, unknown>>; error: null }>, orderCallCount: 0, pendingOrderResolve: null as null | ((value: { data: Array<Record<string, unknown>>; error: null }) => void), nextInsertPromise: null as null | Promise<{ error: null }>, insertCallCount: 0, nextDeletePromise: null as null | Promise<{ error: null }>, deleteCallCount: 0 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: {
@@ -17,7 +17,7 @@ vi.mock("@/integrations/supabase/client", () => ({
       const query: any = {
         select() { return this; },
         eq(column: string, value: unknown) { filters.push([column, value]); return this; },
-        order() { mockState.orderCallCount++; if (mockState.nextOrderPromise) { const pending = mockState.nextOrderPromise; mockState.nextOrderPromise = null; return pending; } return Promise.resolve({ data: mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: null }); },
+        order() { mockState.orderCallCount++; if (mockState.nextOrderPromise) { const pending = mockState.nextOrderPromise; mockState.nextOrderPromise = null; return pending; } if (mockState.nextOrderError) { mockState.nextOrderError = false; return Promise.resolve({ data: null, error: { message: "temporary network failure" } }); } return Promise.resolve({ data: mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: null }); },
         maybeSingle() { return Promise.resolve({ data: mockState.rows.find(row => filters.every(([key, value]) => row[key] === value)) ?? null, error: null }); },
         insert(row: Record<string, unknown>) { mockState.insertCallCount++; if (mockState.nextInsertPromise) { const pending = mockState.nextInsertPromise; mockState.nextInsertPromise = null; return pending.then((result) => { mockState.rows.push(row); return result; }); } mockState.rows.push(row); return Promise.resolve({ error: null }); },
         delete() { deleting = true; mockState.deleteCallCount++; return this; },
@@ -33,11 +33,11 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 const study: Study = { pmid: "123456", title: "Saved library test fixture", authors: ["Smith AB"], journal: "Journal", journalFull: "Journal", year: "2020", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [] };
-function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoaded(); return <><span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span><span data-testid="saved-loaded">{String(loaded)}</span></>; }
-afterEach(() => { cleanup(); if (mockState.pendingOrderResolve) { mockState.authListener?.("SIGNED_OUT", null); mockState.pendingOrderResolve({ data: [], error: null }); } mockState.rows = []; mockState.authActiveCount = mockState.authListener ? 1 : 0; mockState.maxAuthActiveCount = mockState.authActiveCount; mockState.authUserId = "test-user"; mockState.nextOrderPromise = null; mockState.orderCallCount = 0; mockState.pendingOrderResolve = null; mockState.nextInsertPromise = null; mockState.insertCallCount = 0; mockState.nextDeletePromise = null; mockState.deleteCallCount = 0; });
+function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoaded(); const error = useSavedStatus(); return <><span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span><span data-testid="saved-loaded">{String(loaded)}</span><span data-testid="saved-error">{error ?? ""}</span><button onClick={() => { void retrySavedLoad(); }}>Retry saved load</button></>; }
+afterEach(() => { cleanup(); if (mockState.pendingOrderResolve) { mockState.authListener?.("SIGNED_OUT", null); mockState.pendingOrderResolve({ data: [], error: null }); } mockState.rows = []; mockState.nextOrderError = false; mockState.authActiveCount = mockState.authListener ? 1 : 0; mockState.maxAuthActiveCount = mockState.authActiveCount; mockState.authUserId = "test-user"; mockState.nextOrderPromise = null; mockState.orderCallCount = 0; mockState.pendingOrderResolve = null; mockState.nextInsertPromise = null; mockState.insertCallCount = 0; mockState.nextDeletePromise = null; mockState.deleteCallCount = 0; });
 describe("Saved PubMed records", () => {
 
-  it("shares one auth-state subscription across multiple saved-library consumers", async () => {
+  it("recovers from a temporary load failure with an in-place retry", async () => {\n    mockState.nextOrderError = true;\n    render(<SavedReadback />);\n    await waitFor(() => expect(screen.getByTestId("saved-error")).toHaveTextContent("Could not load saved references"));\n    expect(screen.getByTestId("saved-loaded")).toHaveTextContent("false");\n    act(() => { fireEvent.click(screen.getByRole("button", { name: "Retry saved load" })); });\n    await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));\n    expect(screen.getByTestId("saved-error")).toBeEmptyDOMElement();\n  });\n\n  it("shares one auth-state subscription across multiple saved-library consumers", async () => {
     render(<><SavedReadback /><SavedReadback /></>);
     await waitFor(() => expect(screen.getAllByTestId("saved-loaded").every((node) => node.textContent === "true")).toBe(true));
     expect(mockState.authActiveCount).toBe(1);
