@@ -4,11 +4,11 @@ import { StudyCard } from "@/components/StudyCard";
 import { decodeStudy, useSaved, useSavedLoaded } from "@/lib/library";
 import type { Study } from "@/lib/pubmed";
 
-const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, authListener: null as null | ((event: string, session: any) => void), authSubscribeCount: 0, authActiveCount: 0, maxAuthActiveCount: 0 }));
+const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, authListener: null as null | ((event: string, session: any) => void), authSubscribeCount: 0, authActiveCount: 0, maxAuthActiveCount: 0, authUserId: "test-user", nextOrderPromise: null as null | Promise<{ data: Array<Record<string, unknown>>; error: null }> }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: {
-      getUser: vi.fn(async () => ({ data: { user: { id: "test-user" } }, error: null })),
+      getUser: vi.fn(async () => ({ data: { user: { id: mockState.authUserId } }, error: null })),
       onAuthStateChange: vi.fn((callback: (event: string, session: any) => void) => { mockState.authSubscribeCount++; mockState.authActiveCount++; mockState.maxAuthActiveCount = Math.max(mockState.maxAuthActiveCount, mockState.authActiveCount); mockState.authListener = callback; return { data: { subscription: { unsubscribe: vi.fn(() => { mockState.authActiveCount--; }) } } }; }),
     },
     from: vi.fn(() => {
@@ -17,7 +17,7 @@ vi.mock("@/integrations/supabase/client", () => ({
       const query: any = {
         select() { return this; },
         eq(column: string, value: unknown) { filters.push([column, value]); return this; },
-        order() { return Promise.resolve({ data: mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: null }); },
+        order() { if (mockState.nextOrderPromise) { const pending = mockState.nextOrderPromise; mockState.nextOrderPromise = null; return pending; } return Promise.resolve({ data: mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: null }); },
         maybeSingle() { return Promise.resolve({ data: mockState.rows.find(row => filters.every(([key, value]) => row[key] === value)) ?? null, error: null }); },
         insert(row: Record<string, unknown>) { mockState.rows.push(row); return Promise.resolve({ error: null }); },
         delete() { deleting = true; return this; },
@@ -33,7 +33,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 const study: Study = { pmid: "123456", title: "Saved library test fixture", authors: ["Smith AB"], journal: "Journal", journalFull: "Journal", year: "2020", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [] };
 function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoaded(); return <><span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span><span data-testid="saved-loaded">{String(loaded)}</span></>; }
-afterEach(() => { cleanup(); mockState.rows = []; mockState.authListener = null; mockState.authSubscribeCount = 0; mockState.authActiveCount = 0; mockState.maxAuthActiveCount = 0; });
+afterEach(() => { cleanup(); mockState.rows = []; mockState.authListener = null; mockState.authSubscribeCount = 0; mockState.authActiveCount = 0; mockState.maxAuthActiveCount = 0; mockState.authUserId = "test-user"; mockState.nextOrderPromise = null; });
 describe("Saved PubMed records", () => {
 
   it("shares one auth-state subscription across multiple saved-library consumers", async () => {
@@ -41,6 +41,37 @@ describe("Saved PubMed records", () => {
     await waitFor(() => expect(screen.getAllByTestId("saved-loaded").every((node) => node.textContent === "true")).toBe(true));
     expect(mockState.authActiveCount).toBe(1);
     expect(mockState.maxAuthActiveCount).toBe(1);
+  });
+
+  it("ignores a pending library response after sign-out", async () => {
+    let resolveOrder!: (value: { data: Array<Record<string, unknown>>; error: null }) => void;
+    mockState.nextOrderPromise = new Promise((resolve) => { resolveOrder = resolve; });
+    render(<SavedReadback />);
+    await waitFor(() => expect(mockState.authListener).toBeTypeOf("function"));
+    act(() => { mockState.authListener?.("SIGNED_OUT", null); });
+    await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));
+    await act(async () => {
+      resolveOrder({ data: [{ pmid: "old-user-study", title: "Old account", authors: "A", journal: "J", publication_year: "2020", abstract: null, notes: null, user_id: "test-user" }], error: null });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
+  });
+
+  it("does not leak the previous account library after switching users during load", async () => {
+    let resolveFirstOrder!: (value: { data: Array<Record<string, unknown>>; error: null }) => void;
+    mockState.nextOrderPromise = new Promise((resolve) => { resolveFirstOrder = resolve; });
+    render(<SavedReadback />);
+    await waitFor(() => expect(mockState.authListener).toBeTypeOf("function"));
+    mockState.authUserId = "second-user";
+    mockState.rows = [{ pmid: "second-user-study", title: "Second account", authors: "B", journal: "J", publication_year: "2021", abstract: null, notes: null, user_id: "second-user" }];
+    act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "second-user" } }); });
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("second-user-study"));
+    await act(async () => {
+      resolveFirstOrder({ data: [{ pmid: "first-user-study", title: "First account", authors: "A", journal: "J", publication_year: "2020", abstract: null, notes: null, user_id: "test-user" }], error: null });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("saved-pmids")).toHaveTextContent("second-user-study");
+    expect(screen.getByTestId("saved-pmids")).not.toHaveTextContent("first-user-study");
   });
 
   it("settles the saved-library state immediately after sign-out", async () => {
