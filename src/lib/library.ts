@@ -11,6 +11,40 @@ let loadVersion = 0;
 const EMPTY: Study[] = [];
 
 function emit() { listeners.forEach((listener) => listener()); }
+let authSubscription: { unsubscribe: () => void } | null = null;
+let authSubscriberCount = 0;
+function handleAuthStateChange(event: string, session: { user?: { id: string } } | null) {
+  if (event === "SIGNED_OUT" || event === "SIGNED_IN" || event === "USER_UPDATED") {
+    loadVersion++;
+    cache = [];
+    loadError = null;
+    loaded = false;
+    loading = null;
+    emit();
+    if (session?.user) {
+      void Promise.resolve().then(() => ensureLoaded());
+    } else if (event === "SIGNED_OUT") {
+      // Resolve the signed-out state immediately; do not leave Saved References
+      // waiting for a load request that cannot run without an authenticated user.
+      loaded = true;
+      emit();
+    }
+  }
+}
+function subscribeToAuthChanges() {
+  authSubscriberCount++;
+  if (!authSubscription) {
+    const { data } = supabase.auth.onAuthStateChange(handleAuthStateChange);
+    authSubscription = data.subscription;
+  }
+  return () => {
+    authSubscriberCount = Math.max(0, authSubscriberCount - 1);
+    if (authSubscriberCount === 0 && authSubscription) {
+      authSubscription.unsubscribe();
+      authSubscription = null;
+    }
+  };
+}
 type SavedStudyRow = { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null; url?: string | null };
 
 function isStudyRecord(value: unknown): value is Study {
@@ -116,25 +150,8 @@ export function useSaved() {
     (listener) => {
       listeners.add(listener);
       void ensureLoaded();
-      const { data } = supabase.auth.onAuthStateChange((event, session) => {
-        if (event === "SIGNED_OUT" || event === "SIGNED_IN" || event === "USER_UPDATED") {
-          loadVersion++;
-          cache = [];
-          loadError = null;
-          loaded = false;
-          loading = null;
-          emit();
-          if (session?.user) {
-            void Promise.resolve().then(() => ensureLoaded());
-          } else if (event === "SIGNED_OUT") {
-            // Resolve the signed-out state immediately; do not leave Saved References
-            // waiting for a load request that cannot run without an authenticated user.
-            loaded = true;
-            emit();
-          }
-        }
-      });
-      return () => { listeners.delete(listener); data.subscription.unsubscribe(); };
+      const unsubscribeAuth = subscribeToAuthChanges();
+      return () => { listeners.delete(listener); unsubscribeAuth(); };
     },
     () => loaded ? cache : EMPTY,
     () => EMPTY,
