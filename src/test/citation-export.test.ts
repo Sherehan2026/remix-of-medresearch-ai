@@ -30,6 +30,28 @@ describe("citation export", () => {
     expect(bib).toContain("pmid = {123456}");
   });
 
+  it("preserves abstracts and rejects unsafe source URLs", () => {
+    const withAbstract: Study = {
+      ...study,
+      abstract: [{ label: "BACKGROUND", text: "A 50% improvement & safety \nline two." }],
+      sourceUrl: "javascript:alert(1)",
+    };
+    const ris = toRis([withAbstract]);
+    const bib = toBibTeX([withAbstract]);
+    expect(ris).toContain("AB  - BACKGROUND: A 50% improvement & safety line two.");
+    expect(ris).not.toContain("javascript:");
+    expect(bib).toContain("abstract = {BACKGROUND: A 50\\% improvement \\& safety line two.}");
+    expect(bib).not.toContain("javascript:");
+  });
+
+  it("creates distinct BibTeX keys for duplicate author-year-title combinations", () => {
+    const duplicate = { ...study };
+    const bib = toBibTeX([study, duplicate]);
+    expect(bib.match(/@article\{/g)).toHaveLength(2);
+    expect(bib).toContain("@article{Smith2024A1,");
+    expect(bib).toContain("@article{Smith2024A2,");
+  });
+
   it("returns an empty string for an empty library", () => {
     expect(toRis([])).toBe("");
     expect(toBibTeX([])).toBe("");
