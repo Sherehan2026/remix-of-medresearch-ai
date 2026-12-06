@@ -11,7 +11,7 @@ let loadVersion = 0;
 const EMPTY: Study[] = [];
 
 function emit() { listeners.forEach((listener) => listener()); }
-type SavedStudyRow = { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null };
+type SavedStudyRow = { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null; url?: string | null };
 
 function isStudyRecord(value: unknown): value is Study {
   if (!value || typeof value !== "object") return false;
@@ -35,10 +35,17 @@ export function decodeStudy(row: SavedStudyRow): Study {
       if (isStudyRecord(parsed)) return parsed;
     } catch { /* fall back to the database columns below */ }
   }
+  const sourceUrl = row.url ?? "";
+  const doiMatch = sourceUrl.match(/^https?:\/\/(?:dx\.)?doi\.org\/(.+)$/i);
+  let doi = "";
+  if (doiMatch?.[1]) {
+    try { doi = decodeURIComponent(doiMatch[1]); } catch { doi = doiMatch[1]; }
+  }
   return {
     pmid: row.pmid ?? "", title: row.title, authors: row.authors ? row.authors.split("; ").filter(Boolean) : [],
     journal: row.journal ?? "", journalFull: row.journal ?? "", year: row.publication_year ?? "",
-    volume: "", issue: "", pages: "", doi: "", abstract: row.abstract ? [{ label: "", text: row.abstract }] : [], pubTypes: [],
+    volume: "", issue: "", pages: "", doi, abstract: row.abstract ? [{ label: "", text: row.abstract }] : [], pubTypes: [],
+    ...(sourceUrl ? { sourceUrl } : {}),
   };
 }
 async function loadSaved() {
