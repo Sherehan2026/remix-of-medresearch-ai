@@ -8,7 +8,7 @@ import type { Study } from "@/lib/pubmed";
 
 function safeEvidenceSourceUrl(study: Study | undefined, pmid: string): string {
   const candidate = study?.sourceUrl
-    || (/^\\d+$/.test(pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`
+    || (/^\d+$/.test(pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`
       : study?.doi ? `https://doi.org/${encodeURIComponent(study.doi)}` : "");
   if (!candidate) return "";
   try {
