@@ -98,7 +98,7 @@ describe("publication identity merging", () => {
       record("DOI:10.1000/reused", "10.1000/reused", "Crossref"),
     ]);
     expect(merged).toHaveLength(2);
-    expect(merged.map((study) => study.pmid).filter((id) => /^\\d+$/.test(id)).sort()).toEqual(["111", "222"]);
+    expect(merged.map((study) => study.pmid).filter((id) => /^\d+$/.test(id)).sort()).toEqual(["111", "222"]);
   });
 
   it("does not transitively merge two PMID records through a multi-identifier bridge", () => {
