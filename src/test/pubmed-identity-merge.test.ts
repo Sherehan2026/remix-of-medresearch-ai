@@ -52,6 +52,12 @@ describe("publication identity merging", () => {
       record("DOI:https://dx.doi.org/10.1000/abc", "", "OpenAlex"),
     ]);
     expect(doi).toHaveLength(1);
+
+    const prefixedDoiField = mergeStudiesByIdentity([
+      record("CROSSREF:record-a", "DOI:https://dx.doi.org/10.1000/abc", "Crossref"),
+      record("OPENALEX:record-b", "10.1000/abc", "OpenAlex"),
+    ]);
+    expect(prefixedDoiField).toHaveLength(1);
   });
 
   it("does not extract PMCID digits from malformed identifier text", () => {
