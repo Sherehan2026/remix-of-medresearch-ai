@@ -47,7 +47,7 @@ describe("citation export", () => {
   it("creates distinct BibTeX keys for duplicate author-year-title combinations", () => {
     const duplicate = { ...study };
     const bib = toBibTeX([study, duplicate]);
-    expect(bib.match(/@article\\{/g)).toHaveLength(2);
+    expect(bib.match(/@article\{/g)).toHaveLength(2);
     expect(bib).toContain("@article{Smith2024A1,");
     expect(bib).toContain("@article{Smith2024A2,");
   });
