@@ -36,11 +36,14 @@ export function decodeStudy(row: SavedStudyRow): Study {
     } catch { /* fall back to the database columns below */ }
   }
   const sourceUrl = row.url ?? "";
-  const doiMatch = sourceUrl.match(/^https?:\/\/(?:dx\.)?doi\.org\/(.+)$/i);
   let doi = "";
-  if (doiMatch?.[1]) {
-    try { doi = decodeURIComponent(doiMatch[1]); } catch { doi = doiMatch[1]; }
-  }
+  try {
+    const parsedUrl = new URL(sourceUrl);
+    if (["doi.org", "dx.doi.org"].includes(parsedUrl.hostname.toLowerCase())) {
+      const encodedDoi = parsedUrl.pathname.replace(/^\/+|\/+$/g, "");
+      try { doi = decodeURIComponent(encodedDoi); } catch { doi = encodedDoi; }
+    }
+  } catch { /* Keep DOI empty when the stored source URL is not a valid DOI URL. */ }
   return {
     pmid: row.pmid ?? "", title: row.title, authors: row.authors ? row.authors.split("; ").filter(Boolean) : [],
     journal: row.journal ?? "", journalFull: row.journal ?? "", year: row.publication_year ?? "",
