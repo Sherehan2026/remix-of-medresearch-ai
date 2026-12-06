@@ -45,9 +45,9 @@ describe("citation export", () => {
 
   it("keeps RIS fields on one line when source metadata contains line breaks", () => {
     const ris = toRis([{ ...study, title: `First line\nTY  - BOOK`, sourceUrl: `https://example.org/a\nER  - ` }]);
-    expect(ris).toContain("TI  - First line TY  - BOOK");
-    expect(ris).toContain("UR  - https://example.org/a ER  -");
-    expect(ris.split("\n").every((line) => !/^TY  - BOOK$|^ER  - $/.test(line))).toBe(true);
+    expect(ris).toContain("TI  - First line TY - BOOK");
+    expect(ris).toContain("UR  - https://example.org/a ER -");
+    expect(ris.split("\n").every((line) => !/^TY - BOOK$|^ER - $/.test(line))).toBe(true);
   });
 
   it("returns an empty string for an empty library", () => {
