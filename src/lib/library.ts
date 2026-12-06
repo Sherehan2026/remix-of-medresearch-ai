@@ -11,9 +11,29 @@ let loadVersion = 0;
 const EMPTY: Study[] = [];
 
 function emit() { listeners.forEach((listener) => listener()); }
-function decodeStudy(row: { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null }): Study {
+type SavedStudyRow = { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null };
+
+function isStudyRecord(value: unknown): value is Study {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  const strings = ["pmid", "title", "journal", "journalFull", "year", "volume", "issue", "pages", "doi"];
+  if (strings.some((key) => typeof record[key] !== "string")) return false;
+  if (!Array.isArray(record.authors) || !record.authors.every((item) => typeof item === "string")) return false;
+  if (!Array.isArray(record.pubTypes) || !record.pubTypes.every((item) => typeof item === "string")) return false;
+  if (!Array.isArray(record.abstract) || !record.abstract.every((item) =>
+    item && typeof item === "object" && typeof item.label === "string" && typeof item.text === "string")) return false;
+  if (record.source !== undefined && !["PubMed", "Europe PMC", "OpenAlex", "Crossref"].includes(String(record.source))) return false;
+  if (record.sourceUrl !== undefined && typeof record.sourceUrl !== "string") return false;
+  if (record.metadataSources !== undefined && (!Array.isArray(record.metadataSources) || !record.metadataSources.every((item) => typeof item === "string"))) return false;
+  return true;
+}
+
+export function decodeStudy(row: SavedStudyRow): Study {
   if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
-    try { return JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length)) as Study; } catch { /* use columns below */ }
+    try {
+      const parsed: unknown = JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length));
+      if (isStudyRecord(parsed)) return parsed;
+    } catch { /* fall back to the database columns below */ }
   }
   return {
     pmid: row.pmid ?? "", title: row.title, authors: row.authors ? row.authors.split("; ").filter(Boolean) : [],
