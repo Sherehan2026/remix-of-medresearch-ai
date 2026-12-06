@@ -58,6 +58,42 @@ describe("Evidence safeguards", () => {
     const bad = { ...output(), clinicalImplications: [{ text: "There were 999 participants.", sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }] }] };
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
+  it("rejects evidence-setting classifications supported only by a title", () => {
+    const bad = output();
+    required(bad.studies[0]).evidenceQuote = "Cell study";
+    expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
+  });
+  it("rejects short or title-only interpretation excerpts", () => {
+    const bad = { ...output(), limitations: [{ text: "A limitation.", sources: [{ pmid: "123", quote: "Cell study" }] }] };
+    expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
+  });
+  it("rejects treatment instructions in clinical implications", () => {
+    const bad = { ...output(), clinicalImplications: [{ text: "Clinicians should prescribe treatment.", sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }] }] };
+    expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
+  });
+  it("allows descriptive dose-response language that is not treatment advice", () => {
+    const descriptive = {
+      ...output(),
+      clinicalImplications: [{
+        text: "A dose-response relationship was described.",
+        sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(descriptive, studies)).not.toThrow();
+  });
+  it("rejects publication-type-only citations as evidence", () => {
+    const typeOnly = { ...output(), limitations: [{ text: "A claim supported only by publication type.", sources: [{ pmid: "456", quote: "Randomized Controlled Trial" }] }] };
+    expect(() => validateEvidenceAnalysis(typeOnly, studies)).toThrow();
+  });
+  it("rejects excerpts stitched across separate abstract paragraphs", () => {
+    const splitStudy = { ...studies[0], abstract: [
+      { label: "Methods", text: "Cultured human cells were exposed to compound A." },
+      { label: "Results", text: "The sample included 20 cultures." },
+    ] };
+    const stitched = { ...output(), studies: output().studies.map((item) => ({ ...item })) };
+    required(stitched.studies[0]).evidenceQuote = "Cultured human cells were exposed to compound A. The sample included 20 cultures.";
+    expect(() => validateEvidenceAnalysis(stitched, [splitStudy, studies[1]])).toThrow();
+  });
   it("rejects empty, refused or unexpected result structures", () => {
     expect(() => validateEvidenceAnalysis(undefined, studies)).toThrow();
     expect(() => validateEvidenceAnalysis({ ...output(), citations: ["Invented"] }, studies)).toThrow();
