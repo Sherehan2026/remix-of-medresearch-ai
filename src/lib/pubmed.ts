@@ -328,12 +328,16 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   );
   for (const incoming of orderedRecords) {
     const keys = studyIdentityKeys(incoming);
+    const incomingPmid = /^\d+$/.test(incoming.pmid) ? incoming.pmid : "";
+    // A DOI/PMCID-only bridge whose every identity key is already known
+    // to conflict cannot safely be retained as a separate publication.
+    if (!incomingPmid && keys.length && keys.every((key) => ambiguousAliases.has(key))) continue;
     let matches = [...new Set(keys
       .filter((key) => !ambiguousAliases.has(key))
       .map((key) => aliases.get(key))
       .filter((key): key is string => Boolean(key)))];
 
-    const incomingPmid = /^\d+$/.test(incoming.pmid) ? incoming.pmid : "";
+
     const matchedPmids = new Set(matches
       .map((match) => merged.get(match)?.pmid ?? "")
       .filter((pmid) => /^\d+$/.test(pmid)));
