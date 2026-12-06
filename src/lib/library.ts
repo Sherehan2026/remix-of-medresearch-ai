@@ -65,7 +65,7 @@ function recoverStableIdentifier(pmid: string | null | undefined, doi: string, s
     const pubmedMatch = url.pathname.match(/^\/(\d+)\/?$/);
     if (url.hostname.toLowerCase() === "pubmed.ncbi.nlm.nih.gov" && pubmedMatch) return pubmedMatch[1];
     const pmcMatch = url.pathname.match(/\/(PMC\d+)\/?$/i);
-    if (["ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov"].includes(url.hostname.toLowerCase()) && pmcMatch) return "PMCID:" + pmcMatch[1].toUpperCase();
+    if (["ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov", "pmc.ncbi.nlm.nih.gov"].includes(url.hostname.toLowerCase()) && pmcMatch) return "PMCID:" + pmcMatch[1].toUpperCase();
   } catch { /* Invalid or relative URLs cannot establish an identifier. */ }
   return "";
 }
