@@ -120,9 +120,7 @@ export async function toggleSaved(study: Study) {
     const { error } = await supabase.from("saved_studies").insert({
       user_id: auth.user.id, pmid: study.pmid, title: study.title,
       authors: study.authors.join("; "), journal: study.journalFull || study.journal,
-      publication_year: study.year, abstract: study.abstract.map((part) => part.text).join("
-
-"),
+      publication_year: study.year, abstract: study.abstract.map((part) => part.text).join("\n\n"),
       url: study.sourceUrl || (/^\d+$/.test(study.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/` : study.doi ? `https://doi.org/${encodeURIComponent(study.doi)}` : ""),
       notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(study),
     });
