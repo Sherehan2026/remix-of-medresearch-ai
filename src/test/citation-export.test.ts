@@ -34,6 +34,22 @@ describe("citation export", () => {
     expect(special).toContain(String.raw`Cost \$5 \textasciicircum{} 2 \textasciitilde{} 10`);
   });
 
+  it("parses en-dash and em-dash page ranges without corrupting electronic article numbers", () => {
+    const enDash = toRis([{ ...study, pages: "101–109" }]);
+    expect(enDash).toContain("SP  - 101");
+    expect(enDash).toContain("EP  - 109");
+    const emDash = toRis([{ ...study, pages: "e12345" }]);
+    expect(emDash).toContain("SP  - e12345");
+    expect(emDash).not.toContain("EP  -");
+  });
+
+  it("keeps RIS fields on one line when source metadata contains line breaks", () => {
+    const ris = toRis([{ ...study, title: "First line\\nTY  - BOOK", sourceUrl: "https://example.org/a\\nER  - " }]);
+    expect(ris).toContain("TI  - First line TY  - BOOK");
+    expect(ris).toContain("UR  - https://example.org/a ER  -");
+    expect(ris.split("\\n").every((line) => !/^TY  - BOOK$|^ER  - $/.test(line))).toBe(true);
+  });
+
   it("returns an empty string for an empty library", () => {
     expect(toRis([])).toBe("");
     expect(toBibTeX([])).toBe("");
