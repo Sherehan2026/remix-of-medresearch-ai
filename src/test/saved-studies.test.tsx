@@ -1,15 +1,15 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudyCard } from "@/components/StudyCard";
 import { decodeStudy, useSaved, useSavedLoaded } from "@/lib/library";
 import type { Study } from "@/lib/pubmed";
 
-const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, authListener: null as null | ((event: string, session: any) => void), authSubscribeCount: 0 }));
+const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, authListener: null as null | ((event: string, session: any) => void), authSubscribeCount: 0, authActiveCount: 0, maxAuthActiveCount: 0 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: {
       getUser: vi.fn(async () => ({ data: { user: { id: "test-user" } }, error: null })),
-      onAuthStateChange: vi.fn((callback: (event: string, session: any) => void) => { mockState.authSubscribeCount++; mockState.authListener = callback; return { data: { subscription: { unsubscribe: vi.fn() } } }; }),
+      onAuthStateChange: vi.fn((callback: (event: string, session: any) => void) => { mockState.authSubscribeCount++; mockState.authActiveCount++; mockState.maxAuthActiveCount = Math.max(mockState.maxAuthActiveCount, mockState.authActiveCount); mockState.authListener = callback; return { data: { subscription: { unsubscribe: vi.fn(() => { mockState.authActiveCount--; }) } } }; }),
     },
     from: vi.fn(() => {
       const filters: Array<[string, unknown]> = [];
@@ -33,20 +33,20 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 const study: Study = { pmid: "123456", title: "Saved library test fixture", authors: ["Smith AB"], journal: "Journal", journalFull: "Journal", year: "2020", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [] };
 function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoaded(); return <><span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span><span data-testid="saved-loaded">{String(loaded)}</span></>; }
-afterEach(() => { cleanup(); mockState.rows = []; mockState.authListener = null; mockState.authSubscribeCount = 0; });
+afterEach(() => { cleanup(); mockState.rows = []; mockState.authListener = null; mockState.authSubscribeCount = 0; mockState.authActiveCount = 0; mockState.maxAuthActiveCount = 0; });
 describe("Saved PubMed records", () => {
 
   it("shares one auth-state subscription across multiple saved-library consumers", async () => {
     render(<><SavedReadback /><SavedReadback /></>);
     await waitFor(() => expect(screen.getAllByTestId("saved-loaded").every((node) => node.textContent === "true")).toBe(true));
-    expect(mockState.authSubscribeCount).toBe(1);
+    expect(mockState.authActiveCount).toBe(1);\n    expect(mockState.maxAuthActiveCount).toBe(1);
   });
 
   it("settles the saved-library state immediately after sign-out", async () => {
     render(<SavedReadback />);
     await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));
     expect(mockState.authListener).toBeTypeOf("function");
-    mockState.authListener?.("SIGNED_OUT", null);
+    act(() => { mockState.authListener?.("SIGNED_OUT", null); });
     await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));
     expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
   });
