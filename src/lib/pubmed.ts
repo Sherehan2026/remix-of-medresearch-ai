@@ -276,7 +276,7 @@ export function interleaveStudiesBySource(studies: Study[], max: number): Study[
 }
 
 function normalizedDoi(doi: string): string {
-  return doi.trim().toLowerCase().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "").replace(/^doi:/i, "");
+  return doi.trim().toLowerCase().replace(/^doi:/i, "").replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
 }
 
 function normalizedPmcid(value: string): string {
