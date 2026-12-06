@@ -113,6 +113,15 @@ describe("publication identity merging", () => {
     expect(merged.map((study) => study.pmid).sort()).toEqual(["111", "222"]);
   });
 
+  it("keeps conflicting PMID results stable when source record order changes", () => {
+    const first = record("111", "10.1000/order-sensitive", "PubMed");
+    const second = record("222", "10.1000/order-sensitive", "OpenAlex");
+    const forward = mergeStudiesByIdentity([first, second]).map((study) => study.pmid).sort();
+    const reverse = mergeStudiesByIdentity([second, first]).map((study) => study.pmid).sort();
+    expect(forward).toEqual(["111", "222"]);
+    expect(reverse).toEqual(forward);
+  });
+
   it("preserves records with distinct verified identifiers", () => {
     const merged = mergeStudiesByIdentity([
       record("111", "10.1000/one"),
