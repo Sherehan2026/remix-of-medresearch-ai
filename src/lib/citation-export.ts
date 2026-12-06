@@ -19,7 +19,7 @@ export function toRis(studies: Study[]): string {
     if (study.issue) lines.push(`IS  - ${risValue(study.issue)}`);
     if (study.pages) {
       // RIS uses separate start/end page fields for ranged pagination.
-      const pageRange = clean(study.pages).match(/^(.+?)\\s*[-–—]\\s*(.+)$/);
+      const pageRange = clean(study.pages).match(/^(.+?)\s*[-–—]\s*(.+)$/);
       if (pageRange) {
         lines.push(`SP  - ${risValue(pageRange[1])}`);
         lines.push(`EP  - ${risValue(pageRange[2])}`);
