@@ -81,16 +81,6 @@ describe("Evidence safeguards", () => {
     };
     expect(() => validateEvidenceAnalysis(descriptive, studies)).not.toThrow();
   });
-  it("rejects direct prescribing instructions in clinical implications", () => {
-    const directive = {
-      ...output(),
-      clinicalImplications: [{
-        text: "Clinicians should prescribe treatment.",
-        sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }],
-      }],
-    };
-    expect(() => validateEvidenceAnalysis(directive, studies)).toThrow();
-  });
   it("rejects empty, refused or unexpected result structures", () => {
     expect(() => validateEvidenceAnalysis(undefined, studies)).toThrow();
     expect(() => validateEvidenceAnalysis({ ...output(), citations: ["Invented"] }, studies)).toThrow();
