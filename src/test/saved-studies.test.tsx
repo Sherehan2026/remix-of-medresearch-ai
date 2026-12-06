@@ -75,6 +75,24 @@ describe("Saved PubMed records", () => {
     });
   });
 
+  it("recovers DOI and source URL from database columns when saved JSON is malformed", () => {
+    const recovered = decodeStudy({
+      pmid: "DOI:10.1000/recovered",
+      title: "Recovered DOI reference",
+      authors: "Jones AB",
+      journal: "Journal of Recovery",
+      publication_year: "2024",
+      abstract: "Recovered abstract",
+      url: "https://doi.org/10.1000/recovered",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({ pmid: "DOI:10.1000/recovered", title: null }),
+    });
+    expect(recovered).toMatchObject({
+      pmid: "DOI:10.1000/recovered",
+      doi: "10.1000/recovered",
+      sourceUrl: "https://doi.org/10.1000/recovered",
+    });
+  });
+
   it("saves a DOI-only non-PubMed record without replacing its stable source identifier", async () => {
     const crossrefStudy: Study = {
       ...study,
