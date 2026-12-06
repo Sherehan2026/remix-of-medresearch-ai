@@ -57,14 +57,30 @@ function isStudyRecord(value: unknown): value is Study {
   return true;
 }
 
+function recoverStableIdentifier(pmid: string | null | undefined, doi: string, sourceUrl: string): string {
+  if (pmid?.trim()) return pmid.trim();
+  if (doi.trim()) return "DOI:" + doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
+  try {
+    const url = new URL(sourceUrl);
+    const pubmedMatch = url.pathname.match(/^\/(\d+)\/?$/);
+    if (url.hostname.toLowerCase() === "pubmed.ncbi.nlm.nih.gov" && pubmedMatch) return pubmedMatch[1];
+    const pmcMatch = url.pathname.match(/\/(PMC\d+)\/?$/i);
+    if (["ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov"].includes(url.hostname.toLowerCase()) && pmcMatch) return "PMCID:" + pmcMatch[1].toUpperCase();
+  } catch { /* Invalid or relative URLs cannot establish an identifier. */ }
+  return "";
+}
+
 export function decodeStudy(row: SavedStudyRow): Study {
+  const sourceUrl = row.url ?? "";
   if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
     try {
       const parsed: unknown = JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length));
-      if (isStudyRecord(parsed)) return parsed;
+      if (isStudyRecord(parsed)) {
+        const recoveredPmid = recoverStableIdentifier(parsed.pmid, parsed.doi, parsed.sourceUrl ?? sourceUrl);
+        if (recoveredPmid) return { ...parsed, pmid: recoveredPmid };
+      }
     } catch { /* fall back to the database columns below */ }
   }
-  const sourceUrl = row.url ?? "";
   let doi = "";
   try {
     const parsedUrl = new URL(sourceUrl);
@@ -74,7 +90,7 @@ export function decodeStudy(row: SavedStudyRow): Study {
     }
   } catch { /* Keep DOI empty when the stored source URL is not a valid DOI URL. */ }
   return {
-    pmid: row.pmid ?? "", title: row.title, authors: row.authors ? row.authors.split("; ").filter(Boolean) : [],
+    pmid: recoverStableIdentifier(row.pmid, doi, sourceUrl), title: row.title, authors: row.authors ? row.authors.split("; ").filter(Boolean) : [],
     journal: row.journal ?? "", journalFull: row.journal ?? "", year: row.publication_year ?? "",
     volume: "", issue: "", pages: "", doi, abstract: row.abstract ? [{ label: "", text: row.abstract }] : [], pubTypes: [],
     ...(sourceUrl ? { sourceUrl } : {}),
