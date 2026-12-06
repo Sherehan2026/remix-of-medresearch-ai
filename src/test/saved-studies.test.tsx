@@ -1,15 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudyCard } from "@/components/StudyCard";
-import { useSaved } from "@/lib/library";
+import { decodeStudy, useSaved, useSavedLoaded } from "@/lib/library";
 import type { Study } from "@/lib/pubmed";
 
-const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>> }));
+const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, authListener: null as null | ((event: string, session: any) => void) }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: {
       getUser: vi.fn(async () => ({ data: { user: { id: "test-user" } }, error: null })),
-      onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
+      onAuthStateChange: vi.fn((callback: (event: string, session: any) => void) => { mockState.authListener = callback; return { data: { subscription: { unsubscribe: vi.fn() } } }; }),
     },
     from: vi.fn(() => {
       const filters: Array<[string, unknown]> = [];
@@ -32,9 +32,18 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 const study: Study = { pmid: "123456", title: "Saved library test fixture", authors: ["Smith AB"], journal: "Journal", journalFull: "Journal", year: "2020", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [] };
-function SavedReadback() { const saved = useSaved(); return <span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span>; }
-afterEach(() => { cleanup(); mockState.rows = []; });
+function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoaded(); return <><span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span><span data-testid="saved-loaded">{String(loaded)}</span></>; }
+afterEach(() => { cleanup(); mockState.rows = []; mockState.authListener = null; });
 describe("Saved PubMed records", () => {
+
+  it("settles the saved-library state immediately after sign-out", async () => {
+    render(<SavedReadback />);
+    await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));
+    expect(mockState.authListener).toBeTypeOf("function");
+    mockState.authListener?.("SIGNED_OUT", null);
+    await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));
+    expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
+  });
 
   it("saves and unsaves the exact study in the authenticated Supabase library", async () => {
     render(<><StudyCard s={study} /><SavedReadback /></>);
@@ -48,6 +57,24 @@ describe("Saved PubMed records", () => {
     await waitFor(() => expect(mockState.rows).toHaveLength(0));
     expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
   });
+  it("falls back to database columns when stored study JSON is malformed", () => {
+    const recovered = decodeStudy({
+      pmid: "DOI:10.1000/recovered",
+      title: "Recovered database reference",
+      authors: "Jones AB; Smith CD",
+      journal: "Journal of Recovery",
+      publication_year: "2024",
+      abstract: "Fallback abstract text",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({ pmid: "DOI:10.1000/recovered", title: 42, authors: "not-an-array" }),
+    });
+    expect(recovered).toMatchObject({
+      pmid: "DOI:10.1000/recovered",
+      title: "Recovered database reference",
+      authors: ["Jones AB", "Smith CD"],
+      abstract: [{ label: "", text: "Fallback abstract text" }],
+    });
+  });
+
   it("saves a DOI-only non-PubMed record without replacing its stable source identifier", async () => {
     const crossrefStudy: Study = {
       ...study,
