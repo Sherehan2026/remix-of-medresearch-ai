@@ -74,8 +74,10 @@ export function toBibTeX(studies: Study[]): string {
     if (/^\d+$/.test(study.pmid)) {
       fields.push(["pmid", study.pmid]);
     } else if (/^PMCID:/i.test(study.pmid)) {
-      const pmcid = study.pmid.slice("PMCID:".length).trim();
+      const rawPmcid = study.pmid.slice("PMCID:".length).trim();
+      const pmcid = rawPmcid.match(/(?:^|[/:])(PMC\d+)(?:\/|$)/i)?.[1]?.toUpperCase();
       if (pmcid) fields.push(["pmcid", pmcid]);
+      else if (rawPmcid) fields.push(["note", "MedResearch source ID: " + study.pmid]);
     } else if (study.pmid && !/^DOI:/i.test(study.pmid)) {
       // Preserve non-PubMed source identity for importers that retain note fields.
       fields.push(["note", "MedResearch source ID: " + study.pmid]);
