@@ -17,7 +17,16 @@ export function toRis(studies: Study[]): string {
     if (study.year) lines.push(`PY  - ${risValue(study.year)}`);
     if (study.volume) lines.push(`VL  - ${risValue(study.volume)}`);
     if (study.issue) lines.push(`IS  - ${risValue(study.issue)}`);
-    if (study.pages) lines.push(`SP  - ${risValue(study.pages)}`);
+    if (study.pages) {
+      // RIS uses separate start/end page fields for ranged pagination.
+      const pageRange = clean(study.pages).match(/^(.+?)\\s*[-–—]\\s*(.+)$/);
+      if (pageRange) {
+        lines.push(`SP  - ${risValue(pageRange[1])}`);
+        lines.push(`EP  - ${risValue(pageRange[2])}`);
+      } else {
+        lines.push(`SP  - ${risValue(study.pages)}`);
+      }
+    }
     if (study.doi) lines.push(`DO  - ${risValue(study.doi)}`);
     if (/^\d+$/.test(study.pmid)) lines.push(`AN  - PMID: ${study.pmid}`);
     else if (study.pmid) lines.push(`ID  - ${risValue(study.pmid)}`);
@@ -36,8 +45,11 @@ function bibtexEscape(value: string): string {
     "&": "\\&",
     "#": "\\#",
     "_": "\\_",
+    "$": "\\$",
+    "^": "\\textasciicircum{}",
+    "~": "\\textasciitilde{}",
   };
-  return clean(value).replace(/[\\{}%&#_]/g, (character) => replacements[character] ?? character);
+  return clean(value).replace(/[\\{}%&#_$^~]/g, (character) => replacements[character] ?? character);
 }
 function bibtexKey(study: Study, index: number): string {
   const firstAuthor = clean(study.authors[0] ?? "medresearch").split(/[\s,]+/)[0];
