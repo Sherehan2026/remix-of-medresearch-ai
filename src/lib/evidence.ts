@@ -72,7 +72,6 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
   const parsed = evidenceAnalysisSchema.parse(input);
   const sources = new Map(studies.map((s) => [s.pmid, corpus(s)]));
   const abstractParagraphs = new Map(studies.map((s) => [s.pmid, s.abstract.map((p) => normalize(p.text)).filter(Boolean)]));
-  const abstracts = new Map(studies.map((s) => [s.pmid, (abstractParagraphs.get(s.pmid) ?? []).join("\n")]));
   const fail = () => { throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed."); };
   const isQuote = (pmid: string, quote: string) => Boolean(normalize(quote) && sources.get(pmid)?.includes(normalize(quote)));
   const isAbstractQuote = (pmid: string, quote: string) => {
@@ -85,7 +84,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
     for (const key of Object.keys(studyFields) as (keyof typeof studyFields)[]) {
       const quote = study[key];
       if (quote !== null && !isQuote(study.pmid, quote)) fail();
-      if (quote !== null && !["objective", "design"].includes(key) && !abstracts.get(study.pmid)?.includes(normalize(quote))) fail();
+      if (quote !== null && !["objective", "design"].includes(key) && !isAbstractQuote(study.pmid, quote)) fail();
     }
     // Evidence-setting labels must be grounded in abstract text, never inferred from a title alone.
     if (study.evidenceQuote !== null && !isAbstractQuote(study.pmid, study.evidenceQuote)) fail();
