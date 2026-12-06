@@ -281,8 +281,8 @@ function normalizedDoi(doi: string): string {
 
 function normalizedPmcid(value: string): string {
   const trimmed = value.trim();
-  const match = trimmed.match(/PMC\\d+/i);
-  return match ? match[0].toUpperCase() : trimmed.replace(/\\/+$/, "").toUpperCase();
+  const match = trimmed.match(/PMC\d+/i);
+  return match ? match[0].toUpperCase() : trimmed.replace(/\/+$/, "").toUpperCase();
 }
 
 function studyIdentityKeys(study: Study): string[] {
