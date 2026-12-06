@@ -165,7 +165,7 @@ export async function toggleSaved(study: Study) {
     if (error) throw error;
     const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
     if (currentAuthError) throw currentAuthError;
-    if (currentAuth.user?.id !== auth.user.id) { void loadSaved().catch((cause) => console.error("[MedResearch] Could not refresh saved studies:", cause)); return; }
+    if (currentAuth.user?.id !== auth.user.id) { void ensureLoaded(); return; }
     cache = cache.filter((item) => item.pmid !== study.pmid);
   } else {
     const { error } = await supabase.from("saved_studies").insert({
@@ -185,7 +185,7 @@ export async function toggleSaved(study: Study) {
     if (error) throw error;
     const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
     if (currentAuthError) throw currentAuthError;
-    if (currentAuth.user?.id !== auth.user.id) { void loadSaved().catch((cause) => console.error("[MedResearch] Could not refresh saved studies:", cause)); return; }
+    if (currentAuth.user?.id !== auth.user.id) { void ensureLoaded(); return; }
     cache = [study, ...cache.filter((item) => item.pmid !== study.pmid)];
   }
   loaded = true;
@@ -199,7 +199,7 @@ export async function removeSaved(pmid: string) {
   if (error) throw error;
   const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
   if (currentAuthError) throw currentAuthError;
-  if (currentAuth.user?.id !== auth.user.id) { void loadSaved().catch((cause) => console.error("[MedResearch] Could not refresh saved studies:", cause)); return; }
+  if (currentAuth.user?.id !== auth.user.id) { void ensureLoaded(); return; }
   cache = cache.filter((item) => item.pmid !== pmid);
   loaded = true;
   emit();
