@@ -17,7 +17,16 @@ export function toRis(studies: Study[]): string {
     if (study.year) lines.push(`PY  - ${risValue(study.year)}`);
     if (study.volume) lines.push(`VL  - ${risValue(study.volume)}`);
     if (study.issue) lines.push(`IS  - ${risValue(study.issue)}`);
-    if (study.pages) lines.push(`SP  - ${risValue(study.pages)}`);
+    if (study.pages) {
+      // RIS uses separate start/end page fields for ranged pagination.
+      const pageRange = clean(study.pages).match(/^(.+?)\s*[-–—]\s*(.+)$/);
+      if (pageRange) {
+        lines.push(`SP  - ${risValue(pageRange[1])}`);
+        lines.push(`EP  - ${risValue(pageRange[2])}`);
+      } else {
+        lines.push(`SP  - ${risValue(study.pages)}`);
+      }
+    }
     if (study.doi) lines.push(`DO  - ${risValue(study.doi)}`);
     if (/^\d+$/.test(study.pmid)) lines.push(`AN  - PMID: ${study.pmid}`);
     else if (study.pmid) lines.push(`ID  - ${risValue(study.pmid)}`);
@@ -36,8 +45,11 @@ function bibtexEscape(value: string): string {
     "&": "\\&",
     "#": "\\#",
     "_": "\\_",
+    "$": "\\$",
+    "^": "\\textasciicircum{}",
+    "~": "\\textasciitilde{}",
   };
-  return clean(value).replace(/[\\{}%&#_]/g, (character) => replacements[character] ?? character);
+  return clean(value).replace(/[\\{}%&#_$^~]/g, (character) => replacements[character] ?? character);
 }
 function bibtexKey(study: Study, index: number): string {
   const firstAuthor = clean(study.authors[0] ?? "medresearch").split(/[\s,]+/)[0];
@@ -59,7 +71,17 @@ export function toBibTeX(studies: Study[]): string {
     if (study.pages) fields.push(["pages", study.pages]);
     if (study.doi) fields.push(["doi", study.doi]);
     if (study.sourceUrl) fields.push(["url", study.sourceUrl]);
-    if (/^\d+$/.test(study.pmid)) fields.push(["pmid", study.pmid]);
+    if (/^\d+$/.test(study.pmid)) {
+      fields.push(["pmid", study.pmid]);
+    } else if (/^PMCID:/i.test(study.pmid)) {
+      const rawPmcid = study.pmid.slice("PMCID:".length).trim();
+      const pmcid = rawPmcid.match(/(?:^|[/:])(PMC\d+)(?:\/|$)/i)?.[1]?.toUpperCase();
+      if (pmcid) fields.push(["pmcid", pmcid]);
+      else if (rawPmcid) fields.push(["note", "MedResearch source ID: " + study.pmid]);
+    } else if (study.pmid && !/^DOI:/i.test(study.pmid)) {
+      // Preserve non-PubMed source identity for importers that retain note fields.
+      fields.push(["note", "MedResearch source ID: " + study.pmid]);
+    }
     const body = fields.map(([key, value]) => `  ${key} = {${bibtexEscape(value)}}`).join(",\n");
     return `@article{${bibtexKey(study, index)},\n${body}\n}`;
   }).join("\n\n");

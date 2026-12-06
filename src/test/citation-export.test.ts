@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Study } from "@/lib/pubmed";
 import { toBibTeX, toRis } from "@/lib/citation-export";
+import { decodeStudy } from "@/lib/library";
 
 const study: Study = {
   pmid: "123456", title: "A study on {evidence} & outcomes", authors: ["Smith AB", "Jones CD"],
@@ -17,6 +18,8 @@ describe("citation export", () => {
     expect(ris).toContain("TI  - A study on {evidence} & outcomes");
     expect(ris).toContain("JO  - Journal of Tests");
     expect(ris).toContain("DO  - 10.1000/example");
+    expect(ris).toContain("SP  - 45");
+    expect(ris).toContain("EP  - 52");
     expect(ris).toContain("AN  - PMID: 123456");
     expect(ris).toContain("ER  - ");
   });
@@ -28,6 +31,38 @@ describe("citation export", () => {
     expect(bib).toContain("author = {Smith AB and Jones CD}");
     expect(bib).toContain("doi = {10.1000/example}");
     expect(bib).toContain("pmid = {123456}");
+    const special = toBibTeX([{ ...study, title: "Cost $5 ^ 2 ~ 10" }]);
+    expect(special).toContain(String.raw`Cost \$5 \textasciicircum{} 2 \textasciitilde{} 10`);
+  });
+
+  it("preserves PMCID and non-DOI source identifiers in BibTeX", () => {
+    const pmcidStudy = { ...study, pmid: "PMCID:PMC7654321", doi: "" };
+    const pmcidBib = toBibTeX([pmcidStudy]);
+    expect(pmcidBib).toContain("pmcid = {PMC7654321}");
+    expect(pmcidBib).not.toContain("pmid = {");
+    const pmcidUrlBib = toBibTeX([{ ...study, pmid: "PMCID:https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7654321/", doi: "" }]);
+    expect(pmcidUrlBib).toContain("pmcid = {PMC7654321}");
+    expect(pmcidUrlBib).not.toContain("pmcid = {https://");
+
+    const openAlexStudy = { ...study, pmid: "OPENALEX:W1234567890", doi: "" };
+    const openAlexBib = toBibTeX([openAlexStudy]);
+    expect(openAlexBib).toContain("note = {MedResearch source ID: OPENALEX:W1234567890}");
+  });
+
+  it("parses en-dash and em-dash page ranges without corrupting electronic article numbers", () => {
+    const enDash = toRis([{ ...study, pages: "101–109" }]);
+    expect(enDash).toContain("SP  - 101");
+    expect(enDash).toContain("EP  - 109");
+    const emDash = toRis([{ ...study, pages: "e12345" }]);
+    expect(emDash).toContain("SP  - e12345");
+    expect(emDash).not.toContain("EP  -");
+  });
+
+  it("keeps RIS fields on one line when source metadata contains line breaks", () => {
+    const ris = toRis([{ ...study, title: `First line\nTY  - BOOK`, sourceUrl: `https://example.org/a\nER  - ` }]);
+    expect(ris).toContain("TI  - First line TY - BOOK");
+    expect(ris).toContain("UR  - https://example.org/a ER -");
+    expect(ris.split("\n").every((line) => !/^TY - BOOK$|^ER - $/.test(line))).toBe(true);
   });
 
   it("returns an empty string for an empty library", () => {
@@ -53,5 +88,32 @@ describe("citation export", () => {
     expect(bib).toContain("doi = {10.1000/example}");
     expect(bib).toContain("url = {https://doi.org/10.1000/example}");
     expect(bib).not.toContain("pmid = {");
+  });
+  it("exports RIS and BibTeX from a reference restored from the saved-library JSON payload", () => {
+    const restored = decodeStudy({
+      pmid: "PMCID:PMC7654321",
+      title: study.title,
+      authors: study.authors.join("; "),
+      journal: study.journalFull,
+      publication_year: study.year,
+      abstract: "Restored abstract",
+      url: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7654321/",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        ...study,
+        pmid: "PMCID:PMC7654321",
+        source: "Europe PMC",
+        metadataSources: ["Europe PMC", "Crossref"],
+      }),
+    });
+
+    const ris = toRis([restored]);
+    const bib = toBibTeX([restored]);
+    expect(restored.pmid).toBe("PMCID:PMC7654321");
+    expect(ris).toContain("ID  - PMCID:PMC7654321");
+    expect(ris).toContain("DO  - 10.1000/example");
+    expect(ris).toContain("UR  - https://doi.org/10.1000/example");
+    expect(bib).toContain("pmcid = {PMC7654321}");
+    expect(bib).toContain("doi = {10.1000/example}");
+    expect(bib).toContain("url = {https://doi.org/10.1000/example}");
   });
 });
