@@ -39,6 +39,9 @@ describe("citation export", () => {
     const pmcidBib = toBibTeX([pmcidStudy]);
     expect(pmcidBib).toContain("pmcid = {PMC7654321}");
     expect(pmcidBib).not.toContain("pmid = {");
+    const pmcidUrlBib = toBibTeX([{ ...study, pmid: "PMCID:https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7654321/", doi: "" }]);
+    expect(pmcidUrlBib).toContain("pmcid = {PMC7654321}");
+    expect(pmcidUrlBib).not.toContain("pmcid = {https://");
 
     const openAlexStudy = { ...study, pmid: "OPENALEX:W1234567890", doi: "" };
     const openAlexBib = toBibTeX([openAlexStudy]);
