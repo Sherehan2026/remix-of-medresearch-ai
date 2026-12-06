@@ -83,13 +83,13 @@ describe("Saved PubMed records", () => {
       journal: "Journal of Recovery",
       publication_year: "2024",
       abstract: "Recovered abstract",
-      url: "https://doi.org/10.1000/recovered",
+      url: "https://doi.org/10.1000/recovered?tracking=1#section",
       notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({ pmid: "DOI:10.1000/recovered", title: null }),
     });
     expect(recovered).toMatchObject({
       pmid: "DOI:10.1000/recovered",
       doi: "10.1000/recovered",
-      sourceUrl: "https://doi.org/10.1000/recovered",
+      sourceUrl: "https://doi.org/10.1000/recovered?tracking=1#section",
     });
   });
 
