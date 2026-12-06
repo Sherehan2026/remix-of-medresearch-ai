@@ -190,6 +190,30 @@ describe("Saved PubMed records", () => {
     });
   });
 
+  it("recovers stable identifiers for legacy rows with a null PMID", () => {
+    const doiRow = decodeStudy({
+      pmid: null, title: "Legacy DOI row", authors: "Smith AB", journal: "Journal",
+      publication_year: "2022", abstract: null, notes: null,
+      url: "https://doi.org/10.1000/legacy",
+    });
+    expect(doiRow.pmid).toBe("DOI:10.1000/legacy");
+    expect(doiRow.doi).toBe("10.1000/legacy");
+
+    const pmcRow = decodeStudy({
+      pmid: null, title: "Legacy PMC row", authors: null, journal: null,
+      publication_year: null, abstract: null, notes: null,
+      url: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7654321/",
+    });
+    expect(pmcRow.pmid).toBe("PMCID:PMC7654321");
+
+    const pubmedRow = decodeStudy({
+      pmid: null, title: "Legacy PubMed row", authors: null, journal: null,
+      publication_year: null, abstract: null, notes: null,
+      url: "https://pubmed.ncbi.nlm.nih.gov/12345678/",
+    });
+    expect(pubmedRow.pmid).toBe("12345678");
+  });
+
   it("recovers DOI and source URL from database columns when saved JSON is malformed", () => {
     const recovered = decodeStudy({
       pmid: "DOI:10.1000/recovered",
