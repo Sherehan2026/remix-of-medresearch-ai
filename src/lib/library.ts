@@ -5,6 +5,7 @@ import type { Study } from "./pubmed";
 const listeners = new Set<() => void>();
 let cache: Study[] = [];
 let loaded = false;
+let loadError: string | null = null;
 let loading: Promise<void> | null = null;
 let loadVersion = 0;
 const EMPTY: Study[] = [];
@@ -25,7 +26,7 @@ async function loadSaved() {
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (version !== loadVersion) return;
-  if (!auth.user) { cache = []; loaded = true; emit(); return; }
+  if (!auth.user) { cache = []; loadError = null; loaded = true; emit(); return; }
   const { data, error } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
   if (error) throw error;
   // A slower response from a previous account must never overwrite the current account cache.
@@ -34,14 +35,15 @@ async function loadSaved() {
   if (currentAuthError) throw currentAuthError;
   if (version !== loadVersion || currentAuth.user?.id !== auth.user.id) return;
   cache = (data ?? []).map(decodeStudy).filter((study) => study.pmid);
+  loadError = null;
   loaded = true;
   emit();
 }
 function ensureLoaded() {
-  if (!loaded && !loading) loading = loadSaved().catch((error) => { console.error("[MedResearch] Could not load saved studies:", error); }).finally(() => { loading = null; });
+  if (!loaded && !loading) loading = loadSaved().catch((error) => { loadError = error instanceof Error ? error.message : "Could not load saved references."; console.error("[MedResearch] Could not load saved studies:", error); emit(); }).finally(() => { loading = null; });
   return loading ?? Promise.resolve();
 }
-export function useSaved() {
+export function useSavedStatus() {\n  return useSyncExternalStore(\n    (listener) => {\n      listeners.add(listener);\n      void ensureLoaded();\n      return () => { listeners.delete(listener); };\n    },\n    () => loadError,\n    () => null,\n  );\n}\n\nexport function useSaved() {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
