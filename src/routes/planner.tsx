@@ -12,8 +12,8 @@ function validPlan(value: unknown): value is Plan {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   return ["p", "i", "c", "o"].every((key) => typeof item[key] === "string" && (item[key] as string).length <= 2000)
-    && Array.isArray(item.objectives) && item.objectives.length >= 1 && item.objectives.length <= 30
-    && item.objectives.every((objective) => typeof objective === "string" && objective.length <= 1000);
+    && Array.isArray(item["objectives"]) && item["objectives"].length >= 1 && item["objectives"].length <= 30
+    && item["objectives"].every((objective) => typeof objective === "string" && objective.length <= 1000);
 }
 type Plan = { p: string; i: string; c: string; o: string; objectives: string[] };
 type Project = { id: string; title: string; description: string | null; query: string | null; created_at: string | null };
