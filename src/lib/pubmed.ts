@@ -486,8 +486,14 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   const recordsToMerge = records.filter((record) => {
     const identifier = record.pmid.trim();
     if (!/^DOI:/i.test(identifier)) return true;
-    const doiAlias = "doi:" + normalizedDoi(identifier.slice(4));
-    return !conflictingDoiAliases.has(doiAlias);
+    const identifierDoiAlias = "doi:" + normalizedDoi(identifier.slice(4));
+    const recordDoi = normalizedDoi(record.doi);
+    const recordDoiAlias = isValidNormalizedDoi(recordDoi) ? "doi:" + recordDoi : "";
+    // Provider records may carry the DOI both as their synthetic PMID and
+    // as the DOI field. Check both representations before retaining a
+    // DOI-only publication, regardless of source-specific formatting.
+    return !conflictingDoiAliases.has(identifierDoiAlias) &&
+      (!recordDoiAlias || !conflictingDoiAliases.has(recordDoiAlias));
   });
 
   // Process verified PMID records first. DOI/PMCID-only records are then
