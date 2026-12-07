@@ -21,6 +21,14 @@ describe("Crossref enrichment availability", () => {
     expect(getCrossrefEnrichmentStatus(2, 4)).toBe("partial");
   });
 
+  it("reports partial enrichment when only the capped subset of DOI candidates was attempted", () => {
+    expect(getCrossrefEnrichmentStatus(10, 10, 24)).toBe("partial");
+  });
+
+  it("reports complete enrichment when all candidates fit within the cap and succeed", () => {
+    expect(getCrossrefEnrichmentStatus(10, 10, 10)).toBe("ok");
+  });
+
   it("reports complete success when every attempted DOI lookup succeeds", () => {
     expect(getCrossrefEnrichmentStatus(4, 4)).toBe("ok");
   });
