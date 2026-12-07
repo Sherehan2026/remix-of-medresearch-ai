@@ -438,9 +438,29 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
 export function mergeStudiesByIdentity(records: Study[]): Study[] {
   const merged = new Map<string, Study>();
   const aliases = new Map<string, string>();
-  // A shared secondary identifier is unsafe after it appears on records
-  // with different verified PMIDs (for example, a reused DOI).
+  // A secondary identifier is unsafe when records for the same verified
+  // PMID disagree about its value. Detect this across the full input before
+  // merging so source order cannot decide which DOI/PMCID survives.
   const ambiguousAliases = new Set<string>();
+  const secondaryAliasesByPmid = new Map<string, Map<string, Set<string>>>();
+  for (const record of records) {
+    if (!/^\\d+$/.test(record.pmid)) continue;
+    const byPrefix = secondaryAliasesByPmid.get(record.pmid) ?? new Map<string, Set<string>>();
+    for (const key of studyIdentityKeys(record)) {
+      const prefix = key.startsWith("doi:") ? "doi:" : key.startsWith("pmcid:") ? "pmcid:" : "";
+      if (!prefix) continue;
+      const values = byPrefix.get(prefix) ?? new Set<string>();
+      values.add(key);
+      byPrefix.set(prefix, values);
+    }
+    secondaryAliasesByPmid.set(record.pmid, byPrefix);
+  }
+  for (const byPrefix of secondaryAliasesByPmid.values()) {
+    for (const values of byPrefix.values()) {
+      if (values.size > 1) for (const value of values) ambiguousAliases.add(value);
+    }
+  }
+
   // Process verified PMID records first. DOI/PMCID-only records are then
   // attached only when their aliases resolve unambiguously, making results
   // independent of source response order.
