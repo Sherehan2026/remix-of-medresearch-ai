@@ -24,6 +24,8 @@ export type Study = {
   source?: "PubMed" | "Europe PMC" | "OpenAlex" | "Crossref";
   sourceUrl?: string;
   metadataSources?: string[];
+  /** Provider record retained separately because its DOI conflicts with a verified PMID association. */
+  identityStatus?: "unresolved";
 };
 
 export function studyIdentifierLabel(study: Study): string {
@@ -480,21 +482,8 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     }
   }
 
-  // Remove DOI-only provider records whose DOI is already known to conflict
-  // across records sharing one verified PMID. Filter before sorting/merging so
-  // such records cannot survive as standalone publications.
-  const recordsToMerge = records.filter((record) => {
-    const identifier = record.pmid.trim();
-    if (!/^DOI:/i.test(identifier)) return true;
-    const identifierDoiAlias = "doi:" + normalizedDoi(identifier.slice(4));
-    const recordDoi = normalizedDoi(record.doi);
-    const recordDoiAlias = isValidNormalizedDoi(recordDoi) ? "doi:" + recordDoi : "";
-    // Provider records may carry the DOI both as their synthetic PMID and
-    // as the DOI field. Check both representations before retaining a
-    // DOI-only publication, regardless of source-specific formatting.
-    return !conflictingDoiAliases.has(identifierDoiAlias) &&
-      (!recordDoiAlias || !conflictingDoiAliases.has(recordDoiAlias));
-  });
+  // Preserve conflicting DOI-only records as unresolved audit records.
+  const recordsToMerge = records;
 
   // Process verified PMID records first. DOI/PMCID-only records are then
   // attached only when their aliases resolve unambiguously, making results
@@ -517,7 +506,15 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
         keys.some((key) => conflictingDoiAliases.has(key)) ||
         (keys.length > 0 && keys.every((key) => ambiguousAliases.has(key)))
       )
-    ) continue;
+    ) {
+      incoming.identityStatus = "unresolved";
+      const baseKey = "unresolved:" + (incoming.source ?? "Unknown") + ":" + (doiOnlyIdentifier || keys.join("|")) + ":" + incoming.title;
+      let uniqueKey = baseKey;
+      let suffix = 2;
+      while (merged.has(uniqueKey)) uniqueKey = baseKey + ":" + suffix++;
+      merged.set(uniqueKey, incoming);
+      continue;
+    }
     let matches = [...new Set(keys
       .filter((key) => !ambiguousAliases.has(key))
       .map((key) => aliases.get(key))
