@@ -1,3 +1,5 @@
+import { getCrossrefEnrichmentStatus } from "./search-status";
+
 // Multi-source literature search: PubMed, Europe PMC and OpenAlex, with DOI metadata enrichment from Crossref.
 const BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
 const TOOL = "tool=medresearch-ai";
@@ -36,7 +38,7 @@ export type SearchResult = {
   europePmcTotal: number;
   openAlexTotal: number;
   crossrefTotal: number;
-  sourceStatus: { pubmed: "ok" | "error"; europePmc: "ok" | "error"; openAlex: "ok" | "error"; crossrefSearch: "ok" | "error"; crossref: "ok" | "partial" | "unavailable" };
+  sourceStatus: { pubmed: "ok" | "error"; europePmc: "ok" | "error"; openAlex: "ok" | "error"; crossrefSearch: "ok" | "error"; crossref: "ok" | "partial" | "unavailable" | "not-needed" };
   sourceErrors?: { pubmed?: string; europePmc?: string; openAlex?: string; crossrefSearch?: string };
 };
 
@@ -439,7 +441,7 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
     total: Math.max(pubmed.total, europeResult?.total ?? 0, openAlexResult?.total ?? 0, crossrefResult?.total ?? 0), studies, usedTerm: used, broadened: used !== term,
     pubmedTotal: pubmed.total, europePmcTotal: europeResult?.total ?? 0, openAlexTotal: openAlexResult?.total ?? 0, crossrefTotal: crossrefResult?.total ?? 0,
     sourceStatus: { pubmed: pubmedError ? "error" : "ok", europePmc: europeResult ? "ok" : "error", openAlex: openAlexResult ? "ok" : "error", crossrefSearch: crossrefResult ? "ok" : "error",
-      crossref: crossref.success === 0 ? (crossref.attempted === 0 ? "unavailable" : "partial") : crossref.success === crossref.attempted ? "ok" : "partial" },
+      crossref: getCrossrefEnrichmentStatus(crossref.success, crossref.attempted) },
     sourceErrors: { ...(pubmedError ? { pubmed: pubmedError } : {}), ...(europePmcError ? { europePmc: europePmcError } : {}), ...(openAlexError ? { openAlex: openAlexError } : {}), ...(crossrefSearchError ? { crossrefSearch: crossrefSearchError } : {}) },
   };
 }
