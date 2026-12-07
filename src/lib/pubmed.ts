@@ -536,6 +536,16 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     if (target) mergeStudyMetadata(target, incoming);
     else { target = incoming; canonicalKey = incoming.pmid; }
 
+    // Metadata merging must not re-introduce a DOI that was quarantined above.
+    // Keep the publication record, but expose no resolver link for an ambiguous DOI.
+    const targetDoiKey = normalizedDoi(target.doi);
+    if (targetDoiKey && ambiguousAliases.has("doi:" + targetDoiKey)) {
+      target.doi = "";
+      if (target.sourceUrl && /^https?:\/\/doi\.org\//i.test(target.sourceUrl)) {
+        target.sourceUrl = "";
+      }
+    }
+
     if (/^\d+$/.test(target.pmid)) canonicalKey = target.pmid;
     for (const [alias, value] of aliases) if (matches.includes(value)) aliases.set(alias, canonicalKey);
     for (const [key, value] of merged) {
