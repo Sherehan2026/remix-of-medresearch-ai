@@ -91,7 +91,11 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
     );
 
     const { data, error } = await supabase.auth.getClaims(token);
-    if (error || !data?.claims) {
+    if (error) {
+      const providerStatus = typeof error.status === "number" ? error.status : 503;
+      throw authFailure("Authentication could not be verified. Please try again.", providerStatus === 401 || providerStatus === 403 ? 401 : 503);
+    }
+    if (!data?.claims) {
       throw authFailure("Unauthorized.", 401);
     }
 
