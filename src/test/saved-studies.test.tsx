@@ -4,17 +4,17 @@ import { StudyCard } from "@/components/StudyCard";
 import { decodeStudy, removeSaved, retrySavedLoad, toggleSaved, useSaved, useSavedLoaded, useSavedStatus } from "@/lib/library";
 import type { Study } from "@/lib/pubmed";
 
-const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, nextOrderError: false, authListener: null as null | ((event: string, session: any) => void), authSubscribeCount: 0, authActiveCount: 0, maxAuthActiveCount: 0, authUserId: "test-user", nextOrderPromise: null as null | Promise<{ data: Array<Record<string, unknown>>; error: null }>, orderCallCount: 0, pendingOrderResolve: null as null | ((value: { data: Array<Record<string, unknown>>; error: null }) => void), nextInsertPromise: null as null | Promise<{ error: null }>, insertCallCount: 0, nextDeletePromise: null as null | Promise<{ error: null }>, deleteCallCount: 0 }));
+const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, nextOrderError: false, authListener: null as null | ((event: string, session: unknown) => void), authSubscribeCount: 0, authActiveCount: 0, maxAuthActiveCount: 0, authUserId: "test-user", nextOrderPromise: null as null | Promise<{ data: Array<Record<string, unknown>>; error: null }>, orderCallCount: 0, pendingOrderResolve: null as null | ((value: { data: Array<Record<string, unknown>>; error: null }) => void), nextInsertPromise: null as null | Promise<{ error: null }>, insertCallCount: 0, nextDeletePromise: null as null | Promise<{ error: null }>, deleteCallCount: 0 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: {
       getUser: vi.fn(async () => ({ data: { user: { id: mockState.authUserId } }, error: null })),
-      onAuthStateChange: vi.fn((callback: (event: string, session: any) => void) => { mockState.authSubscribeCount++; mockState.authActiveCount++; mockState.maxAuthActiveCount = Math.max(mockState.maxAuthActiveCount, mockState.authActiveCount); mockState.authListener = callback; return { data: { subscription: { unsubscribe: vi.fn(() => { mockState.authActiveCount--; }) } } }; }),
+      onAuthStateChange: vi.fn((callback: (event: string, session: unknown) => void) => { mockState.authSubscribeCount++; mockState.authActiveCount++; mockState.maxAuthActiveCount = Math.max(mockState.maxAuthActiveCount, mockState.authActiveCount); mockState.authListener = callback; return { data: { subscription: { unsubscribe: vi.fn(() => { mockState.authActiveCount--; }) } } }; }),
     },
     from: vi.fn(() => {
       const filters: Array<[string, unknown]> = [];
       let deleting = false;
-      const query: any = {
+      const query: Record<string, (...args: never[]) => unknown> = {
         select() { return this; },
         eq(column: string, value: unknown) { filters.push([column, value]); return this; },
         order() { mockState.orderCallCount++; if (mockState.nextOrderPromise) { const pending = mockState.nextOrderPromise; mockState.nextOrderPromise = null; return pending; } if (mockState.nextOrderError) { mockState.nextOrderError = false; return Promise.resolve({ data: null, error: { message: "temporary network failure" } }); } return Promise.resolve({ data: mockState.rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: null }); },
