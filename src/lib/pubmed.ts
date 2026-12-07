@@ -453,6 +453,32 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       .map((key) => aliases.get(key))
       .filter((key): key is string => Boolean(key)))];
 
+    // A stable PMID can still arrive with conflicting secondary identifiers.
+    // Keep the PMID record, but quarantine conflicting DOI/PMCID aliases so a
+    // later identifier-only record cannot be attached to the wrong publication.
+    if (incomingPmid) {
+      for (const match of matches) {
+        const existing = merged.get(match);
+        if (!existing || existing.pmid !== incomingPmid) continue;
+        const existingKeys = [...aliases.entries()]
+          .filter(([, owner]) => owner === match)
+          .map(([key]) => key);
+        for (const prefix of ["doi:", "pmcid:"]) {
+          const existingAliases = existingKeys.filter((key) => key.startsWith(prefix));
+          const incomingAliases = keys.filter((key) => key.startsWith(prefix));
+          if (
+            existingAliases.length &&
+            incomingAliases.length &&
+            !incomingAliases.some((key) => existingAliases.includes(key))
+          ) {
+            for (const key of [...existingAliases, ...incomingAliases]) {
+              ambiguousAliases.add(key);
+              aliases.delete(key);
+            }
+          }
+        }
+      }
+    }
 
     const matchedPmids = new Set(matches
       .map((match) => merged.get(match)?.pmid ?? "")
