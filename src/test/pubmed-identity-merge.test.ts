@@ -199,6 +199,23 @@ describe("publication identity merging", () => {
     expect(merged[0]?.metadataSources).toEqual(expect.arrayContaining(["Europe PMC", "Crossref", "OpenAlex", "PubMed"]));
   });
 
+  it("quarantines conflicting DOI aliases attached to the same PMID", () => {
+    const samePmidDifferentDoi = [
+      record("123", "10.1000/first", "PubMed"),
+      record("123", "10.1000/second", "Europe PMC"),
+      record("DOI:10.1000/first", "10.1000/first", "Crossref"),
+      record("DOI:10.1000/second", "10.1000/second", "OpenAlex"),
+    ];
+
+    for (const records of [samePmidDifferentDoi, [...samePmidDifferentDoi].reverse()]) {
+      const merged = mergeStudiesByIdentity(records);
+      expect(merged).toHaveLength(1);
+      expect(merged[0]?.pmid).toBe("123");
+      expect(merged[0]?.metadataSources).not.toContain("Crossref");
+      expect(merged[0]?.metadataSources).not.toContain("OpenAlex");
+    }
+  });
+
   it("does not merge different verified PMIDs through a shared DOI", () => {
     const merged = mergeStudiesByIdentity([
       record("111", "10.1000/reused"),
