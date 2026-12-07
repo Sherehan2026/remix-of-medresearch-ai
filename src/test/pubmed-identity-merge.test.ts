@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, type Study } from "@/lib/pubmed";
 
 function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "PubMed"): Study {
   return {
@@ -37,6 +37,64 @@ describe("Crossref enrichment identity validation", () => {
     expect(isMatchingCrossrefWork(study, { title: "A Reliable Clinical Study" })).toBe(false);
     expect(isMatchingCrossrefWork(study, { DOI: "10.1000/ABC" })).toBe(false);
     expect(isMatchingCrossrefWork(study, { DOI: "", title: "A Reliable Clinical Study" })).toBe(false);
+  });
+});
+
+describe("safe Crossref metadata application", () => {
+  it("fills missing bibliographic fields without overwriting verified source values", () => {
+    const study: Study = {
+      ...record("123", "10.1000/ABC"),
+      title: "A Reliable Clinical Study",
+      journal: "Verified Journal",
+      year: "2022",
+      volume: "",
+      issue: "",
+      pages: "",
+    };
+    const applied = applyCrossrefWorkMetadata(study, {
+      DOI: "10.1000/abc",
+      title: "A Reliable Clinical Study",
+      volume: "12",
+      issue: "3",
+      page: "45-52",
+      "container-title": ["Crossref Journal"],
+      published: { "date-parts": [[2024, 5, 1]] },
+    });
+
+    expect(applied).toBe(true);
+    expect(study.journal).toBe("Verified Journal");
+    expect(study.year).toBe("2022");
+    expect(study.volume).toBe("12");
+    expect(study.issue).toBe("3");
+    expect(study.pages).toBe("45-52");
+    expect(study.metadataSources).toContain("Crossref");
+  });
+
+  it("does not mutate any study field when DOI or title identity fails", () => {
+    const study = record("123", "10.1000/ABC");
+    study.title = "A Reliable Clinical Study";
+    const before = JSON.stringify(study);
+    const applied = applyCrossrefWorkMetadata(study, {
+      DOI: "10.1000/wrong",
+      title: "A Reliable Clinical Study",
+      volume: "99",
+      issue: "8",
+      page: "1-9",
+    });
+
+    expect(applied).toBe(false);
+    expect(JSON.stringify(study)).toBe(before);
+  });
+
+  it("uses article number when page range is absent", () => {
+    const study = record("123", "10.1000/ABC");
+    study.title = "A Reliable Clinical Study";
+    expect(applyCrossrefWorkMetadata(study, {
+      DOI: "10.1000/ABC",
+      title: "A Reliable Clinical Study",
+      "article-number": "e12345",
+    })).toBe(true);
+    expect(study.pages).toBe("e12345");
   });
 });
 
