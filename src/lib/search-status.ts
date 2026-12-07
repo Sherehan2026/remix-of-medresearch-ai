@@ -20,3 +20,9 @@ export function areAllSearchProvidersUnavailable(status: SearchProviderStatus): 
     && status.openAlex === "error"
     && status.crossrefSearch === "error";
 }
+
+export function getSearchProviderStatusLabel(status: SearchProviderStatus[keyof SearchProviderStatus], total: number): string {
+  if (status === "error") return "Unavailable";
+  if (status === "partial") return `Partial · ${total.toLocaleString()} results`;
+  return `Connected · ${total.toLocaleString()} results`;
+}
