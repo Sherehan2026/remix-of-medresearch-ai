@@ -348,7 +348,7 @@ function normalizedPmcid(value: string): string {
   // Accept a bare PMCID or a PMCID as a complete URL path segment.
   // Do not extract PMC digits from arbitrary malformed text.
   const match = trimmed.match(/(?:^|[/:])(PMC\d+)(?:\/|$)/i);
-  return match ? match[1].toUpperCase() : trimmed.toUpperCase();
+  return match?.[1]?.toUpperCase() ?? trimmed.toUpperCase();
 }
 
 function isValidNormalizedDoi(value: string): boolean {
