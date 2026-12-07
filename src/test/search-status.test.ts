@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areAllSearchProvidersUnavailable, type SearchProviderStatus } from "@/lib/search-status";
+import { areAllSearchProvidersUnavailable, getCrossrefEnrichmentStatus, type SearchProviderStatus } from "@/lib/search-status";
 
 const healthy: SearchProviderStatus = {
   pubmed: "ok",
@@ -7,6 +7,24 @@ const healthy: SearchProviderStatus = {
   openAlex: "ok",
   crossrefSearch: "ok",
 };
+
+describe("Crossref enrichment availability", () => {
+  it("does not call enrichment unavailable when no DOI candidates exist", () => {
+    expect(getCrossrefEnrichmentStatus(0, 0)).toBe("not-needed");
+  });
+
+  it("reports an outage when all attempted DOI lookups fail", () => {
+    expect(getCrossrefEnrichmentStatus(0, 4)).toBe("unavailable");
+  });
+
+  it("reports partial success only when some DOI lookups succeed", () => {
+    expect(getCrossrefEnrichmentStatus(2, 4)).toBe("partial");
+  });
+
+  it("reports complete success when every attempted DOI lookup succeeds", () => {
+    expect(getCrossrefEnrichmentStatus(4, 4)).toBe("ok");
+  });
+});
 
 describe("search provider availability", () => {
   it("reports an outage only when every search provider is unavailable", () => {
