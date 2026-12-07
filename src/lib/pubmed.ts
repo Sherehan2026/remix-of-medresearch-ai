@@ -81,6 +81,12 @@ async function esearch(term: string, start: number, max: number) {
   return { ids: (data?.esearchresult?.idlist ?? []) as string[], total: Number(data?.esearchresult?.count ?? 0) };
 }
 
+/** Counts requested PubMed IDs whose individual records were absent from the XML response. */
+export function countMissingPubMedDetails(expectedIds: readonly string[], studies: readonly Study[]): number {
+  const returnedIds = new Set(studies.map((study) => study.pmid).filter(Boolean));
+  return new Set(expectedIds).size - [...new Set(expectedIds)].filter((id) => returnedIds.has(id)).length;
+}
+
 async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
   if (!ids.length) return [];
   const res = await fetchWithTimeout(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`);
@@ -440,6 +446,10 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
     searchOpenAlex(term, 0, windowLimit).catch((error) => { openAlexError = error instanceof Error ? error.message : "OpenAlex request failed."; return null; }),
     searchCrossref(term, 0, windowLimit).catch((error) => { crossrefSearchError = error instanceof Error ? error.message : "Crossref request failed."; return null; }),
   ]);
+  const missingPubMedDetails = countMissingPubMedDetails(pubmed.ids, pubmedStudies);
+  if (missingPubMedDetails > 0 && !pubmedError) {
+    pubmedError = `PubMed returned details for ${pubmedStudies.length} of ${new Set(pubmed.ids).size} requested records; ${missingPubMedDetails} record(s) were unavailable.`;
+  }
   const sourceWindows = [
     pubmedStudies,
     europeResult?.studies ?? [],
@@ -448,6 +458,7 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
   ];
   const sourceWindowMayHaveMore = Boolean(
     (pubmed.total > pubmed.ids.length)
+    || (missingPubMedDetails > 0)
     || (europeResult && europeResult.total > europeResult.studies.length)
     || (openAlexResult && openAlexResult.total > openAlexResult.studies.length)
     || (crossrefResult && crossrefResult.total > crossrefResult.studies.length),
