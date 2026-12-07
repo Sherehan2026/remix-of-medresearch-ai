@@ -238,7 +238,7 @@ async function searchCrossref(term: string, start: number, max: number) {
       const dateParts = r.published?.["date-parts"]?.[0] ?? r["published-print"]?.["date-parts"]?.[0] ?? r["published-online"]?.["date-parts"]?.[0] ?? [];
       const abstract = String(r.abstract ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
       return {
-        pmid: "DOI:" + doi, title: String(r.title[0]), authors,
+        pmid: "DOI:" + doi, title: String(r.title?.[0] ?? ""), authors,
         journal: String(r["container-title"]?.[0] ?? ""), journalFull: String(r["container-title"]?.[0] ?? ""),
         year: String(dateParts[0] ?? ""), volume: String(r.volume ?? ""), issue: String(r.issue ?? ""),
         pages: String(r.page ?? r["article-number"] ?? ""), doi,
