@@ -232,6 +232,19 @@ async function searchOpenAlex(term: string, start: number, max: number) {
   return { total: Number(data?.meta?.count ?? 0), studies };
 }
 
+/** Accept Crossref enrichment only when both the requested DOI and publication title match. */
+export function isMatchingCrossrefWork(
+  study: Pick<Study, "doi" | "title">,
+  work: { DOI?: unknown; title?: unknown },
+): boolean {
+  if (typeof work.DOI !== "string" || typeof work.title !== "string") return false;
+  const requestedDoi = normalizedDoi(study.doi);
+  const returnedDoi = normalizedDoi(work.DOI);
+  if (!requestedDoi || returnedDoi !== requestedDoi) return false;
+  const normalizeTitle = (value: string) => value.toLowerCase().replace(/[^\\p{L}\\p{N}]/gu, "");
+  return Boolean(normalizeTitle(study.title)) && normalizeTitle(work.title) === normalizeTitle(study.title);
+}
+
 async function enrichFromCrossref(studies: Study[]) {
   const candidates = studies.filter((s) => s.doi).slice(0, 10);
   let success = 0;
@@ -241,9 +254,7 @@ async function enrichFromCrossref(studies: Study[]) {
       if (!res.ok) return;
       const work = (await res.json())?.message;
       if (!work || !Array.isArray(work.title) || !work.title[0]) return;
-      const crossrefTitle = String(work.title[0]).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-      const sourceTitle = study.title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-      if (crossrefTitle !== sourceTitle) return; // DOI lookup must agree with the publication title.
+      if (!isMatchingCrossrefWork(study, { DOI: work.DOI, title: String(work.title[0]) })) return;
       study.volume ||= String(work.volume ?? "");
       study.issue ||= String(work.issue ?? "");
       study.pages ||= String(work.page ?? work["article-number"] ?? "");
