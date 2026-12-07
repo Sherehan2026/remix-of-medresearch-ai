@@ -21,8 +21,8 @@ export function toRis(studies: Study[]): string {
       // RIS uses separate start/end page fields for ranged pagination.
       const pageRange = clean(study.pages).match(/^(.+?)\s*[-–—]\s*(.+)$/);
       if (pageRange) {
-        lines.push(`SP  - ${risValue(pageRange[1])}`);
-        lines.push(`EP  - ${risValue(pageRange[2])}`);
+        lines.push(`SP  - ${risValue(pageRange[1] ?? "")}`);
+        lines.push(`EP  - ${risValue(pageRange[2] ?? "")}`);
       } else {
         lines.push(`SP  - ${risValue(study.pages)}`);
       }
@@ -53,7 +53,7 @@ function bibtexEscape(value: string): string {
 }
 function bibtexKey(study: Study, index: number): string {
   const firstAuthor = clean(study.authors[0] ?? "medresearch").split(/[\s,]+/)[0];
-  const author = firstAuthor.replace(/[^\p{L}\p{N}]/gu, "") || "medresearch";
+  const author = (firstAuthor ?? "medresearch").replace(/[^\p{L}\p{N}]/gu, "") || "medresearch";
   const year = study.year.replace(/[^\d]/g, "") || "nd";
   const titleWord = clean(study.title).split(/\s+/)[0]?.replace(/[^\p{L}\p{N}]/gu, "") || "study";
   return `${author}${year}${titleWord}${index + 1}`;
