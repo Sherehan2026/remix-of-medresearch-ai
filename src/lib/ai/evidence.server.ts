@@ -13,10 +13,17 @@ EVERY agreement, disagreement, limitation and clinical implication needs sources
 export async function runEvidenceAnalysis(apiKey: string, studies: EvidenceStudy[], signal: AbortSignal) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   // Workspace credit/provider blocks apply to both AI features. Configuration/resource blocks are feature-specific.
-  const { data: block, error: readError } = await supabaseAdmin.from("ai_access_blocks").select("status,message")
+  const { data: block, error: readError } = await supabaseAdmin.from("ai_access_blocks").select("status")
     .or("feature.eq.evidence-analysis,status.eq.402,status.eq.403").limit(1).maybeSingle();
   if (readError) return { ok: false as const, status: 503, message: "AI availability could not be checked. The original study comparison is still available." };
-  if (block) return { ok: false as const, status: block.status, message: block.message };
+  if (block) {
+    const message = block.status === 402
+      ? "The AI provider has no available credits. The original research data remain available."
+      : block.status === 401 || block.status === 403
+        ? "The AI provider denied access. The original research data remain available."
+        : "The requested AI model or service is unavailable. The original research data remain available.";
+    return { ok: false as const, status: block.status, message };
+  }
   if (signal.aborted) return { ok: false as const, status: 499, message: "Analysis stopped. Saved studies are unchanged." };
   const run = createLovableAiGatewayRunIdFetch();
   // Adapted from the Responses SDK helper; the existing PICO client and model remain unchanged.
@@ -45,18 +52,14 @@ export async function runEvidenceAnalysis(apiKey: string, studies: EvidenceStudy
     let message = "The AI did not return a verifiable analysis. The original study comparison is still available.";
     if (APICallError.isInstance(error)) {
       status = error.statusCode ?? 500;
-      try {
-        const body = JSON.parse(error.responseBody ?? "{}");
-        // Provider response bodies are untrusted and may contain internal details.
-        // Keep user-facing errors stable; status codes retain the actionable category.
-        message = status === 402
-          ? "The AI provider has no available credits. The original research data remain available."
-          : status === 401 || status === 403
-            ? "The AI provider denied access. The original research data remain available."
-            : status === 404
-              ? "The requested AI model or service is unavailable. The original research data remain available."
-              : "The AI service could not complete this request. The original research data remain available.";
-      } catch { /* Never display raw provider bodies. */ }
+      // Provider response bodies are untrusted; never expose their contents.
+      message = status === 402
+        ? "The AI provider has no available credits. The original research data remain available."
+        : status === 401 || status === 403
+          ? "The AI provider denied access. The original research data remain available."
+          : status === 404
+            ? "The requested AI model or service is unavailable. The original research data remain available."
+            : "The AI service could not complete this request. The original research data remain available.";
       if ([401, 402, 403, 404].includes(status)) {
         const { error: saveError } = await supabaseAdmin.from("ai_access_blocks").upsert({ feature: "evidence-analysis", status, message });
         if (saveError) console.error("Unable to persist evidence AI access block", saveError.code);
