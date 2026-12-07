@@ -244,7 +244,7 @@ async function searchCrossref(term: string, start: number, max: number) {
         pages: String(r.page ?? r["article-number"] ?? ""), doi,
         abstract: abstract ? [{ label: "", text: abstract }] : [],
         pubTypes: [String(r.type ?? "journal-article")], source: "Crossref" as const,
-        sourceUrl: String(r.URL ?? ("https://doi.org/" + encodeURIComponent(doi))), metadataSources: ["Crossref"],
+        sourceUrl: String(r.URL ?? (buildDoiResolverUrl(doi))), metadataSources: ["Crossref"],
       };
     });
   return { total: Number(data?.message?.["total-results"] ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
@@ -279,7 +279,7 @@ async function searchOpenAlex(term: string, start: number, max: number) {
         year: String(r.publication_year ?? ""), volume: String(r.biblio?.volume ?? ""),
         issue: String(r.biblio?.issue ?? ""), pages: String(r.biblio?.first_page ?? ""),
         doi, abstract: abstractText ? [{ label: "", text: abstractText }] : [], pubTypes: [String(r.type ?? "Article")],
-        source: "OpenAlex" as const, sourceUrl: rawPmid ? "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" : doi ? "https://doi.org/" + encodeURIComponent(doi) : String(r.id ?? ""), metadataSources: ["OpenAlex"],
+        source: "OpenAlex" as const, sourceUrl: rawPmid ? "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" : doi ? buildDoiResolverUrl(doi) : String(r.id ?? ""), metadataSources: ["OpenAlex"],
       };
     });
   return { total: Number(data?.meta?.count ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
