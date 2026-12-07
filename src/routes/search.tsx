@@ -6,7 +6,7 @@ import { AlertCircle, Loader2, Search } from "lucide-react";
 import { searchPubMed } from "@/lib/pubmed";
 import { StudyCard } from "@/components/StudyCard";
 import { PageHeader } from "@/components/AppShell";
-import { areAllSearchProvidersUnavailable } from "@/lib/search-status";
+import { areAllSearchProvidersUnavailable, getSearchProviderStatusLabel } from "@/lib/search-status";
 
 const PAGE = 10;
 const SEARCH_WINDOW = 100;
@@ -94,7 +94,7 @@ function SearchPage() {
           </p>
           <div className="mb-4 rounded-md border p-3 text-xs text-muted-foreground">
             <p className="font-medium text-foreground">Source checks</p>
-            <p>PubMed: {data.sourceStatus.pubmed === "ok" ? `Connected · ${data.pubmedTotal.toLocaleString()} results` : "Unavailable"} · Europe PMC: {data.sourceStatus.europePmc === "ok" ? `Connected · ${data.europePmcTotal.toLocaleString()} results` : "Unavailable"} · OpenAlex: {data.sourceStatus.openAlex === "ok" ? `Connected · ${data.openAlexTotal.toLocaleString()} results` : "Unavailable"} · Crossref search: {data.sourceStatus.crossrefSearch === "ok" ? `Connected · ${data.crossrefTotal.toLocaleString()} results` : "Unavailable"} · DOI enrichment: {data.sourceStatus.crossref === "ok" ? "Complete" : data.sourceStatus.crossref === "partial" ? "Partial" : data.sourceStatus.crossref === "not-needed" ? "Not needed · no DOI candidates" : "Unavailable"}</p>
+            <p>PubMed: {getSearchProviderStatusLabel(data.sourceStatus.pubmed, data.pubmedTotal)} · Europe PMC: {getSearchProviderStatusLabel(data.sourceStatus.europePmc, data.europePmcTotal)} · OpenAlex: {getSearchProviderStatusLabel(data.sourceStatus.openAlex, data.openAlexTotal)} · Crossref search: {getSearchProviderStatusLabel(data.sourceStatus.crossrefSearch, data.crossrefTotal)} · DOI enrichment: {data.sourceStatus.crossref === "ok" ? "Complete" : data.sourceStatus.crossref === "partial" ? "Partial" : data.sourceStatus.crossref === "not-needed" ? "Not needed · no DOI candidates" : "Unavailable"}</p>
             {data.sourceErrors && Object.keys(data.sourceErrors).length > 0 && (
               <ul className="mt-2 space-y-1 text-destructive">
                 {Object.entries(data.sourceErrors).map(([source, message]) => (
