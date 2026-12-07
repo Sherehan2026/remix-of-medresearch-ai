@@ -26,3 +26,15 @@ export function getSearchProviderStatusLabel(status: SearchProviderStatus[keyof 
   if (status === "partial") return `Partial · ${total.toLocaleString()} results`;
   return `Connected · ${total.toLocaleString()} results`;
 }
+
+/** Classifies a successful provider response as partial when fewer valid records than expected were returned. */
+export function getProviderResponseStatus(
+  available: boolean,
+  returnedRecords: number,
+  reportedTotal: number,
+  providerLimit: number,
+): SearchProviderStatus[keyof SearchProviderStatus] {
+  if (!available) return "error";
+  const expectedInWindow = Math.min(Math.max(0, reportedTotal), Math.max(0, providerLimit));
+  return returnedRecords < expectedInWindow ? "partial" : "ok";
+}
