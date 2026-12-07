@@ -444,7 +444,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   const ambiguousAliases = new Set<string>();
   const secondaryAliasesByPmid = new Map<string, Map<string, Set<string>>>();
   for (const record of records) {
-    if (!/^\\d+$/.test(record.pmid)) continue;
+    if (!/^\d+$/.test(record.pmid)) continue;
     const byPrefix = secondaryAliasesByPmid.get(record.pmid) ?? new Map<string, Set<string>>();
     for (const key of studyIdentityKeys(record)) {
       const prefix = key.startsWith("doi:") ? "doi:" : key.startsWith("pmcid:") ? "pmcid:" : "";
