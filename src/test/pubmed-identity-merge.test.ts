@@ -178,6 +178,14 @@ describe("publication identity merging", () => {
     expect(merged).toHaveLength(2);
   });
 
+  it("does not merge malformed DOI identifiers after URL-prefix normalization", () => {
+    const merged = mergeStudiesByIdentity([
+      record("DOI:https://doi.org/not-a-valid-doi", "", "Crossref"),
+      record("DOI:not-a-valid-doi", "", "OpenAlex"),
+    ]);
+    expect(merged).toHaveLength(2);
+  });
+
   it("merges PMCID, DOI and PMID aliases connected through bridge records", () => {
     const merged = mergeStudiesByIdentity([
       record("PMCID:PMC7654321", "", "Europe PMC"),
