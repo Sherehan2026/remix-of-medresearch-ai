@@ -223,7 +223,7 @@ describe("publication identity merging", () => {
       ["Europe PMC first", [...samePmidDifferentDoi].reverse()],
     ] as const) {
       const merged = mergeStudiesByIdentity(records);
-      expect(merged, `unexpected publication count for ${order}`).toHaveLength(1);
+      expect(merged, `unexpected publication count for ${order}: ${JSON.stringify(merged.map(({ pmid, doi, title, source, metadataSources, sourceUrl }) => ({ pmid, doi, title, source, metadataSources, sourceUrl })))}`).toHaveLength(1);
       expect(merged[0]?.pmid).toBe("123");
       expect(merged[0]?.doi).toBe("");
       expect(merged[0]?.sourceUrl ?? "").not.toMatch(/^https?:\/\/doi\.org\//i);
