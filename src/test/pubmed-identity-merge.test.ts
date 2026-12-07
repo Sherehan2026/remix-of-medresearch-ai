@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCrossrefWorkMetadata, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, type Study } from "@/lib/pubmed";
 
 function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "PubMed"): Study {
   return {
@@ -8,6 +8,17 @@ function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "
     metadataSources: [source],
   };
 }
+
+describe("DOI source links", () => {
+  it("preserves DOI path separators in resolver URLs", () => {
+    expect(buildDoiResolverUrl("10.1016/j.jdent.2024.104999")).toBe(
+      "https://doi.org/10.1016/j.jdent.2024.104999",
+    );
+    expect(buildDoiResolverUrl("https://doi.org/10.1000/ABC")).toBe(
+      "https://doi.org/10.1000/abc",
+    );
+  });
+});
 
 describe("Crossref enrichment identity validation", () => {
   const study = { doi: "10.1000/ABC", title: "A Reliable Clinical Study" };
