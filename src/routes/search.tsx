@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/AppShell";
 import { areAllSearchProvidersUnavailable } from "@/lib/search-status";
 
 const PAGE = 10;
-const SEARCH_WINDOW = 25;
+const SEARCH_WINDOW = 100;
 
 export const Route = createFileRoute("/search")({
   validateSearch: z.object({ q: z.string().optional(), page: z.number().int().min(1).optional() }),
