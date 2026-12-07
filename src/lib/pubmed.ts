@@ -46,6 +46,12 @@ export type SearchResult = {
   crossrefTotal: number;
   sourceStatus: { pubmed: "ok" | "partial" | "error"; europePmc: "ok" | "partial" | "error"; openAlex: "ok" | "partial" | "error"; crossrefSearch: "ok" | "partial" | "error"; crossref: "ok" | "partial" | "unavailable" | "not-needed" };
   sourceErrors?: { pubmed?: string; europePmc?: string; openAlex?: string; crossrefSearch?: string };
+  sourceDiagnostics: {
+    pubmed: { requestedIds: number; returnedDetails: number; missingDetails: number };
+    europePmc: { fetchedRecords: number; acceptedRecords: number; rejectedRecords: number };
+    openAlex: { fetchedRecords: number; acceptedRecords: number; rejectedRecords: number };
+    crossrefSearch: { fetchedRecords: number; acceptedRecords: number; rejectedRecords: number };
+  };
 };
 
 const OPENALEX = "https://api.openalex.org/works";
@@ -544,6 +550,12 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
       ...(europePmcError ? { europePmc: europePmcError } : {}),
       ...(openAlexError ? { openAlex: openAlexError } : {}),
       ...(crossrefSearchError ? { crossrefSearch: crossrefSearchError } : {}),
+    },
+    sourceDiagnostics: {
+      pubmed: { requestedIds: new Set(pubmed.ids).size, returnedDetails: pubmedStudies.length, missingDetails: missingPubMedDetails },
+      europePmc: { fetchedRecords: europeResult?.fetchedRecords ?? 0, acceptedRecords: europeResult?.studies.length ?? 0, rejectedRecords: europeResult?.rejectedRecords ?? 0 },
+      openAlex: { fetchedRecords: openAlexResult?.fetchedRecords ?? 0, acceptedRecords: openAlexResult?.studies.length ?? 0, rejectedRecords: openAlexResult?.rejectedRecords ?? 0 },
+      crossrefSearch: { fetchedRecords: crossrefResult?.fetchedRecords ?? 0, acceptedRecords: crossrefResult?.studies.length ?? 0, rejectedRecords: crossrefResult?.rejectedRecords ?? 0 },
     },
   };
 }
