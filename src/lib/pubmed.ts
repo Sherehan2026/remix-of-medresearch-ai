@@ -455,6 +455,25 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     }
     secondaryAliasesByPmid.set(record.pmid, byPrefix);
   }
+  const conflictingDoisByPmid = new Map<string, Set<string>>();
+  for (const record of records) {
+    if (!/^\\d+$/.test(record.pmid)) continue;
+    const doi = normalizedDoi(record.doi);
+    if (!isValidNormalizedDoi(doi)) continue;
+    const values = conflictingDoisByPmid.get(record.pmid) ?? new Set<string>();
+    values.add(doi);
+    conflictingDoisByPmid.set(record.pmid, values);
+  }
+  const conflictingDoiAliases = new Set<string>();
+  for (const values of conflictingDoisByPmid.values()) {
+    if (values.size > 1) {
+      for (const doi of values) {
+        const key = "doi:" + doi;
+        ambiguousAliases.add(key);
+        conflictingDoiAliases.add(key);
+      }
+    }
+  }
   for (const byPrefix of secondaryAliasesByPmid.values()) {
     for (const values of byPrefix.values()) {
       if (values.size > 1) for (const value of values) ambiguousAliases.add(value);
@@ -472,7 +491,13 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     const incomingPmid = /^\d+$/.test(incoming.pmid) ? incoming.pmid : "";
     // A DOI/PMCID-only bridge whose every identity key is already known
     // to conflict cannot safely be retained as a separate publication.
-    if (!incomingPmid && keys.length && keys.every((key) => ambiguousAliases.has(key))) continue;
+    if (
+      !incomingPmid &&
+      (
+        keys.some((key) => conflictingDoiAliases.has(key)) ||
+        (keys.length > 0 && keys.every((key) => ambiguousAliases.has(key)))
+      )
+    ) continue;
     let matches = [...new Set(keys
       .filter((key) => !ambiguousAliases.has(key))
       .map((key) => aliases.get(key))
@@ -559,7 +584,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     // Metadata merging must not re-introduce a DOI that was quarantined above.
     // Keep the publication record, but expose no resolver link for an ambiguous DOI.
     const targetDoiKey = normalizedDoi(target.doi);
-    if (targetDoiKey && ambiguousAliases.has("doi:" + targetDoiKey)) {
+    if (targetDoiKey && (ambiguousAliases.has("doi:" + targetDoiKey) || conflictingDoiAliases.has("doi:" + targetDoiKey))) {
       target.doi = "";
       if (target.sourceUrl && /^https?:\/\/doi\.org\//i.test(target.sourceUrl)) {
         target.sourceUrl = "";
