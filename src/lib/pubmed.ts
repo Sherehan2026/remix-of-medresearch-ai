@@ -213,7 +213,7 @@ async function searchEuropePmc(term: string, start: number, max: number) {
       pages: String(r.pageInfo ?? ""), doi,
       abstract: r.abstractText ? [{ label: "", text: String(r.abstractText).replace(/<[^>]*>/g, " ") }] : [],
       pubTypes: (r.pubTypeList?.pubType ?? []).map((p) => String(p)),
-      source: "Europe PMC" as const, sourceUrl: r.pmid ? "https://europepmc.org/article/MED/" + r.pmid : r.pmcid ? "https://europepmc.org/article/PMC/" + r.pmcid : doi ? "https://doi.org/" + encodeURIComponent(doi) : "https://europepmc.org/article/" + encodeURIComponent(String(r.source ?? "EXT")) + "/" + encodeURIComponent(String(r.id)), metadataSources: ["Europe PMC"],
+      source: "Europe PMC" as const, sourceUrl: r.pmid ? "https://europepmc.org/article/MED/" + r.pmid : r.pmcid ? "https://europepmc.org/article/PMC/" + r.pmcid : doi ? buildDoiResolverUrl(doi) : "https://europepmc.org/article/" + encodeURIComponent(String(r.source ?? "EXT")) + "/" + encodeURIComponent(String(r.id)), metadataSources: ["Europe PMC"],
     };
     });
   return { total: Number(data?.hitCount ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
@@ -385,6 +385,11 @@ export function interleaveStudiesBySource(studies: Study[], max: number): Study[
 
 function normalizedDoi(doi: string): string {
   return doi.trim().toLowerCase().replace(/^doi:/i, "").replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
+}
+
+/** Build a DOI resolver URL while preserving the DOI's structural slash separators. */
+export function buildDoiResolverUrl(doi: string): string {
+  return "https://doi.org/" + encodeURIComponent(normalizedDoi(doi)).replace(/%2F/gi, "/");
 }
 
 function normalizedPmcid(value: string): string {
