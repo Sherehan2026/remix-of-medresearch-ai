@@ -480,6 +480,12 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
               ambiguousAliases.add(key);
               aliases.delete(key);
             }
+            if (prefix === "doi:") {
+              existing.doi = "";
+              if (existing.sourceUrl && /^https?:\/\/doi\.org\//i.test(existing.sourceUrl)) {
+                existing.sourceUrl = "";
+              }
+            }
           }
         }
       }
