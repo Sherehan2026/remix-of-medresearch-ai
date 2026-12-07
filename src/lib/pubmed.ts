@@ -404,7 +404,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
 }
 
 export async function searchStudies(term: string, start = 0, max = 10): Promise<SearchResult> {
-  const pageSize = Math.max(1, Math.min(50, Math.floor(max) || 10));
+  const pageSize = Math.max(1, Math.min(MAX_UNIFIED_SEARCH_WINDOW, Math.floor(max) || 10));
   const page = Math.floor(Math.max(0, start) / pageSize) + 1;
   const windowLimit = MAX_UNIFIED_SEARCH_WINDOW;
   let used = term;
