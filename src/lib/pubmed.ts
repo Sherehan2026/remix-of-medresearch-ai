@@ -457,7 +457,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   }
   const conflictingDoisByPmid = new Map<string, Set<string>>();
   for (const record of records) {
-    if (!/^\\d+$/.test(record.pmid)) continue;
+    if (!/^\d+$/.test(record.pmid)) continue;
     const doi = normalizedDoi(record.doi);
     if (!isValidNormalizedDoi(doi)) continue;
     const values = conflictingDoisByPmid.get(record.pmid) ?? new Set<string>();
