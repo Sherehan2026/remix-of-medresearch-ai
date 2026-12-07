@@ -117,6 +117,23 @@ describe("unified literature pagination", () => {
     expect(result.windowTruncated).toBe(true);
   });
 
+  it("enforces the per-provider window cap even if a caller passes oversized arrays", () => {
+    const result = paginateUnifiedStudyWindow(
+      [[
+        record("51", "PubMed"),
+        record("52", "PubMed"),
+        record("53", "PubMed"),
+      ]],
+      1,
+      10,
+      2,
+    );
+
+    expect(result.studies.map((study) => study.pmid)).toEqual(["51", "52"]);
+    expect(result.uniqueCount).toBe(2);
+    expect(result.windowTruncated).toBe(true);
+  });
+
   it("rejects invalid page parameters", () => {
     expect(() => paginateUnifiedStudyWindow([], 0, 10)).toThrow(RangeError);
     expect(() => paginateUnifiedStudyWindow([], 1, 0)).toThrow(RangeError);
