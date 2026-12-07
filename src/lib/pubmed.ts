@@ -149,15 +149,59 @@ async function fetchEuropePmcWithRetry(url: string): Promise<Response> {
   throw new Error("Europe PMC search failed after retries.");
 }
 
+type EuropePmcRecord = {
+  title?: string;
+  pmid?: string;
+  doi?: string;
+  pmcid?: string;
+  id?: string;
+  source?: string;
+  authorString?: string;
+  journalTitle?: string;
+  firstPublicationDate?: string;
+  pageInfo?: string;
+  abstractText?: string;
+  journalInfo?: { journal?: { medlineAbbreviation?: string; title?: string }; yearOfPublication?: string | number; volume?: string; issue?: string };
+  pubTypeList?: { pubType?: string[] };
+};
+type CrossrefRecord = {
+  DOI?: string;
+  title?: string[];
+  author?: Array<{ family?: string; given?: string }>;
+  "container-title"?: string[];
+  published?: { "date-parts"?: number[][] };
+  "published-print"?: { "date-parts"?: number[][] };
+  "published-online"?: { "date-parts"?: number[][] };
+  volume?: string;
+  issue?: string;
+  page?: string;
+  "article-number"?: string;
+  abstract?: string;
+  type?: string;
+  URL?: string;
+};
+type OpenAlexRecord = {
+  id?: string;
+  doi?: string;
+  title?: string;
+  publication_year?: number;
+  ids?: { pmid?: string; pmcid?: string };
+  authorships?: Array<{ author?: { display_name?: string } }>;
+  primary_location?: { source?: { display_name?: string; host_organization_name?: string } };
+  biblio?: { volume?: string; issue?: string; first_page?: string };
+  abstract_inverted_index?: Record<string, number[]>;
+  type?: string;
+};
+
 async function searchEuropePmc(term: string, start: number, max: number) {
   const q = new URLSearchParams({ query: plainSearchTerm(term), format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
   const res = await fetchEuropePmcWithRetry(`${EUROPE_PMC}/search?${q}`);
   if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
-  const data = await res.json();
-  const rawRecords: any[] = data?.resultList?.result ?? [];
+  const data = (await res.json()) as { resultList?: { result?: EuropePmcRecord[] }; hitCount?: number };
+  const rawRecords: EuropePmcRecord[] = data.resultList?.result ?? [];
   const studies: Study[] = rawRecords
-    .filter((r: any) => r.title && (r.pmid || r.doi || r.pmcid || r.id))
-    .map((r: any) => {
+    .filter((r) => r.title && (r.pmid || r.doi || r.pmcid || r.id))
+    .map((r) => {
       const doi = String(r.doi ?? "").replace(/^https?:\/\/doi\.org\//i, "");
       const recordId = r.pmid ? String(r.pmid) : r.pmcid ? "PMCID:" + String(r.pmcid) : doi ? "DOI:" + doi.toLowerCase() : "EUROPEPMC:" + String(r.source ?? "EXT") + ":" + String(r.id);
       return {
@@ -168,7 +212,7 @@ async function searchEuropePmc(term: string, start: number, max: number) {
       volume: String(r.journalInfo?.volume ?? ""), issue: String(r.journalInfo?.issue ?? ""),
       pages: String(r.pageInfo ?? ""), doi,
       abstract: r.abstractText ? [{ label: "", text: String(r.abstractText).replace(/<[^>]*>/g, " ") }] : [],
-      pubTypes: (r.pubTypeList?.pubType ?? []).map((p: any) => String(p)),
+      pubTypes: (r.pubTypeList?.pubType ?? []).map((p) => String(p)),
       source: "Europe PMC" as const, sourceUrl: r.pmid ? "https://europepmc.org/article/MED/" + r.pmid : r.pmcid ? "https://europepmc.org/article/PMC/" + r.pmcid : doi ? "https://doi.org/" + encodeURIComponent(doi) : "https://europepmc.org/article/" + encodeURIComponent(String(r.source ?? "EXT")) + "/" + encodeURIComponent(String(r.id)), metadataSources: ["Europe PMC"],
     };
     });
@@ -184,13 +228,13 @@ async function searchCrossref(term: string, start: number, max: number) {
   });
   const res = await fetchWithTimeout(`${CROSSREF}?${q}`, { headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error(`Crossref search failed (HTTP ${res.status}).`);
-  const data = await res.json();
-  const rawRecords: any[] = data?.message?.items ?? [];
+  const data = (await res.json()) as { message?: { items?: CrossrefRecord[]; "total-results"?: number } };
+  const rawRecords: CrossrefRecord[] = data.message?.items ?? [];
   const studies: Study[] = rawRecords
-    .filter((r: any) => r.DOI && Array.isArray(r.title) && r.title[0])
-    .map((r: any) => {
+    .filter((r) => r.DOI && Array.isArray(r.title) && r.title[0])
+    .map((r) => {
       const doi = String(r.DOI).toLowerCase();
-      const authors = (r.author ?? []).map((a: any) => [a.family, a.given].filter(Boolean).join(" ")).filter(Boolean);
+      const authors = (r.author ?? []).map((a) => [a.family, a.given].filter(Boolean).join(" ")).filter(Boolean);
       const dateParts = r.published?.["date-parts"]?.[0] ?? r["published-print"]?.["date-parts"]?.[0] ?? r["published-online"]?.["date-parts"]?.[0] ?? [];
       const abstract = String(r.abstract ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
       return {
@@ -211,12 +255,12 @@ async function searchOpenAlex(term: string, start: number, max: number) {
     select: "id,doi,title,publication_year,authorships,primary_location,ids,biblio,abstract_inverted_index,type" });
   const res = await fetchWithTimeout(`${OPENALEX}?${q}`, { headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error(`OpenAlex search failed (HTTP ${res.status}).`);
-  const data = await res.json();
-  const rawRecords: any[] = data?.results ?? [];
+  const data = (await res.json()) as { results?: OpenAlexRecord[]; meta?: { count?: number } };
+  const rawRecords: OpenAlexRecord[] = data.results ?? [];
   const studies: Study[] = rawRecords
-    .filter((r: any) => r.title && (r.ids?.pmid || r.ids?.pmcid || r.doi || r.id))
-    .map((r: any) => {
-      const authors = (r.authorships ?? []).map((a: any) => a.author?.display_name).filter(Boolean);
+    .filter((r) => r.title && (r.ids?.pmid || r.ids?.pmcid || r.doi || r.id))
+    .map((r) => {
+      const authors = (r.authorships ?? []).map((a) => a.author?.display_name).filter(Boolean);
       const inverted = r.abstract_inverted_index;
       let abstractText = "";
       if (inverted && typeof inverted === "object") {
