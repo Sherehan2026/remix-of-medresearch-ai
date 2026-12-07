@@ -82,11 +82,11 @@ function SearchPage() {
         <div className="mt-6">
           {data.broadened && (
             <div className="mb-3 rounded-md border border-accent/40 bg-accent/5 p-3 text-sm">
-              No exact matches for “{q}”. Showing broader results for <code>{data.usedTerm}</code> — check relevance carefully.
+              PubMed returned no exact matches for “{q}”. PubMed is showing broader results for <code>{data.usedTerm}</code>; Europe PMC, OpenAlex and Crossref searched the original query. Check each record’s relevance carefully.
             </div>
           )}
           <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-            {data.studies.length.toLocaleString()} unique records displayed for “{data.broadened ? data.usedTerm : q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
+            {data.studies.length.toLocaleString()} unique records displayed for “{q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
           </p>
           <div className="mb-4 rounded-md border p-3 text-xs text-muted-foreground">
             <p className="font-medium text-foreground">Source checks</p>
