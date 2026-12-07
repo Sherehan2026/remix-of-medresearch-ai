@@ -1,3 +1,12 @@
+export type CrossrefEnrichmentStatus = "ok" | "partial" | "unavailable" | "not-needed";
+
+export function getCrossrefEnrichmentStatus(success: number, attempted: number): CrossrefEnrichmentStatus {
+  if (attempted <= 0) return "not-needed";
+  if (success <= 0) return "unavailable";
+  if (success < attempted) return "partial";
+  return "ok";
+}
+
 export type SearchProviderStatus = {
   pubmed: "ok" | "error";
   europePmc: "ok" | "error";
