@@ -30,11 +30,14 @@ export function getSearchProviderStatusLabel(status: SearchProviderStatus[keyof 
 /** Classifies a successful provider response as partial when fewer valid records than expected were returned. */
 export function getProviderResponseStatus(
   available: boolean,
-  returnedRecords: number,
+  fetchedRecords: number,
+  acceptedRecords: number,
   reportedTotal: number,
   providerLimit: number,
 ): SearchProviderStatus[keyof SearchProviderStatus] {
   if (!available) return "error";
   const expectedInWindow = Math.min(Math.max(0, reportedTotal), Math.max(0, providerLimit));
-  return returnedRecords < expectedInWindow ? "partial" : "ok";
+  // A short raw response indicates retrieval incompleteness; rejected raw records
+  // indicate validation/parsing loss. Deduplication happens later and is not counted here.
+  return fetchedRecords < expectedInWindow || acceptedRecords < fetchedRecords ? "partial" : "ok";
 }
