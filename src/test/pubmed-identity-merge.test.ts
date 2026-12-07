@@ -223,7 +223,7 @@ describe("publication identity merging", () => {
       expect(merged).toHaveLength(1);
       expect(merged[0]?.pmid).toBe("123");
       expect(merged[0]?.doi).toBe("");
-      expect(merged[0]?.sourceUrl).not.toMatch(/^https?:\/\/doi\.org\//i);
+      expect(merged[0]?.sourceUrl ?? "").not.toMatch(/^https?:\/\/doi\.org\//i);
       expect(merged[0]?.metadataSources).not.toContain("Crossref");
       expect(merged[0]?.metadataSources).not.toContain("OpenAlex");
     }
