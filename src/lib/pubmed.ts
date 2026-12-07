@@ -1,4 +1,5 @@
 import { getCrossrefEnrichmentStatus } from "./search-status";
+import { MAX_UNIFIED_SEARCH_WINDOW, paginateUnifiedStudyWindow } from "./unified-pagination";
 
 // Multi-source literature search: PubMed, Europe PMC and OpenAlex, with DOI metadata enrichment from Crossref.
 const BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
@@ -32,6 +33,11 @@ export function studyIdentifierLabel(study: Study): string {
 export type SearchResult = {
   total: number;
   studies: Study[];
+  uniqueCount: number;
+  page: number;
+  pageSize: number;
+  hasNextPage: boolean;
+  windowTruncated: boolean;
   usedTerm?: string;
   broadened?: boolean;
   pubmedTotal: number;
@@ -398,16 +404,21 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
 }
 
 export async function searchStudies(term: string, start = 0, max = 10): Promise<SearchResult> {
+  const pageSize = Math.max(1, Math.min(50, Math.floor(max) || 10));
+  const page = Math.floor(Math.max(0, start) / pageSize) + 1;
+  const windowLimit = MAX_UNIFIED_SEARCH_WINDOW;
   let used = term;
   let pubmed: { ids: string[]; total: number };
   let pubmedError: string | undefined;
   try {
-    pubmed = await esearch(term, start, max);
+    // Every provider starts at its first result. Pages are sliced only after
+    // cross-provider identity merging, so a record cannot drift between pages.
+    pubmed = await esearch(term, 0, windowLimit);
     if (pubmed.total === 0) {
       for (const alt of broaderQueries(term)) {
         await new Promise((resolve) => setTimeout(resolve, 400));
         try {
-          const broader = await esearch(alt, start, max);
+          const broader = await esearch(alt, 0, windowLimit);
           if (broader.total > 0) { pubmed = broader; used = alt; break; }
         } catch {
           // A failed optional broadening attempt must not overwrite a successful exact zero-result response.
@@ -425,24 +436,58 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
   let crossrefSearchError: string | undefined;
   const [pubmedStudies, europeResult, openAlexResult, crossrefResult] = await Promise.all([
     fetchPubMedStudies(pubmed.ids).catch((error) => { pubmedError = error instanceof Error ? error.message : "PubMed details request failed."; return [] as Study[]; }),
-    searchEuropePmc(term, start, max).catch((error) => { europePmcError = error instanceof Error ? error.message : "Europe PMC request failed."; return null; }),
-    searchOpenAlex(term, start, max).catch((error) => { openAlexError = error instanceof Error ? error.message : "OpenAlex request failed."; return null; }),
-    searchCrossref(term, start, max).catch((error) => { crossrefSearchError = error instanceof Error ? error.message : "Crossref request failed."; return null; }),
+    searchEuropePmc(term, 0, windowLimit).catch((error) => { europePmcError = error instanceof Error ? error.message : "Europe PMC request failed."; return null; }),
+    searchOpenAlex(term, 0, windowLimit).catch((error) => { openAlexError = error instanceof Error ? error.message : "OpenAlex request failed."; return null; }),
+    searchCrossref(term, 0, windowLimit).catch((error) => { crossrefSearchError = error instanceof Error ? error.message : "Crossref request failed."; return null; }),
   ]);
-  const merged = mergeStudiesByIdentity([
-    ...pubmedStudies,
-    ...(europeResult?.studies ?? []),
-    ...(openAlexResult?.studies ?? []),
-    ...(crossrefResult?.studies ?? []),
-  ]);
-  const studies = interleaveStudiesBySource(Array.from(merged.values()), max);
+  const sourceWindows = [
+    pubmedStudies,
+    europeResult?.studies ?? [],
+    openAlexResult?.studies ?? [],
+    crossrefResult?.studies ?? [],
+  ];
+  const sourceWindowMayHaveMore = Boolean(
+    (pubmed.total > pubmed.ids.length)
+    || (europeResult && europeResult.total > europeResult.studies.length)
+    || (openAlexResult && openAlexResult.total > openAlexResult.studies.length)
+    || (crossrefResult && crossrefResult.total > crossrefResult.studies.length),
+  );
+  const pageResult = paginateUnifiedStudyWindow(
+    sourceWindows,
+    page,
+    pageSize,
+    windowLimit,
+    sourceWindowMayHaveMore,
+  );
+  const studies = pageResult.studies;
   const crossref = await enrichFromCrossref(studies);
   return {
-    total: Math.max(pubmed.total, europeResult?.total ?? 0, openAlexResult?.total ?? 0, crossrefResult?.total ?? 0), studies, usedTerm: used, broadened: used !== term,
-    pubmedTotal: pubmed.total, europePmcTotal: europeResult?.total ?? 0, openAlexTotal: openAlexResult?.total ?? 0, crossrefTotal: crossrefResult?.total ?? 0,
-    sourceStatus: { pubmed: pubmedError ? "error" : "ok", europePmc: europeResult ? "ok" : "error", openAlex: openAlexResult ? "ok" : "error", crossrefSearch: crossrefResult ? "ok" : "error",
-      crossref: getCrossrefEnrichmentStatus(crossref.success, crossref.attempted) },
-    sourceErrors: { ...(pubmedError ? { pubmed: pubmedError } : {}), ...(europePmcError ? { europePmc: europePmcError } : {}), ...(openAlexError ? { openAlex: openAlexError } : {}), ...(crossrefSearchError ? { crossrefSearch: crossrefSearchError } : {}) },
+    total: pageResult.uniqueCount,
+    uniqueCount: pageResult.uniqueCount,
+    page: pageResult.page,
+    pageSize: pageResult.pageSize,
+    hasNextPage: pageResult.hasNextPage,
+    windowTruncated: pageResult.windowTruncated,
+    studies,
+    usedTerm: used,
+    broadened: used !== term,
+    pubmedTotal: pubmed.total,
+    europePmcTotal: europeResult?.total ?? 0,
+    openAlexTotal: openAlexResult?.total ?? 0,
+    crossrefTotal: crossrefResult?.total ?? 0,
+    sourceStatus: {
+      pubmed: pubmedError ? "error" : "ok",
+      europePmc: europeResult ? "ok" : "error",
+      openAlex: openAlexResult ? "ok" : "error",
+      crossrefSearch: crossrefResult ? "ok" : "error",
+      crossref: getCrossrefEnrichmentStatus(crossref.success, crossref.attempted),
+    },
+    sourceErrors: {
+      ...(pubmedError ? { pubmed: pubmedError } : {}),
+      ...(europePmcError ? { europePmc: europePmcError } : {}),
+      ...(openAlexError ? { openAlex: openAlexError } : {}),
+      ...(crossrefSearchError ? { crossrefSearch: crossrefSearchError } : {}),
+    },
   };
 }
 
