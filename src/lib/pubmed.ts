@@ -245,6 +245,34 @@ export function isMatchingCrossrefWork(
   return Boolean(normalizeTitle(study.title)) && normalizeTitle(work.title) === normalizeTitle(study.title);
 }
 
+/** Mutates only missing bibliographic fields after DOI and title identity both match. */
+export function applyCrossrefWorkMetadata(
+  study: Study,
+  work: {
+    DOI?: unknown;
+    title?: unknown;
+    volume?: unknown;
+    issue?: unknown;
+    page?: unknown;
+    "article-number"?: unknown;
+    "container-title"?: unknown;
+    published?: { "date-parts"?: unknown };
+  },
+): boolean {
+  if (typeof work.title !== "string" || !isMatchingCrossrefWork(study, { DOI: work.DOI, title: work.title })) return false;
+  const journal = Array.isArray(work["container-title"]) ? String(work["container-title"][0] ?? "") : "";
+  const dateParts = (work.published as { "date-parts"?: unknown } | undefined)?.["date-parts"];
+  const year = Array.isArray(dateParts) && Array.isArray(dateParts[0]) ? String(dateParts[0][0] ?? "") : "";
+  study.volume ||= String(work.volume ?? "");
+  study.issue ||= String(work.issue ?? "");
+  study.pages ||= String(work.page ?? work["article-number"] ?? "");
+  study.journalFull ||= journal;
+  study.journal ||= study.journalFull;
+  study.year ||= year;
+  study.metadataSources = [...new Set([...(study.metadataSources ?? [study.source ?? "Unknown"]), "Crossref"])];
+  return true;
+}
+
 async function enrichFromCrossref(studies: Study[]) {
   const candidates = studies.filter((s) => s.doi).slice(0, 10);
   let success = 0;
@@ -254,15 +282,16 @@ async function enrichFromCrossref(studies: Study[]) {
       if (!res.ok) return;
       const work = (await res.json())?.message;
       if (!work || !Array.isArray(work.title) || !work.title[0]) return;
-      if (!isMatchingCrossrefWork(study, { DOI: work.DOI, title: String(work.title[0]) })) return;
-      study.volume ||= String(work.volume ?? "");
-      study.issue ||= String(work.issue ?? "");
-      study.pages ||= String(work.page ?? work["article-number"] ?? "");
-      study.journalFull ||= String(work["container-title"]?.[0] ?? "");
-      study.journal ||= study.journalFull;
-      study.year ||= String(work.published?.["date-parts"]?.[0]?.[0] ?? "");
-      study.metadataSources = [...new Set([...(study.metadataSources ?? []), "Crossref"])];
-      success++;
+      if (applyCrossrefWorkMetadata(study, {
+        DOI: work.DOI,
+        title: String(work.title[0]),
+        volume: work.volume,
+        issue: work.issue,
+        page: work.page,
+        "article-number": work["article-number"],
+        "container-title": work["container-title"],
+        published: work.published,
+      })) success++;
     } catch { /* Crossref is enrichment only; preserve source records if it is unavailable. */ }
   }));
   return { success, attempted: candidates.length };
