@@ -44,7 +44,7 @@ export type SearchResult = {
   europePmcTotal: number;
   openAlexTotal: number;
   crossrefTotal: number;
-  sourceStatus: { pubmed: "ok" | "error"; europePmc: "ok" | "error"; openAlex: "ok" | "error"; crossrefSearch: "ok" | "error"; crossref: "ok" | "partial" | "unavailable" | "not-needed" };
+  sourceStatus: { pubmed: "ok" | "partial" | "error"; europePmc: "ok" | "partial" | "error"; openAlex: "ok" | "partial" | "error"; crossrefSearch: "ok" | "partial" | "error"; crossref: "ok" | "partial" | "unavailable" | "not-needed" };
   sourceErrors?: { pubmed?: string; europePmc?: string; openAlex?: string; crossrefSearch?: string };
 };
 
@@ -533,10 +533,10 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
     sourceStatus: {
       // A failed PubMed detail fetch after a successful ID search is partial availability,
       // not a total provider outage. A failed ID search remains an error.
-      pubmed: pubmedError ? (pubmed.ids.length > 0 ? "partial" : "error") : getProviderResponseStatus(true, pubmedStudies.length, pubmed.total, windowLimit),
-      europePmc: getProviderResponseStatus(Boolean(europeResult), europeResult?.studies.length ?? 0, europeResult?.total ?? 0, windowLimit),
-      openAlex: getProviderResponseStatus(Boolean(openAlexResult), openAlexResult?.studies.length ?? 0, openAlexResult?.total ?? 0, 25),
-      crossrefSearch: getProviderResponseStatus(Boolean(crossrefResult), crossrefResult?.studies.length ?? 0, crossrefResult?.total ?? 0, 50),
+      pubmed: pubmedError ? (pubmed.ids.length > 0 ? "partial" : "error") : getProviderResponseStatus(true, pubmed.ids.length, pubmedStudies.length, pubmed.total, windowLimit),
+      europePmc: getProviderResponseStatus(Boolean(europeResult), europeResult?.fetchedRecords ?? 0, europeResult?.studies.length ?? 0, europeResult?.total ?? 0, windowLimit),
+      openAlex: getProviderResponseStatus(Boolean(openAlexResult), openAlexResult?.fetchedRecords ?? 0, openAlexResult?.studies.length ?? 0, openAlexResult?.total ?? 0, 25),
+      crossrefSearch: getProviderResponseStatus(Boolean(crossrefResult), crossrefResult?.fetchedRecords ?? 0, crossrefResult?.studies.length ?? 0, crossrefResult?.total ?? 0, 50),
       crossref: getCrossrefEnrichmentStatus(crossref.success, crossref.attempted, crossref.totalCandidates),
     },
     sourceErrors: {
