@@ -214,8 +214,8 @@ describe("publication identity merging", () => {
     const samePmidDifferentDoi = [
       { ...record("123", "10.1000/first", "PubMed"), sourceUrl: "https://doi.org/10.1000/first" },
       { ...record("123", "10.1000/second", "Europe PMC"), sourceUrl: "https://europepmc.org/article/MED/123" },
-      record("DOI:10.1000/first", "10.1000/first", "Crossref"),
-      record("DOI:10.1000/second", "10.1000/second", "OpenAlex"),
+      { ...record("DOI:10.1000/first", "10.1000/first", "Crossref"), sourceUrl: "https://api.crossref.org/works/10.1000/first" },
+      { ...record("DOI:10.1000/second", "10.1000/second", "OpenAlex"), sourceUrl: "https://openalex.org/works/W123" },
     ];
 
     for (const [order, records] of [
@@ -232,6 +232,9 @@ describe("publication identity merging", () => {
       expect(unresolved.map((study) => study.source).sort()).toEqual(["Crossref", "OpenAlex"]);
       expect(unresolved.every((study) => Boolean(study.doi))).toBe(true);
       expect(unresolved.every((study) => study.identityStatus === "unresolved")).toBe(true);
+      expect(unresolved.map((study) => study.sourceUrl).sort()).toEqual(["https://api.crossref.org/works/10.1000/first", "https://openalex.org/works/W123"]);
+      expect(unresolved.find((study) => study.source === "Crossref")?.metadataSources).toContain("Crossref");
+      expect(unresolved.find((study) => study.source === "OpenAlex")?.metadataSources).toContain("OpenAlex");
     }
   });
 
