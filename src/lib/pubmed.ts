@@ -1,4 +1,4 @@
-import { getCrossrefEnrichmentStatus } from "./search-status";
+import { getCrossrefEnrichmentStatus, getProviderResponseStatus } from "./search-status";
 import { MAX_UNIFIED_SEARCH_WINDOW, paginateUnifiedStudyWindow } from "./unified-pagination";
 
 // Multi-source literature search: PubMed, Europe PMC and OpenAlex, with DOI metadata enrichment from Crossref.
@@ -530,10 +530,10 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
     sourceStatus: {
       // A failed PubMed detail fetch after a successful ID search is partial availability,
       // not a total provider outage. A failed ID search remains an error.
-      pubmed: pubmedError ? (pubmed.ids.length > 0 ? "partial" : "error") : "ok",
-      europePmc: !europeResult ? "error" : europeResult.studies.length < Math.min(europeResult.total, windowLimit) ? "partial" : "ok",
-      openAlex: !openAlexResult ? "error" : openAlexResult.studies.length < Math.min(openAlexResult.total, 25) ? "partial" : "ok",
-      crossrefSearch: !crossrefResult ? "error" : crossrefResult.studies.length < Math.min(crossrefResult.total, 50) ? "partial" : "ok",
+      pubmed: pubmedError ? (pubmed.ids.length > 0 ? "partial" : "error") : getProviderResponseStatus(true, pubmedStudies.length, pubmed.total, windowLimit),
+      europePmc: getProviderResponseStatus(Boolean(europeResult), europeResult?.studies.length ?? 0, europeResult?.total ?? 0, windowLimit),
+      openAlex: getProviderResponseStatus(Boolean(openAlexResult), openAlexResult?.studies.length ?? 0, openAlexResult?.total ?? 0, 25),
+      crossrefSearch: getProviderResponseStatus(Boolean(crossrefResult), crossrefResult?.studies.length ?? 0, crossrefResult?.total ?? 0, 50),
       crossref: getCrossrefEnrichmentStatus(crossref.success, crossref.attempted, crossref.totalCandidates),
     },
     sourceErrors: {
