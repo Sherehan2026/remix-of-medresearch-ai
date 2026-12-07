@@ -552,7 +552,7 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
       ...(crossrefSearchError ? { crossrefSearch: crossrefSearchError } : {}),
     },
     sourceDiagnostics: {
-      pubmed: { requestedIds: new Set(pubmed.ids).size, returnedDetails: pubmedStudies.length, missingDetails: missingPubMedDetails },
+      pubmed: { requestedIds: new Set(pubmed.ids).size, returnedDetails: new Set(pubmed.ids).size - missingPubMedDetails, missingDetails: missingPubMedDetails },
       europePmc: { fetchedRecords: europeResult?.fetchedRecords ?? 0, acceptedRecords: europeResult?.studies.length ?? 0, rejectedRecords: europeResult?.rejectedRecords ?? 0 },
       openAlex: { fetchedRecords: openAlexResult?.fetchedRecords ?? 0, acceptedRecords: openAlexResult?.studies.length ?? 0, rejectedRecords: openAlexResult?.rejectedRecords ?? 0 },
       crossrefSearch: { fetchedRecords: crossrefResult?.fetchedRecords ?? 0, acceptedRecords: crossrefResult?.studies.length ?? 0, rejectedRecords: crossrefResult?.rejectedRecords ?? 0 },
