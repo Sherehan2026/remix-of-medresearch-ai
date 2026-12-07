@@ -260,7 +260,7 @@ async function searchOpenAlex(term: string, start: number, max: number) {
   const studies: Study[] = rawRecords
     .filter((r) => r.title && (r.ids?.pmid || r.ids?.pmcid || r.doi || r.id))
     .map((r) => {
-      const authors = (r.authorships ?? []).map((a) => a.author?.display_name).filter(Boolean);
+      const authors = (r.authorships ?? []).map((a) => a.author?.display_name).filter((name): name is string => typeof name === "string" && name.length > 0);
       const inverted = r.abstract_inverted_index;
       let abstractText = "";
       if (inverted && typeof inverted === "object") {
@@ -275,7 +275,7 @@ async function searchOpenAlex(term: string, start: number, max: number) {
       const pmid = rawPmid || (r.ids?.pmcid ? "PMCID:" + String(r.ids.pmcid) : doi ? "DOI:" + doi.toLowerCase() : "OPENALEX:" + String(r.id).split("/").pop());
       const journal = String(r.primary_location?.source?.display_name ?? r.primary_location?.source?.host_organization_name ?? "");
       return {
-        pmid, title: String(r.title), authors, journal, journalFull: journal,
+        pmid, title: String(r.title ?? ""), authors, journal, journalFull: journal,
         year: String(r.publication_year ?? ""), volume: String(r.biblio?.volume ?? ""),
         issue: String(r.biblio?.issue ?? ""), pages: String(r.biblio?.first_page ?? ""),
         doi, abstract: abstractText ? [{ label: "", text: abstractText }] : [], pubTypes: [String(r.type ?? "Article")],
