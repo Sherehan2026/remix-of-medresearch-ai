@@ -38,11 +38,15 @@ export function paginateUnifiedStudyWindow(
     throw new RangeError("Window limit must be a positive integer.");
   }
 
-  const merged = mergeStudiesByIdentity(sourceWindows.flatMap((window) => [...window]));
+  // Enforce a hard per-provider candidate cap here as well as at the fetch
+  // boundary, so a caller cannot accidentally pass an unbounded provider list.
+  const cappedWindows = sourceWindows.map((window) => window.slice(0, windowLimit));
+  const providerWindowExceeded = sourceWindows.some((window) => window.length > windowLimit);
+  const merged = mergeStudiesByIdentity(cappedWindows.flatMap((window) => [...window]));
   const ordered = interleaveStudiesBySource(merged, merged.length);
   // A provider can have more records even when its fetched prefix is exactly
   // the limit, so callers must pass this signal from provider totals/page sizes.
-  const windowTruncated = ordered.length > windowLimit || sourceWindowMayHaveMore;
+  const windowTruncated = providerWindowExceeded || ordered.length > windowLimit || sourceWindowMayHaveMore;
   const available = ordered.slice(0, windowLimit);
   const start = (page - 1) * pageSize;
   const end = start + pageSize;
