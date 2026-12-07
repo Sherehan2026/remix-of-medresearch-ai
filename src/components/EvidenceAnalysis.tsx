@@ -4,7 +4,7 @@ import { Loader2, Sparkles, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { analyzeEvidence } from "@/lib/evidence.functions";
 import { evidenceInputSchema, toEvidenceStudy, type EvidenceAnalysis as Analysis, type EvidenceInterpretation } from "@/lib/evidence";
-import type { Study } from "@/lib/pubmed";
+import { studyIdentifierLabel, type Study } from "@/lib/pubmed";
 
 function safeEvidenceSourceUrl(study: Study | undefined, pmid: string): string {
   const candidate = study?.sourceUrl
