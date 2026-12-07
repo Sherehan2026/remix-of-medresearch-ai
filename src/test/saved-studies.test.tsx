@@ -269,7 +269,7 @@ describe("Saved PubMed records", () => {
       user_id: "test-user",
       title: "Crossref-only reference",
     });
-    expect(JSON.parse(String(mockState.rows[0].notes).slice("MEDRESEARCH_STUDY_JSON:".length))).toMatchObject({
+    expect(JSON.parse(String(mockState.rows[0]?.["notes"]).slice("MEDRESEARCH_STUDY_JSON:".length))).toMatchObject({
       pmid: "DOI:10.1000/example",
       doi: "10.1000/example",
       source: "Crossref",
