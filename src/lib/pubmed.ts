@@ -491,9 +491,13 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     const incomingPmid = /^\d+$/.test(incoming.pmid) ? incoming.pmid : "";
     // A DOI/PMCID-only bridge whose every identity key is already known
     // to conflict cannot safely be retained as a separate publication.
+    const doiOnlyIdentifier = /^DOI:/i.test(incoming.pmid)
+      ? "doi:" + normalizedDoi(incoming.pmid.slice(4))
+      : "";
     if (
       !incomingPmid &&
       (
+        (doiOnlyIdentifier && conflictingDoiAliases.has(doiOnlyIdentifier)) ||
         keys.some((key) => conflictingDoiAliases.has(key)) ||
         (keys.length > 0 && keys.every((key) => ambiguousAliases.has(key)))
       )
