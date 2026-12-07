@@ -212,15 +212,18 @@ describe("publication identity merging", () => {
 
   it("quarantines conflicting DOI aliases attached to the same PMID", () => {
     const samePmidDifferentDoi = [
-      record("123", "10.1000/first", "PubMed"),
-      record("123", "10.1000/second", "Europe PMC"),
+      { ...record("123", "10.1000/first", "PubMed"), sourceUrl: "https://doi.org/10.1000/first" },
+      { ...record("123", "10.1000/second", "Europe PMC"), sourceUrl: "https://europepmc.org/article/MED/123" },
       record("DOI:10.1000/first", "10.1000/first", "Crossref"),
       record("DOI:10.1000/second", "10.1000/second", "OpenAlex"),
     ];
 
-    for (const records of [samePmidDifferentDoi, [...samePmidDifferentDoi].reverse()]) {
+    for (const [order, records] of [
+      ["PubMed first", samePmidDifferentDoi],
+      ["Europe PMC first", [...samePmidDifferentDoi].reverse()],
+    ] as const) {
       const merged = mergeStudiesByIdentity(records);
-      expect(merged).toHaveLength(1);
+      expect(merged, `unexpected publication count for ${order}`).toHaveLength(1);
       expect(merged[0]?.pmid).toBe("123");
       expect(merged[0]?.doi).toBe("");
       expect(merged[0]?.sourceUrl ?? "").not.toMatch(/^https?:\/\/doi\.org\//i);
