@@ -148,7 +148,8 @@ async function searchEuropePmc(term: string, start: number, max: number) {
   const res = await fetchEuropePmcWithRetry(`${EUROPE_PMC}/search?${q}`);
   if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
   const data = await res.json();
-  const studies: Study[] = (data?.resultList?.result ?? [])
+  const rawRecords: any[] = data?.resultList?.result ?? [];
+  const studies: Study[] = rawRecords
     .filter((r: any) => r.title && (r.pmid || r.doi || r.pmcid || r.id))
     .map((r: any) => {
       const doi = String(r.doi ?? "").replace(/^https?:\/\/doi\.org\//i, "");
@@ -165,7 +166,7 @@ async function searchEuropePmc(term: string, start: number, max: number) {
       source: "Europe PMC" as const, sourceUrl: r.pmid ? "https://europepmc.org/article/MED/" + r.pmid : r.pmcid ? "https://europepmc.org/article/PMC/" + r.pmcid : doi ? "https://doi.org/" + encodeURIComponent(doi) : "https://europepmc.org/article/" + encodeURIComponent(String(r.source ?? "EXT")) + "/" + encodeURIComponent(String(r.id)), metadataSources: ["Europe PMC"],
     };
     });
-  return { total: Number(data?.hitCount ?? 0), studies };
+  return { total: Number(data?.hitCount ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
 }
 
 async function searchCrossref(term: string, start: number, max: number) {
@@ -178,7 +179,8 @@ async function searchCrossref(term: string, start: number, max: number) {
   const res = await fetchWithTimeout(`${CROSSREF}?${q}`, { headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error(`Crossref search failed (HTTP ${res.status}).`);
   const data = await res.json();
-  const studies: Study[] = (data?.message?.items ?? [])
+  const rawRecords: any[] = data?.message?.items ?? [];
+  const studies: Study[] = rawRecords
     .filter((r: any) => r.DOI && Array.isArray(r.title) && r.title[0])
     .map((r: any) => {
       const doi = String(r.DOI).toLowerCase();
@@ -195,7 +197,7 @@ async function searchCrossref(term: string, start: number, max: number) {
         sourceUrl: String(r.URL ?? ("https://doi.org/" + encodeURIComponent(doi))), metadataSources: ["Crossref"],
       };
     });
-  return { total: Number(data?.message?.["total-results"] ?? 0), studies };
+  return { total: Number(data?.message?.["total-results"] ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
 }
 
 async function searchOpenAlex(term: string, start: number, max: number) {
@@ -204,7 +206,8 @@ async function searchOpenAlex(term: string, start: number, max: number) {
   const res = await fetchWithTimeout(`${OPENALEX}?${q}`, { headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error(`OpenAlex search failed (HTTP ${res.status}).`);
   const data = await res.json();
-  const studies: Study[] = (data?.results ?? [])
+  const rawRecords: any[] = data?.results ?? [];
+  const studies: Study[] = rawRecords
     .filter((r: any) => r.title && (r.ids?.pmid || r.ids?.pmcid || r.doi || r.id))
     .map((r: any) => {
       const authors = (r.authorships ?? []).map((a: any) => a.author?.display_name).filter(Boolean);
@@ -229,7 +232,7 @@ async function searchOpenAlex(term: string, start: number, max: number) {
         source: "OpenAlex" as const, sourceUrl: rawPmid ? "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" : doi ? "https://doi.org/" + encodeURIComponent(doi) : String(r.id ?? ""), metadataSources: ["OpenAlex"],
       };
     });
-  return { total: Number(data?.meta?.count ?? 0), studies };
+  return { total: Number(data?.meta?.count ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
 }
 
 /** Accept Crossref enrichment only when both the requested DOI and publication title match. */
