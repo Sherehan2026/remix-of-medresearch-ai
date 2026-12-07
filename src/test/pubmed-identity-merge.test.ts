@@ -127,9 +127,9 @@ describe("publication identity merging", () => {
       record("123", "10.1000/example", "Europe PMC"),
     ]);
     expect(merged).toHaveLength(1);
-    expect(merged[0].pmid).toBe("123");
-    expect(merged[0].doi).toBe("10.1000/example");
-    expect(merged[0].metadataSources).toEqual(expect.arrayContaining(["PubMed", "Crossref", "Europe PMC"]));
+    expect(merged[0]?.pmid).toBe("123");
+    expect(merged[0]?.doi).toBe("10.1000/example");
+    expect(merged[0]?.metadataSources).toEqual(expect.arrayContaining(["PubMed", "Crossref", "Europe PMC"]));
   });
 
   it("merges DOI URL variants case-insensitively", () => {
@@ -138,7 +138,7 @@ describe("publication identity merging", () => {
       record("DOI:10.1000/abc", "10.1000/abc", "OpenAlex"),
     ]);
     expect(merged).toHaveLength(1);
-    expect(merged[0].metadataSources).toEqual(expect.arrayContaining(["Crossref", "OpenAlex"]));
+    expect(merged[0]?.metadataSources).toEqual(expect.arrayContaining(["Crossref", "OpenAlex"]));
   });
 
   it("normalizes PMCID prefixes and Europe PMC/OpenAlex PMCID URL variants", () => {
@@ -147,7 +147,7 @@ describe("publication identity merging", () => {
       record("PMCID:https://www.ncbi.nlm.nih.gov/pmc/articles/PMC123456/", "", "OpenAlex"),
     ]);
     expect(merged).toHaveLength(1);
-    expect(merged[0].metadataSources).toEqual(expect.arrayContaining(["Europe PMC", "OpenAlex"]));
+    expect(merged[0]?.metadataSources).toEqual(expect.arrayContaining(["Europe PMC", "OpenAlex"]));
   });
 
   it("normalizes lowercase PMCID/DOI prefixes and legacy dx.doi.org URLs", () => {
@@ -194,9 +194,9 @@ describe("publication identity merging", () => {
       record("123456", "10.1000/bridge", "PubMed"),
     ]);
     expect(merged).toHaveLength(1);
-    expect(merged[0].pmid).toBe("123456");
-    expect(merged[0].doi).toBe("10.1000/bridge");
-    expect(merged[0].metadataSources).toEqual(expect.arrayContaining(["Europe PMC", "Crossref", "OpenAlex", "PubMed"]));
+    expect(merged[0]?.pmid).toBe("123456");
+    expect(merged[0]?.doi).toBe("10.1000/bridge");
+    expect(merged[0]?.metadataSources).toEqual(expect.arrayContaining(["Europe PMC", "Crossref", "OpenAlex", "PubMed"]));
   });
 
   it("does not merge different verified PMIDs through a shared DOI", () => {
