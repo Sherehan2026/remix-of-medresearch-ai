@@ -16,12 +16,13 @@ export function StudyCard({ s }: { s: Study }) {
     <article className="rounded-lg border bg-card p-4 md:p-5">
       <div className="flex gap-3">
         <h3 className="flex-1 text-base font-semibold leading-snug md:text-lg">{s.title}</h3>
-        <Button onClick={save} disabled={saving} aria-label={saved ? "Unsave study" : "Save Study"} aria-pressed={saved} variant={saved ? "secondary" : "outline"} size="sm" className="h-fit shrink-0 px-2 py-2" title={saved ? "Remove from Saved References" : "Save to Saved References"}>
+        <Button onClick={save} disabled={saving || s.identityStatus === "unresolved"} aria-label={saved ? "Unsave study" : "Save Study"} aria-pressed={saved} variant={saved ? "secondary" : "outline"} size="sm" className="h-fit shrink-0 px-2 py-2" title={s.identityStatus === "unresolved" ? "This source record has an unresolved identity conflict and cannot be saved as a verified study." : saved ? "Remove from Saved References" : "Save to Saved References"}>
           {saved ? <BookmarkCheck /> : <Bookmark />}<span>{saved ? "Saved" : "Save Study"}</span>
         </Button>
       </div>
       {saveError && <p role="alert" className="mt-2 text-xs text-destructive">{saveError} <Link to="/auth" className="underline">Sign in</Link></p>}
       <p className="mt-1 text-sm text-muted-foreground">{authors || "No authors listed"}</p>
+      {s.identityStatus === "unresolved" && <p role="status" className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Unresolved identity conflict: this provider record is preserved for review and is not linked to a verified PMID publication.</p>}
       <div className="mt-2 flex flex-wrap gap-1">{(s.metadataSources ?? [s.source ?? "PubMed"]).map((source) => <span key={source} className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{source}</span>)}</div>
       <p className="mt-1 text-sm"><span className="italic">{s.journalFull || s.journal}</span>{s.year && ` · ${s.year}`}</p>
       {s.pubTypes.filter((t) => t !== "Journal Article").slice(0, 3).map((t) => (
