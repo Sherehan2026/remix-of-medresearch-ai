@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeStudiesByIdentity, type Study } from "@/lib/pubmed";
+import { countMissingPubMedDetails, mergeStudiesByIdentity, type Study } from "@/lib/pubmed";
 
 function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "PubMed"): Study {
   return {
@@ -8,6 +8,22 @@ function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "
     metadataSources: [source],
   };
 }
+
+describe("PubMed detail completeness", () => {
+  it("detects requested PubMed IDs missing from a partial details response", () => {
+    const fetched = [record("101"), record("103")];
+    expect(countMissingPubMedDetails(["101", "102", "103"], fetched)).toBe(1);
+  });
+
+  it("does not count duplicate requested IDs as missing records", () => {
+    const fetched = [record("101"), record("102")];
+    expect(countMissingPubMedDetails(["101", "101", "102"], fetched)).toBe(0);
+  });
+
+  it("reports all requested records missing when the details response is empty", () => {
+    expect(countMissingPubMedDetails(["101", "102"], [])).toBe(2);
+  });
+});
 
 describe("publication identity merging", () => {
   it("merges a PMID record and DOI record when a later record bridges both identifiers", () => {
