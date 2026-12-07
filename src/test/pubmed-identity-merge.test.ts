@@ -122,6 +122,17 @@ describe("publication identity merging", () => {
     expect(reverse).toEqual(forward);
   });
 
+  it("does not use identical or similar titles to merge distinct verified PMIDs", () => {
+    const first = { ...record("111", "", "PubMed"), title: "Immediate dentine sealing in indirect restorations" };
+    const second = { ...record("222", "", "OpenAlex"), title: "Immediate dentin sealing for indirect restorations" };
+    const third = { ...record("333", "", "Europe PMC"), title: first.title };
+
+    const merged = mergeStudiesByIdentity([first, second, third]);
+
+    expect(merged).toHaveLength(3);
+    expect(merged.map((study) => study.pmid).sort()).toEqual(["111", "222", "333"]);
+  });
+
   it("preserves records with distinct verified identifiers", () => {
     const merged = mergeStudiesByIdentity([
       record("111", "10.1000/one"),
