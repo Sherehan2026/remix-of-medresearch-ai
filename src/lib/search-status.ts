@@ -8,10 +8,10 @@ export function getCrossrefEnrichmentStatus(success: number, attempted: number, 
 }
 
 export type SearchProviderStatus = {
-  pubmed: "ok" | "error";
-  europePmc: "ok" | "error";
-  openAlex: "ok" | "error";
-  crossrefSearch: "ok" | "error";
+  pubmed: "ok" | "partial" | "error";
+  europePmc: "ok" | "partial" | "error";
+  openAlex: "ok" | "partial" | "error";
+  crossrefSearch: "ok" | "partial" | "error";
 };
 
 export function areAllSearchProvidersUnavailable(status: SearchProviderStatus): boolean {
