@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areAllSearchProvidersUnavailable, getCrossrefEnrichmentStatus, type SearchProviderStatus } from "@/lib/search-status";
+import { areAllSearchProvidersUnavailable, getCrossrefEnrichmentStatus, getSearchProviderStatusLabel, type SearchProviderStatus } from "@/lib/search-status";
 
 const healthy: SearchProviderStatus = {
   pubmed: "ok",
@@ -31,6 +31,20 @@ describe("Crossref enrichment availability", () => {
 
   it("reports complete success when every attempted DOI lookup succeeds", () => {
     expect(getCrossrefEnrichmentStatus(4, 4)).toBe("ok");
+  });
+});
+
+describe("search provider status labels", () => {
+  it("labels partial responses as partial instead of unavailable", () => {
+    expect(getSearchProviderStatusLabel("partial", 18)).toBe("Partial · 18 results");
+  });
+
+  it("labels failed providers as unavailable", () => {
+    expect(getSearchProviderStatusLabel("error", 0)).toBe("Unavailable");
+  });
+
+  it("preserves successful zero-result responses as connected", () => {
+    expect(getSearchProviderStatusLabel("ok", 0)).toBe("Connected · 0 results");
   });
 });
 
