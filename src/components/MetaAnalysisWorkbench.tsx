@@ -58,7 +58,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       if (alive) void applyAccount(session?.user.id ?? null);
     });
-    return () => { alive = false; storageGeneration.current++; data.subscription.unsubscribe(); };
+    return () => { alive = false; data.subscription.unsubscribe(); };
   }, []);
   useEffect(() => { setResult(null); }, [signature, mode, measure, model, justification]);
   // Persist extraction separately; never overwrite the saved PubMed library.
