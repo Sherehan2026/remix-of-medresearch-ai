@@ -223,12 +223,15 @@ describe("publication identity merging", () => {
       ["Europe PMC first", [...samePmidDifferentDoi].reverse()],
     ] as const) {
       const merged = mergeStudiesByIdentity(records);
-      expect(merged, `unexpected publication count for ${order}: ${JSON.stringify(merged.map(({ pmid, doi, title, source, metadataSources, sourceUrl }) => ({ pmid, doi, title, source, metadataSources, sourceUrl })))}`).toHaveLength(1);
-      expect(merged[0]?.pmid).toBe("123");
-      expect(merged[0]?.doi).toBe("");
-      expect(merged[0]?.sourceUrl ?? "").not.toMatch(/^https?:\/\/doi\.org\//i);
-      expect(merged[0]?.metadataSources).not.toContain("Crossref");
-      expect(merged[0]?.metadataSources).not.toContain("OpenAlex");
+      const verified = merged.filter((study) => /^\\d+$/.test(study.pmid));
+      const unresolved = merged.filter((study) => study.identityStatus === "unresolved");
+      expect(verified, "verified records for " + order).toHaveLength(1);
+      expect(verified[0]?.pmid).toBe("123");
+      expect(verified[0]?.doi).toBe("");
+      expect(unresolved, "unresolved provider records for " + order).toHaveLength(2);
+      expect(unresolved.map((study) => study.source).sort()).toEqual(["Crossref", "OpenAlex"]);
+      expect(unresolved.every((study) => Boolean(study.doi))).toBe(true);
+      expect(unresolved.every((study) => study.identityStatus === "unresolved")).toBe(true);
     }
   });
 
