@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countMissingPubMedDetails, mergeStudiesByIdentity, type Study } from "@/lib/pubmed";
+import { countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, type Study } from "@/lib/pubmed";
 
 function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "PubMed"): Study {
   return {
@@ -8,6 +8,37 @@ function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "
     metadataSources: [source],
   };
 }
+
+describe("Crossref enrichment identity validation", () => {
+  const study = { doi: "10.1000/ABC", title: "A Reliable Clinical Study" };
+
+  it("accepts matching DOI and title despite DOI URL/case formatting", () => {
+    expect(isMatchingCrossrefWork(study, {
+      DOI: "https://doi.org/10.1000/abc",
+      title: "A Reliable Clinical Study",
+    })).toBe(true);
+  });
+
+  it("rejects a Crossref record whose DOI differs even when its title matches", () => {
+    expect(isMatchingCrossrefWork(study, {
+      DOI: "10.1000/other",
+      title: "A Reliable Clinical Study",
+    })).toBe(false);
+  });
+
+  it("rejects a Crossref record whose title differs even when its DOI matches", () => {
+    expect(isMatchingCrossrefWork(study, {
+      DOI: "10.1000/ABC",
+      title: "A Different Clinical Study",
+    })).toBe(false);
+  });
+
+  it("rejects missing or malformed DOI/title identity fields", () => {
+    expect(isMatchingCrossrefWork(study, { title: "A Reliable Clinical Study" })).toBe(false);
+    expect(isMatchingCrossrefWork(study, { DOI: "10.1000/ABC" })).toBe(false);
+    expect(isMatchingCrossrefWork(study, { DOI: "", title: "A Reliable Clinical Study" })).toBe(false);
+  });
+});
 
 describe("PubMed detail completeness", () => {
   it("detects requested PubMed IDs missing from a partial details response", () => {
