@@ -274,7 +274,8 @@ export function applyCrossrefWorkMetadata(
 }
 
 async function enrichFromCrossref(studies: Study[]) {
-  const candidates = studies.filter((s) => s.doi).slice(0, 10);
+  const doiCandidates = studies.filter((s) => s.doi);
+  const candidates = doiCandidates.slice(0, 10);
   let success = 0;
   await Promise.all(candidates.map(async (study) => {
     try {
@@ -294,7 +295,7 @@ async function enrichFromCrossref(studies: Study[]) {
       })) success++;
     } catch { /* Crossref is enrichment only; preserve source records if it is unavailable. */ }
   }));
-  return { success, attempted: candidates.length };
+  return { success, attempted: candidates.length, totalCandidates: doiCandidates.length };
 }
 
 /** Keeps the merged page representative across sources without duplicating records. */
@@ -531,7 +532,7 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
       europePmc: europeResult ? "ok" : "error",
       openAlex: openAlexResult ? "ok" : "error",
       crossrefSearch: crossrefResult ? "ok" : "error",
-      crossref: getCrossrefEnrichmentStatus(crossref.success, crossref.attempted),
+      crossref: getCrossrefEnrichmentStatus(crossref.success, crossref.attempted, crossref.totalCandidates),
     },
     sourceErrors: {
       ...(pubmedError ? { pubmed: pubmedError } : {}),
