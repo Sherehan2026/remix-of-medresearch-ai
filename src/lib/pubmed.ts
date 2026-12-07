@@ -351,14 +351,22 @@ function normalizedPmcid(value: string): string {
   return match ? match[1].toUpperCase() : trimmed.toUpperCase();
 }
 
+function isValidNormalizedDoi(value: string): boolean {
+  return /^10\.\d{4,9}\/\S+$/i.test(value);
+}
+
 function studyIdentityKeys(study: Study): string[] {
   const keys: string[] = [];
   const id = study.pmid.trim();
   if (/^\d+$/.test(id)) keys.push("pmid:" + id);
   else if (/^PMCID:/i.test(id)) keys.push("pmcid:" + normalizedPmcid(id.slice(6)));
-  else if (/^DOI:/i.test(id)) keys.push("doi:" + normalizedDoi(id.slice(4)));
-  else if (id) keys.push("id:" + id.toLowerCase());
-  if (study.doi.trim()) keys.push("doi:" + normalizedDoi(study.doi));
+  else if (/^DOI:/i.test(id)) {
+    const doi = normalizedDoi(id.slice(4));
+    if (isValidNormalizedDoi(doi)) keys.push("doi:" + doi);
+    else if (id) keys.push("id:" + id.toLowerCase());
+  } else if (id) keys.push("id:" + id.toLowerCase());
+  const doi = normalizedDoi(study.doi);
+  if (isValidNormalizedDoi(doi)) keys.push("doi:" + doi);
   return [...new Set(keys)];
 }
 
