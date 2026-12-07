@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/AppShell";
 import { areAllSearchProvidersUnavailable } from "@/lib/search-status";
 
 const PAGE = 10;
+const SEARCH_WINDOW = 25;
 
 export const Route = createFileRoute("/search")({
   validateSearch: z.object({ q: z.string().optional(), page: z.number().int().min(1).optional() }),
@@ -33,8 +34,8 @@ function SearchPage() {
   const [input, setInput] = useState(q);
   useEffect(() => { setInput(q); }, [q]);
   const { data, isFetching, error, refetch } = useQuery({
-    queryKey: ["literature-search", q, page],
-    queryFn: () => searchPubMed(q, (page - 1) * PAGE, PAGE),
+    queryKey: ["literature-search", q],
+    queryFn: () => searchPubMed(q, 0, SEARCH_WINDOW),
     enabled: q.trim().length > 0,
     staleTime: 5 * 60_000,
     retry: 1,
@@ -44,7 +45,8 @@ function SearchPage() {
     navigate({ search: { q: term.trim(), page: p } });
     window.scrollTo({ top: 0 });
   };
-  const pages = data ? Math.ceil(Math.min(data.total, 9990) / PAGE) : 0;
+  const pages = data ? Math.ceil(data.uniqueCount / PAGE) : 0;
+  const visibleStudies = data ? data.studies.slice((page - 1) * PAGE, page * PAGE) : [];
   const allSourcesUnavailable = Boolean(data && areAllSearchProvidersUnavailable(data.sourceStatus));
 
   return (
@@ -86,7 +88,7 @@ function SearchPage() {
             </div>
           )}
           <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-            {data.studies.length.toLocaleString()} unique records displayed for “{q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
+            {visibleStudies.length.toLocaleString()} unique records displayed for “{q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
           </p>
           <div className="mb-4 rounded-md border p-3 text-xs text-muted-foreground">
             <p className="font-medium text-foreground">Source checks</p>
@@ -112,12 +114,15 @@ function SearchPage() {
               <p className="mt-1 text-sm text-muted-foreground">Try fewer or broader terms, check spelling, or use synonyms (e.g. “MI” → “myocardial infarction”).</p>
             </div>
           ) : (
-            <div className="space-y-4">{data.studies.map((s) => <StudyCard key={s.pmid} s={s} />)}</div>
+            <div className="space-y-4">{visibleStudies.map((s) => <StudyCard key={s.pmid} s={s} />)}</div>
+          )}
+          {data.windowTruncated && (
+            <p className="mt-4 rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-muted-foreground">Showing a bounded window of up to {SEARCH_WINDOW} unique records. One or more sources have additional matching records; results beyond this window are not included in these pages.</p>
           )}
           {pages > 1 && (
             <div className="mt-6 flex items-center justify-center gap-3 text-sm">
               <button disabled={page <= 1 || isFetching} onClick={() => go(q, page - 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Previous</button>
-              <span>Page {page} of {pages.toLocaleString()} <span className="text-muted-foreground">(based on the largest source hit count)</span></span>
+              <span>Page {page} of {pages.toLocaleString()} <span className="text-muted-foreground">(within the unified result window)</span></span>
               <button disabled={page >= pages || isFetching} onClick={() => go(q, page + 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Next</button>
             </div>
           )}
