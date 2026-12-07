@@ -46,7 +46,9 @@ function SearchPage() {
     window.scrollTo({ top: 0 });
   };
   const pages = data ? Math.ceil(data.uniqueCount / PAGE) : 0;
-  const visibleStudies = data ? data.studies.slice((page - 1) * PAGE, page * PAGE) : [];
+  // Keep stale or manually edited URL page values inside the available result window.
+  const safePage = data && pages > 0 ? Math.min(page, pages) : 1;
+  const visibleStudies = data ? data.studies.slice((safePage - 1) * PAGE, safePage * PAGE) : [];
   const allSourcesUnavailable = Boolean(data && areAllSearchProvidersUnavailable(data.sourceStatus));
 
   return (
@@ -121,9 +123,9 @@ function SearchPage() {
           )}
           {pages > 1 && (
             <div className="mt-6 flex items-center justify-center gap-3 text-sm">
-              <button disabled={page <= 1 || isFetching} onClick={() => go(q, page - 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Previous</button>
-              <span>Page {page} of {pages.toLocaleString()} <span className="text-muted-foreground">(within the unified result window)</span></span>
-              <button disabled={page >= pages || isFetching} onClick={() => go(q, page + 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Next</button>
+              <button disabled={safePage <= 1 || isFetching} onClick={() => go(q, safePage - 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Previous</button>
+              <span>Page {safePage} of {pages.toLocaleString()} <span className="text-muted-foreground">(within the unified result window)</span></span>
+              <button disabled={safePage >= pages || isFetching} onClick={() => go(q, safePage + 1)} className="rounded-md border px-3 py-1.5 disabled:opacity-40">Next</button>
             </div>
           )}
         </div>
