@@ -480,10 +480,20 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     }
   }
 
+  // Remove DOI-only provider records whose DOI is already known to conflict
+  // across records sharing one verified PMID. Filter before sorting/merging so
+  // such records cannot survive as standalone publications.
+  const recordsToMerge = records.filter((record) => {
+    const identifier = record.pmid.trim();
+    if (!/^DOI:/i.test(identifier)) return true;
+    const doiAlias = "doi:" + normalizedDoi(identifier.slice(4));
+    return !conflictingDoiAliases.has(doiAlias);
+  });
+
   // Process verified PMID records first. DOI/PMCID-only records are then
   // attached only when their aliases resolve unambiguously, making results
   // independent of source response order.
-  const orderedRecords = [...records].sort((a, b) =>
+  const orderedRecords = [...recordsToMerge].sort((a, b) =>
     Number(!/^\d+$/.test(a.pmid)) - Number(!/^\d+$/.test(b.pmid))
   );
   for (const incoming of orderedRecords) {
