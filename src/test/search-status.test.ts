@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areAllSearchProvidersUnavailable, getCrossrefEnrichmentStatus, getSearchProviderStatusLabel, type SearchProviderStatus } from "@/lib/search-status";
+import { areAllSearchProvidersUnavailable, getCrossrefEnrichmentStatus, getSearchProviderStatusLabel, getProviderResponseStatus, type SearchProviderStatus } from "@/lib/search-status";
 
 const healthy: SearchProviderStatus = {
   pubmed: "ok",
@@ -31,6 +31,24 @@ describe("Crossref enrichment availability", () => {
 
   it("reports complete success when every attempted DOI lookup succeeds", () => {
     expect(getCrossrefEnrichmentStatus(4, 4)).toBe("ok");
+  });
+});
+
+describe("provider response completeness", () => {
+  it("marks an unavailable provider as an error", () => {
+    expect(getProviderResponseStatus(false, 0, 50, 100)).toBe("error");
+  });
+
+  it("marks missing records from a reported result window as partial", () => {
+    expect(getProviderResponseStatus(true, 7, 10, 100)).toBe("partial");
+  });
+
+  it("marks a full provider window as available", () => {
+    expect(getProviderResponseStatus(true, 25, 500, 25)).toBe("ok");
+  });
+
+  it("keeps a successful zero-result response as available", () => {
+    expect(getProviderResponseStatus(true, 0, 0, 100)).toBe("ok");
   });
 });
 
