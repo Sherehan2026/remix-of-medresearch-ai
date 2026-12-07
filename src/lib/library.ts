@@ -47,13 +47,13 @@ function isStudyRecord(value: unknown): value is Study {
   const record = value as Record<string, unknown>;
   const strings = ["pmid", "title", "journal", "journalFull", "year", "volume", "issue", "pages", "doi"];
   if (strings.some((key) => typeof record[key] !== "string")) return false;
-  if (!Array.isArray(record.authors) || !record.authors.every((item) => typeof item === "string")) return false;
-  if (!Array.isArray(record.pubTypes) || !record.pubTypes.every((item) => typeof item === "string")) return false;
-  if (!Array.isArray(record.abstract) || !record.abstract.every((item) =>
+  if (!Array.isArray(record["authors"]) || !record["authors"].every((item) => typeof item === "string")) return false;
+  if (!Array.isArray(record["pubTypes"]) || !record["pubTypes"].every((item) => typeof item === "string")) return false;
+  if (!Array.isArray(record["abstract"]) || !record["abstract"].every((item) =>
     item && typeof item === "object" && typeof item.label === "string" && typeof item.text === "string")) return false;
-  if (record.source !== undefined && !["PubMed", "Europe PMC", "OpenAlex", "Crossref"].includes(String(record.source))) return false;
-  if (record.sourceUrl !== undefined && typeof record.sourceUrl !== "string") return false;
-  if (record.metadataSources !== undefined && (!Array.isArray(record.metadataSources) || !record.metadataSources.every((item) => typeof item === "string"))) return false;
+  if (record["source"] !== undefined && !["PubMed", "Europe PMC", "OpenAlex", "Crossref"].includes(String(record["source"]))) return false;
+  if (record["sourceUrl"] !== undefined && typeof record["sourceUrl"] !== "string") return false;
+  if (record["metadataSources"] !== undefined && (!Array.isArray(record["metadataSources"]) || !record["metadataSources"].every((item) => typeof item === "string"))) return false;
   return true;
 }
 
@@ -63,9 +63,9 @@ function recoverStableIdentifier(pmid: string | null | undefined, doi: string, s
   try {
     const url = new URL(sourceUrl);
     const pubmedMatch = url.pathname.match(/^\/(\d+)\/?$/);
-    if (url.hostname.toLowerCase() === "pubmed.ncbi.nlm.nih.gov" && pubmedMatch) return pubmedMatch[1];
+    if (url.hostname.toLowerCase() === "pubmed.ncbi.nlm.nih.gov" && pubmedMatch) return pubmedMatch[1] ?? "";
     const pmcMatch = url.pathname.match(/\/(PMC\d+)\/?$/i);
-    if (["ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov", "pmc.ncbi.nlm.nih.gov"].includes(url.hostname.toLowerCase()) && pmcMatch) return "PMCID:" + pmcMatch[1].toUpperCase();
+    if (["ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov", "pmc.ncbi.nlm.nih.gov"].includes(url.hostname.toLowerCase()) && pmcMatch) return "PMCID:" + (pmcMatch[1] ?? "").toUpperCase();
   } catch { /* Invalid or relative URLs cannot establish an identifier. */ }
   return "";
 }
