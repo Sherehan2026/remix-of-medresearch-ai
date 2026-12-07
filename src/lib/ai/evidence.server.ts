@@ -47,8 +47,15 @@ export async function runEvidenceAnalysis(apiKey: string, studies: EvidenceStudy
       status = error.statusCode ?? 500;
       try {
         const body = JSON.parse(error.responseBody ?? "{}");
-        const safeMessage = body.message ?? body.error?.message;
-        if (typeof safeMessage === "string") message = safeMessage;
+        // Provider response bodies are untrusted and may contain internal details.
+        // Keep user-facing errors stable; status codes retain the actionable category.
+        message = status === 402
+          ? "The AI provider has no available credits. The original research data remain available."
+          : status === 401 || status === 403
+            ? "The AI provider denied access. The original research data remain available."
+            : status === 404
+              ? "The requested AI model or service is unavailable. The original research data remain available."
+              : "The AI service could not complete this request. The original research data remain available.";
       } catch { /* Never display raw provider bodies. */ }
       if ([401, 402, 403, 404].includes(status)) {
         const { error: saveError } = await supabaseAdmin.from("ai_access_blocks").upsert({ feature: "evidence-analysis", status, message });
