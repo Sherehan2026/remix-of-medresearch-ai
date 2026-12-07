@@ -112,6 +112,11 @@ describe("PubMed detail completeness", () => {
   it("reports all requested records missing when the details response is empty", () => {
     expect(countMissingPubMedDetails(["101", "102"], [])).toBe(2);
   });
+
+  it("does not count unrelated or duplicate returned records as requested details", () => {
+    const fetched = [record("101"), record("101"), record("999")];
+    expect(countMissingPubMedDetails(["101", "102"], fetched)).toBe(1);
+  });
 });
 
 describe("publication identity merging", () => {
