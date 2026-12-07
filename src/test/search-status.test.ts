@@ -36,19 +36,27 @@ describe("Crossref enrichment availability", () => {
 
 describe("provider response completeness", () => {
   it("marks an unavailable provider as an error", () => {
-    expect(getProviderResponseStatus(false, 0, 50, 100)).toBe("error");
+    expect(getProviderResponseStatus(false, 0, 0, 50, 100)).toBe("error");
   });
 
   it("marks missing records from a reported result window as partial", () => {
-    expect(getProviderResponseStatus(true, 7, 10, 100)).toBe("partial");
+    expect(getProviderResponseStatus(true, 10, 7, 10, 100)).toBe("partial");
   });
 
   it("marks a full provider window as available", () => {
-    expect(getProviderResponseStatus(true, 25, 500, 25)).toBe("ok");
+    expect(getProviderResponseStatus(true, 25, 25, 500, 25)).toBe("ok");
+  });
+
+  it("marks rejected raw records as partial even when the provider filled its page", () => {
+    expect(getProviderResponseStatus(true, 25, 22, 100, 25)).toBe("partial");
+  });
+
+  it("does not treat a short final page as partial when it matches the reported total", () => {
+    expect(getProviderResponseStatus(true, 7, 7, 7, 25)).toBe("ok");
   });
 
   it("keeps a successful zero-result response as available", () => {
-    expect(getProviderResponseStatus(true, 0, 0, 100)).toBe("ok");
+    expect(getProviderResponseStatus(true, 0, 0, 0, 100)).toBe("ok");
   });
 });
 
