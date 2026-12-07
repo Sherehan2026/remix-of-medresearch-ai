@@ -1,9 +1,9 @@
 export type CrossrefEnrichmentStatus = "ok" | "partial" | "unavailable" | "not-needed";
 
-export function getCrossrefEnrichmentStatus(success: number, attempted: number): CrossrefEnrichmentStatus {
+export function getCrossrefEnrichmentStatus(success: number, attempted: number, totalCandidates = attempted): CrossrefEnrichmentStatus {
   if (attempted <= 0) return "not-needed";
   if (success <= 0) return "unavailable";
-  if (success < attempted) return "partial";
+  if (success < attempted || attempted < totalCandidates) return "partial";
   return "ok";
 }
 
