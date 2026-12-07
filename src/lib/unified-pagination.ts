@@ -1,0 +1,55 @@
+import { interleaveStudiesBySource, mergeStudiesByIdentity, type Study } from "./pubmed";
+
+export const MAX_UNIFIED_SEARCH_WINDOW = 100;
+
+export type UnifiedStudyPage = {
+  studies: Study[];
+  /** Unique records available inside the supplied bounded candidate window, not a global database hit count. */
+  uniqueCount: number;
+  page: number;
+  pageSize: number;
+  hasNextPage: boolean;
+  /** True when deduplication produced more records than the configured window can expose. */
+  windowTruncated: boolean;
+};
+
+/**
+ * Paginates a single, already-collected prefix window from every available provider.
+ *
+ * Callers must fetch each provider from its first result through the same bounded
+ * candidate window before calling this function. Passing independently offset
+ * provider pages does not provide cross-page deduplication and is intentionally
+ * not treated as a globally consistent result set.
+ */
+export function paginateUnifiedStudyWindow(
+  sourceWindows: readonly (readonly Study[])[],
+  page: number,
+  pageSize: number,
+  windowLimit = MAX_UNIFIED_SEARCH_WINDOW,
+): UnifiedStudyPage {
+  if (!Number.isInteger(page) || page < 1) {
+    throw new RangeError("Page must be a positive integer.");
+  }
+  if (!Number.isInteger(pageSize) || pageSize < 1) {
+    throw new RangeError("Page size must be a positive integer.");
+  }
+  if (!Number.isInteger(windowLimit) || windowLimit < 1) {
+    throw new RangeError("Window limit must be a positive integer.");
+  }
+
+  const merged = mergeStudiesByIdentity(sourceWindows.flatMap((window) => [...window]));
+  const ordered = interleaveStudiesBySource(merged, merged.length);
+  const windowTruncated = ordered.length > windowLimit;
+  const available = ordered.slice(0, windowLimit);
+  const start = (page - 1) * pageSize;
+  const end = start + pageSize;
+
+  return {
+    studies: available.slice(start, end),
+    uniqueCount: available.length,
+    page,
+    pageSize,
+    hasNextPage: end < available.length,
+    windowTruncated,
+  };
+}
