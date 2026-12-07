@@ -26,6 +26,7 @@ export function paginateUnifiedStudyWindow(
   page: number,
   pageSize: number,
   windowLimit = MAX_UNIFIED_SEARCH_WINDOW,
+  sourceWindowMayHaveMore = false,
 ): UnifiedStudyPage {
   if (!Number.isInteger(page) || page < 1) {
     throw new RangeError("Page must be a positive integer.");
@@ -39,7 +40,9 @@ export function paginateUnifiedStudyWindow(
 
   const merged = mergeStudiesByIdentity(sourceWindows.flatMap((window) => [...window]));
   const ordered = interleaveStudiesBySource(merged, merged.length);
-  const windowTruncated = ordered.length > windowLimit;
+  // A provider can have more records even when its fetched prefix is exactly
+  // the limit, so callers must pass this signal from provider totals/page sizes.
+  const windowTruncated = ordered.length > windowLimit || sourceWindowMayHaveMore;
   const available = ordered.slice(0, windowLimit);
   const start = (page - 1) * pageSize;
   const end = start + pageSize;
