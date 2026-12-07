@@ -46,9 +46,11 @@ describe("unified literature pagination", () => {
 
     expect(pageOne.studies.map((study) => study.pmid)).toEqual(["1", "3"]);
     expect(pageTwo.studies.map((study) => study.pmid)).toEqual(["2"]);
-    expect(pageOne.studies.map((study) => study.pmid)).not.toEqual(
-      expect.arrayContaining(pageTwo.studies.map((study) => study.pmid)),
-    );
+    expect(
+      pageOne.studies.some((study) =>
+        pageTwo.studies.some((next) => next.pmid === study.pmid),
+      ),
+    ).toBe(false);
   });
 
   it("keeps distinct verified records when only one provider returns results", () => {
