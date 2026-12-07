@@ -103,6 +103,20 @@ describe("unified literature pagination", () => {
     expect(result.windowTruncated).toBe(true);
   });
 
+  it("marks the window as incomplete when a provider reports more results beyond its fetched prefix", () => {
+    const result = paginateUnifiedStudyWindow(
+      [[record("41", "PubMed"), record("42", "PubMed")]],
+      1,
+      2,
+      2,
+      true,
+    );
+
+    expect(result.studies.map((study) => study.pmid)).toEqual(["41", "42"]);
+    expect(result.hasNextPage).toBe(false);
+    expect(result.windowTruncated).toBe(true);
+  });
+
   it("rejects invalid page parameters", () => {
     expect(() => paginateUnifiedStudyWindow([], 0, 10)).toThrow(RangeError);
     expect(() => paginateUnifiedStudyWindow([], 1, 0)).toThrow(RangeError);
