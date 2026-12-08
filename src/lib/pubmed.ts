@@ -309,10 +309,30 @@ async function searchEuropePmc(term: string, start: number, max: number) {
       const recordId = r.pmid ? String(r.pmid) : r.pmcid ? "PMCID:" + String(r.pmcid) : doi ? "DOI:" + doi.toLowerCase() : "EUROPEPMC:" + String(r.source ?? "EXT") + ":" + String(r.id);
       const recordUrl = r.pmid ? "https://europepmc.org/article/MED/" + r.pmid : r.pmcid ? "https://europepmc.org/article/PMC/" + r.pmcid : doi ? buildDoiResolverUrl(doi) : "https://europepmc.org/article/" + encodeURIComponent(String(r.source ?? "EXT")) + "/" + encodeURIComponent(String(r.id));
       const sourceReferences: SourceReference[] = [
-        ...(r.source && r.id ? [{ provider: "Europe PMC" as const, identifierType: "europepmc" as const, identifier: String(r.source) + ":" + String(r.id), recordUrl }] : []),
-        ...(r.pmid ? [{ provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: String(r.pmid), recordUrl }] : []),
-        ...(r.pmcid ? [{ provider: "Europe PMC" as const, identifierType: "pmcid" as const, identifier: String(r.pmcid), recordUrl }] : []),
-        ...(doi ? [{ provider: "Europe PMC" as const, identifierType: "doi" as const, identifier: doi, recordUrl }] : []),
+        ...(r.source && r.id ? [{
+          provider: "Europe PMC" as const,
+          identifierType: "europepmc" as const,
+          identifier: String(r.source) + ":" + String(r.id),
+          recordUrl: "https://europepmc.org/article/" + encodeURIComponent(String(r.source)) + "/" + encodeURIComponent(String(r.id)),
+        }] : []),
+        ...(r.pmid ? [{
+          provider: "Europe PMC" as const,
+          identifierType: "pmid" as const,
+          identifier: String(r.pmid),
+          recordUrl: "https://europepmc.org/article/MED/" + encodeURIComponent(String(r.pmid)),
+        }] : []),
+        ...(r.pmcid ? [{
+          provider: "Europe PMC" as const,
+          identifierType: "pmcid" as const,
+          identifier: String(r.pmcid),
+          recordUrl: "https://europepmc.org/article/PMC/" + encodeURIComponent(String(r.pmcid)),
+        }] : []),
+        ...(doi ? [{
+          provider: "Europe PMC" as const,
+          identifierType: "doi" as const,
+          identifier: doi,
+          recordUrl: buildDoiResolverUrl(doi),
+        }] : []),
       ];
       return {
       pmid: recordId, title: String(r.title), authors: String(r.authorString ?? "").split(", ").filter(Boolean),
@@ -325,7 +345,9 @@ async function searchEuropePmc(term: string, start: number, max: number) {
       pubTypes: (r.pubTypeList?.pubType ?? []).map((p) => String(p)),
       source: "Europe PMC" as const, sourceUrl: recordUrl, metadataSources: ["Europe PMC"],
       sourceReferences,
-      ...(r.abstractText && sourceReferences[0] ? { abstractSource: sourceReferences[0] } : {}),
+      ...(r.abstractText && sourceReferences.length
+        ? { abstractSource: sourceReferences.find((reference) => Boolean(verifiedSourceRecordUrl(reference))) }
+        : {}),
     };
     });
   return { total: Number(data?.hitCount ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
