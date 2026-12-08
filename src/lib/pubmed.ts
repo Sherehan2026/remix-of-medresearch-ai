@@ -702,6 +702,18 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     values.add(doi);
     conflictingDoisByPmid.set(record.pmid, values);
   }
+  const conflictingDoisByPmcid = new Map<string, Set<string>>();
+  for (const record of records) {
+    const id = record.pmid.trim();
+    if (!/^PMCID:/i.test(id)) continue;
+    const pmcid = normalizedPmcid(id.slice(6));
+    if (!/^PMC\\d+$/i.test(pmcid)) continue;
+    const doi = normalizedDoi(record.doi);
+    if (!isValidNormalizedDoi(doi)) continue;
+    const values = conflictingDoisByPmcid.get(pmcid) ?? new Set<string>();
+    values.add(doi);
+    conflictingDoisByPmcid.set(pmcid, values);
+  }
   const conflictingDoiAliases = new Set<string>();
   // A DOI shared by distinct verified PMIDs is globally ambiguous. It must
   // never act as a bridge between those publications or survive as a DOI-only record.
@@ -729,6 +741,13 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
         ambiguousAliases.add(key);
         conflictingDoiAliases.add(key);
       }
+    }
+  }
+  // A PMCID is a stable publication identifier too. If records for the
+  // same PMCID disagree on DOI, quarantine every candidate DOI alias.
+  for (const values of conflictingDoisByPmcid.values()) {
+    if (values.size > 1) {
+      for (const doi of values) ambiguousAliases.add("doi:" + doi);
     }
   }
   for (const byPrefix of secondaryAliasesByPmid.values()) {
@@ -939,6 +958,18 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       // value happens to match one of the candidates.
       study.doi = "";
       if (study.sourceUrl && /^https?:\/\/doi\.org\//i.test(study.sourceUrl)) {
+        study.sourceUrl = "";
+      }
+    }
+  }
+  for (const study of merged.values()) {
+    const id = study.pmid.trim();
+    if (!/^PMCID:/i.test(id)) continue;
+    const pmcid = normalizedPmcid(id.slice(6));
+    const doiValues = conflictingDoisByPmcid.get(pmcid);
+    if (doiValues && doiValues.size > 1) {
+      study.doi = "";
+      if (study.sourceUrl && /^https?:\\/\\/doi\\.org\\//i.test(study.sourceUrl)) {
         study.sourceUrl = "";
       }
     }
