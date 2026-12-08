@@ -29,22 +29,14 @@ export const evidenceInputSchema = z.object({
 }).strict().superRefine(({ studies }, ctx) => {
   if (studies.some((study) => study.identityStatus === "unresolved")) ctx.addIssue({ code: "custom", message: "Records with unresolved publication identity cannot be used as verified evidence." });
   for (const study of studies) {
-    const pubmedReference = study.sourceReferences?.find((reference) => reference.provider === "PubMed" && reference.identifierType === "pmid" && /^\d+$/.test(reference.identifier));
-    if (!pubmedReference || pubmedReference.identifier !== study.pmid || !/^\d+$/.test(study.pmid)) {
-      ctx.addIssue({ code: "custom", message: "Each selected study must carry its own matching, independently verifiable PubMed identifier." });
-    }
-    if (study.abstract.length > 0 && (
-      study.abstractSource?.provider !== "PubMed"
-      || study.abstractSource.identifierType !== "pmid"
-      || !/^\d+$/.test(study.abstractSource.identifier)
-      || study.abstractSource.identifier !== pubmedReference?.identifier
-    )) {
-      ctx.addIssue({ code: "custom", message: "Abstract text without PubMed source provenance cannot be used as verified evidence." });
+    // A numeric PMID is only a lookup key here, not proof. The server independently
+    // fetches that exact record from PubMed and verifies its title and abstract.
+    if (!/^\d+$/.test(study.pmid)) {
+      ctx.addIssue({ code: "custom", message: "Evidence analysis currently requires a numeric PubMed identifier that can be independently retrieved." });
     }
   }
-  if (new Set(studies.map((s) => s.pmid)).size !== studies.length
-    || new Set(studies.map((study) => study.sourceReferences.find((reference) => reference.provider === "PubMed" && reference.identifierType === "pmid")?.identifier)).size !== studies.length) {
-    ctx.addIssue({ code: "custom", message: "Select distinct, independently identified studies." });
+  if (new Set(studies.map((study) => study.pmid)).size !== studies.length) {
+    ctx.addIssue({ code: "custom", message: "Select distinct PubMed records." });
   }
   if (JSON.stringify(studies).length > 80000) ctx.addIssue({ code: "custom", message: "These abstracts are too long for one analysis. Select shorter records." });
 });
