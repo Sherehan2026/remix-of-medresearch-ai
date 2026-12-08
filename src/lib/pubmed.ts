@@ -114,7 +114,7 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
 export function verifiedStudyPrimarySourceUrl(study: Study | undefined): string {
   if (!study) return "";
   if (study.identityStatus === "unresolved") return verifiedSourceRecordUrl(study.abstractSource);
-  if (/^\\d+$/.test(study.pmid)) return "https://pubmed.ncbi.nlm.nih.gov/" + study.pmid + "/";
+  if (/^\d+$/.test(study.pmid)) return "https://pubmed.ncbi.nlm.nih.gov/" + study.pmid + "/";
   if (study.doi && isValidNormalizedDoi(normalizedDoi(study.doi))) return buildDoiResolverUrl(study.doi);
   return verifiedSourceRecordUrl(study.abstractSource);
 }
