@@ -8,18 +8,20 @@ const studySchema = z.object({
   year: z.string().max(20),
   pubTypes: z.array(z.string().max(200)).max(30),
   abstract: z.array(z.object({ label: z.string().max(200), text: z.string().max(30000) }).strict()).max(40),
+  identityStatus: z.literal("unresolved").optional(),
 }).strict();
 
 export const evidenceInputSchema = z.object({
   studies: z.array(studySchema).min(2, "Select at least 2 saved studies.").max(4, "Select no more than 4 studies."),
 }).strict().superRefine(({ studies }, ctx) => {
+  if (studies.some((study) => study.identityStatus === "unresolved")) ctx.addIssue({ code: "custom", message: "Records with unresolved publication identity cannot be used as verified evidence." });
   if (new Set(studies.map((s) => s.pmid)).size !== studies.length) ctx.addIssue({ code: "custom", message: "Select distinct studies." });
   if (JSON.stringify(studies).length > 80000) ctx.addIssue({ code: "custom", message: "These abstracts are too long for one analysis. Select shorter records." });
 });
 
 export type EvidenceStudy = z.infer<typeof studySchema>;
 export function toEvidenceStudy(s: Study): EvidenceStudy {
-  return { pmid: s.pmid, title: s.title, journal: s.journalFull || s.journal, year: s.year, pubTypes: s.pubTypes, abstract: s.abstract };
+  return { pmid: s.pmid, title: s.title, journal: s.journalFull || s.journal, year: s.year, pubTypes: s.pubTypes, abstract: s.abstract, ...(s.identityStatus === "unresolved" ? { identityStatus: "unresolved" as const } : {}) };
 }
 
 export function toggleComparisonSelection(current: string[], pmid: string): string[] {
