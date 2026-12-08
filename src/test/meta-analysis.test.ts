@@ -26,6 +26,20 @@ describe("Verified inverse-variance pooling", () => {
     expect(result.lower).toBeCloseTo(-0.49630153875607735, 7);
     expect(result.upper).toBeCloseTo(0.8452185664135248, 7);
   });
+  it("uses the four-study t critical value at three degrees of freedom", () => {
+    const result = poolStudies(
+      [
+        row("four-1", { estimate: "1", se: "0.2" }),
+        row("four-2", { estimate: "1", se: "0.3" }),
+        row("four-3", { estimate: "1", se: "0.4" }),
+        row("four-4", { estimate: "1", se: "0.5" }),
+      ],
+      "estimate", "MD", "random", "Four-study small-sample t fixture"
+    );
+    expect(result.ciMethod).toBe("modified-hartung-knapp-dl");
+    expect(result.ciCritical).toBeCloseTo(3.1824463053, 8);
+    expect(result.hkQ).toBe(0);
+  });
   it("retains the explicitly limited Wald interval for only two random-effects studies", () => {
     const result = poolStudies(
       [row("two-1", { estimate: "0.2", se: "0.2" }), row("two-2", { estimate: "0.5", se: "0.3" })],
