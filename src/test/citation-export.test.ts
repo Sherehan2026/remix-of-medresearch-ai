@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Study } from "@/lib/pubmed";
 import { toBibTeX, toRis } from "@/lib/citation-export";
+import { vancouver } from "@/lib/pubmed";
 import { decodeStudy } from "@/lib/library";
 
 const study: Study = {
@@ -132,5 +133,25 @@ describe("citation export", () => {
     expect(ris).toContain("ID  - DOI:10.1000/conflicted");
     expect(bib).not.toContain("doi = {10.1000/conflicted}");
     expect(bib).toContain("note = {Unresolved source ID: DOI:10.1000/conflicted}");
+  });
+
+  it("formats Vancouver authors and retains source identity without printing unresolved DOI", () => {
+    const unresolved: Study = {
+      ...study,
+      pmid: "DOI:10.1000/conflicted",
+      doi: "10.1000/conflicted",
+      identityStatus: "unresolved",
+    };
+    const citation = vancouver(unresolved);
+    expect(citation).toContain("Smith AB, Jones CD.");
+    expect(citation).toContain("Source ID: DOI:10.1000/conflicted.");
+    expect(citation).not.toContain("doi:10.1000/conflicted");
+  });
+
+  it("uses the first six authors followed by et al. in Vancouver citations", () => {
+    const authors = ["Smith AB", "Jones CD", "Brown EF", "Taylor GH", "Wilson IJ", "Martin KL", "Davis MN"];
+    const citation = vancouver({ ...study, authors });
+    expect(citation).toContain("Smith AB, Jones CD, Brown EF, Taylor GH, Wilson IJ, Martin KL, et al.");
+    expect(citation).not.toContain("Davis MN");
   });
 });
