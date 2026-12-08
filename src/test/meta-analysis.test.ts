@@ -55,6 +55,25 @@ describe("Verified inverse-variance pooling", () => {
     expect(() => studyEffect(row("1", {}), "estimate", "MD")).toThrow("missing");
     expect(() => studyEffect(row("1", { estimate: "1", se: "0" }), "estimate", "MD")).toThrow();
   });
+  it("blocks mean-difference pooling when measurement units are missing", () => {
+    const rows = [
+      row("unit-1", { units: "", estimate: "1", se: "0.2" }),
+      row("unit-2", { units: "", estimate: "1.2", se: "0.3" }),
+    ];
+    expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("measurement units are required");
+    expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Same outcome but units omitted")).toThrow("measurement units are required");
+  });
+  it("blocks unsupported dependent or multi-arm designs from independent two-arm pooling", () => {
+    const designs = ["Cluster randomized trial", "Crossover trial", "Paired study", "Split-mouth randomized trial", "Repeated-measures study", "Multi-arm randomized trial"];
+    for (const design of designs) {
+      const rows = [
+        row("design-1", { design, estimate: "1", se: "0.2" }),
+        row("design-2", { estimate: "1.2", se: "0.3" }),
+      ];
+      expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("not supported by the current independent two-arm pooling method");
+      expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Test unsupported design")).toThrow("not supported by the current independent two-arm pooling method");
+    }
+  });
   it("rejects sample sizes outside JavaScript safe-integer precision", () => {
     const unsafe = row("unsafe", {
       nTreatment: "9007199254740992",
