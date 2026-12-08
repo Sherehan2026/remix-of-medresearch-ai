@@ -49,7 +49,7 @@ function successfulStream() {
 function queryBuilder() {
   let feature: string | undefined;
   let status: number | undefined;
-  const query: Record<string, (...args: any[]) => any> = {};
+  const query: Record<string, (...args: never[]) => unknown> = {};
   query["select"] = () => query;
   query["eq"] = (column: string, value: string | number) => {
     if (column === "feature") feature = String(value);
@@ -117,7 +117,7 @@ describe("PICO service circuit-breaker recovery", () => {
 
   it("does not call the provider when the access-block lookup fails", async () => {
     mocks.from.mockImplementation(() => {
-      const query: Record<string, (...args: any[]) => any> = {};
+      const query: Record<string, (...args: never[]) => unknown> = {};
       query["select"] = () => query;
       query["eq"] = () => query;
       query["order"] = () => query;
