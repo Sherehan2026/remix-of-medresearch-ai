@@ -59,11 +59,11 @@ function isStudyRecord(value: unknown): value is Study {
   const isSourceReference = (item: unknown): boolean => {
     if (!item || typeof item !== "object") return false;
     const reference = item as Record<string, unknown>;
-    return providers.includes(String(reference.provider))
-      && identifierTypes.includes(String(reference.identifierType))
-      && typeof reference.identifier === "string"
-      && reference.identifier.trim().length > 0
-      && (reference.recordUrl === undefined || typeof reference.recordUrl === "string");
+    return providers.includes(String(reference["provider"]))
+      && identifierTypes.includes(String(reference["identifierType"]))
+      && typeof reference["identifier"] === "string"
+      && reference["identifier"].trim().length > 0
+      && (reference["recordUrl"] === undefined || typeof reference["recordUrl"] === "string");
   };
   if (record["sourceReferences"] !== undefined
     && (!Array.isArray(record["sourceReferences"]) || !record["sourceReferences"].every(isSourceReference))) return false;
