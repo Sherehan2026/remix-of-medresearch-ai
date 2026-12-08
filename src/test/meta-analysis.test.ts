@@ -75,8 +75,8 @@ describe("Verified inverse-variance pooling", () => {
   });
   it("rejects ratio confidence limits that underflow to zero", () => {
     const rows = [
-      row("tiny-ratio-1", { estimate: "1e-320", se: "0.01" }),
-      row("tiny-ratio-2", { estimate: "1e-320", se: "0.01" }),
+      row("tiny-ratio-1", { estimate: "1e-320", se: "10" }),
+      row("tiny-ratio-2", { estimate: "1e-320", se: "10" }),
     ];
     expect(() => poolStudies(rows, "estimate", "RR", "fixed", "Extreme ratio boundary fixture")).toThrow("overflow or underflow");
   });
