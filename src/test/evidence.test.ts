@@ -57,6 +57,20 @@ describe("authoritative PubMed matching", () => {
   it("does not accept a non-empty candidate abstract when the source has no abstract", () => {
     expect(matchesAuthoritativePubMedStudy(candidate, { ...source, abstract: [] })).toBe(false);
   });
+  it("normalizes line breaks, tabs and repeated whitespace without changing the abstract words", () => {
+    const formattedCandidate = {
+      ...candidate,
+      abstract: [{ label: "", text: "  Background   text.\\n\\tMethods    text.  " }],
+    };
+    expect(matchesAuthoritativePubMedStudy(formattedCandidate, source)).toBe(true);
+  });
+  it("does not normalize away changed words or punctuation inside the abstract", () => {
+    const changed = {
+      ...candidate,
+      abstract: [{ label: "", text: "Background text. Methods text changed." }],
+    };
+    expect(matchesAuthoritativePubMedStudy(changed, source)).toBe(false);
+  });
 });
 
 describe("Evidence safeguards", () => {
