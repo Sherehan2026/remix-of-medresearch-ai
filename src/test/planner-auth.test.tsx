@@ -1,0 +1,105 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Planner } from "@/routes/planner";
+
+const authMock = vi.hoisted(() => ({
+  listener: null as null | ((event: string, session: { user?: { id: string } } | null) => void),
+  getUser: null as null | (() => Promise<{ data: { user: { id: string } | null }; error: null }>),
+  projectRows: {} as Record<string, Array<{ id: string; title: string; description: string; query: string; created_at: string }>>,
+  pendingOrders: [] as Array<Promise<{ data: Array<{ id: string; title: string; description: string; query: string; created_at: string }>; error: null }>>,
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: { component: () => JSX.Element }) => options,
+  Link: ({ children, to, ...props }: { children: React.ReactNode; to: string; [key: string]: unknown }) => <a href={to} {...props}>{children}</a>,
+}));
+vi.mock("@/components/AppShell", () => ({ PageHeader: ({ title }: { title: string }) => <h1>{title}</h1> }));
+vi.mock("@/components/PicoRefinement", () => ({ PicoRefinement: () => null }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    auth: {
+      getUser: () => authMock.getUser ? authMock.getUser() : Promise.resolve({ data: { user: null }, error: null }),
+      onAuthStateChange: (callback: typeof authMock.listener) => {
+        authMock.listener = callback;
+        return { data: { subscription: { unsubscribe: vi.fn() } } };
+      },
+    },
+    from: () => {
+      let uid = "";
+      const query = {
+        select: () => query,
+        eq: (_column: string, value: string) => { uid = value; return query; },
+        order: () => {
+          const pending = authMock.pendingOrders.shift();
+          return pending ?? Promise.resolve({ data: authMock.projectRows[uid] ?? [], error: null });
+        },
+      };
+      return query;
+    },
+  },
+}));
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  authMock.listener = null;
+  authMock.getUser = null;
+  authMock.projectRows = {};
+  authMock.pendingOrders = [];
+});
+
+describe("Research Planner account isolation", () => {
+  it("ignores a stale initial account lookup and loads only the new account draft", async () => {
+    let resolveInitial!: (value: { data: { user: { id: string } }; error: null }) => void;
+    authMock.getUser = () => new Promise((resolve) => { resolveInitial = resolve; });
+    localStorage.setItem("medresearch.plan.v1.account-a", JSON.stringify({
+      p: "Account A population", i: "A intervention", c: "", o: "A outcome", objectives: ["A objective"],
+    }));
+    localStorage.setItem("medresearch.plan.v1.account-b", JSON.stringify({
+      p: "Account B population", i: "B intervention", c: "", o: "B outcome", objectives: ["B objective"],
+    }));
+
+    render(<Planner />);
+    expect(screen.getByLabelText("Population / Problem")).toBeDisabled();
+
+    act(() => authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } }));
+    await waitFor(() => expect(screen.getByLabelText("Population / Problem")).toHaveValue("Account B population"));
+
+    await act(async () => {
+      resolveInitial({ data: { user: { id: "account-a" } }, error: null });
+      await Promise.resolve();
+    });
+
+    expect(screen.getByLabelText("Population / Problem")).toHaveValue("Account B population");
+    expect(screen.getByLabelText("Intervention / Exposure")).toHaveValue("B intervention");
+    expect(localStorage.getItem("medresearch.plan.v1.account-a")).toContain("Account A population");
+  });
+
+  it("does not show a previous account project list after switching while its request is pending", async () => {
+    let resolveAccountA!: (value: { data: Array<{ id: string; title: string; description: string; query: string; created_at: string }>; error: null }) => void;
+    authMock.getUser = () => new Promise(() => {});
+    authMock.pendingOrders.push(new Promise((resolve) => { resolveAccountA = resolve; }));
+    authMock.projectRows["account-b"] = [{
+      id: "project-b", title: "Account B project", description: "MEDRESEARCH_PICO_V1:{}",
+      query: "", created_at: "2026-12-08T00:00:00Z",
+    }];
+
+    render(<Planner />);
+    act(() => authMock.listener?.("SIGNED_IN", { user: { id: "account-a" } }));
+    await waitFor(() => expect(screen.getByLabelText("Saved research projects")).toBeInTheDocument());
+
+    act(() => authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } }));
+    await waitFor(() => expect(screen.getByRole("option", { name: "Account B project" })).toBeInTheDocument());
+
+    await act(async () => {
+      resolveAccountA({ data: [{
+        id: "project-a", title: "Account A private project", description: "MEDRESEARCH_PICO_V1:{}",
+        query: "", created_at: "2026-12-07T00:00:00Z",
+      }], error: null });
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole("option", { name: "Account B project" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Account A private project" })).not.toBeInTheDocument();
+  });
+});
