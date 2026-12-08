@@ -655,7 +655,17 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     // Metadata merging must not re-introduce a DOI that was quarantined above.
     // Keep the publication record, but expose no resolver link for an ambiguous DOI.
     const targetDoiKey = normalizedDoi(target.doi);
-    if (targetDoiKey && (ambiguousAliases.has("doi:" + targetDoiKey) || conflictingDoiAliases.has("doi:" + targetDoiKey))) {
+    const targetPmidDois = /^\d+$/.test(target.pmid)
+      ? conflictingDoisByPmid.get(target.pmid)
+      : undefined;
+    if (
+      targetDoiKey &&
+      (
+        ambiguousAliases.has("doi:" + targetDoiKey) ||
+        conflictingDoiAliases.has("doi:" + targetDoiKey) ||
+        Boolean(targetPmidDois && targetPmidDois.size > 1)
+      )
+    ) {
       target.doi = "";
       if (target.sourceUrl && /^https?:\/\/doi\.org\//i.test(target.sourceUrl)) {
         target.sourceUrl = "";
