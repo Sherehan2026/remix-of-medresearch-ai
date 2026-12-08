@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "PubMed"): Study {
   return {
@@ -8,6 +8,36 @@ function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "
     metadataSources: [source],
   };
 }
+
+
+describe("provider record URL validation", () => {
+  it("accepts HTTPS links on the provider's official record domains", () => {
+    expect(verifiedSourceRecordUrl({ provider: "PubMed", identifierType: "pmid", identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" })).toBe("https://pubmed.ncbi.nlm.nih.gov/123/");
+    expect(verifiedSourceRecordUrl({ provider: "Europe PMC", identifierType: "pmid", identifier: "123", recordUrl: "https://europepmc.org/article/MED/123" })).toBe("https://europepmc.org/article/MED/123");
+    expect(verifiedSourceRecordUrl({ provider: "OpenAlex", identifierType: "openalex", identifier: "W1", recordUrl: "https://openalex.org/W1" })).toBe("https://openalex.org/W1");
+    expect(verifiedSourceRecordUrl({ provider: "Crossref", identifierType: "doi", identifier: "10.1/x", recordUrl: "https://api.crossref.org/works/10.1%2Fx" })).toBe("https://api.crossref.org/works/10.1%2Fx");
+  });
+
+  it("rejects insecure, deceptive, credentialed, and wrong-provider URLs", () => {
+    const base = { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123" };
+    for (const recordUrl of [
+      "http://pubmed.ncbi.nlm.nih.gov/123/",
+      "https://pubmed.ncbi.nlm.nih.gov.attacker.example/123/",
+      "https://attacker.example/pubmed.ncbi.nlm.nih.gov/123/",
+      "https://user:pass@pubmed.ncbi.nlm.nih.gov/123/",
+      "https://attacker.example/123/",
+    ]) {
+      expect(verifiedSourceRecordUrl({ ...base, recordUrl })).toBe("");
+    }
+    expect(verifiedSourceRecordUrl({ provider: "Crossref", identifierType: "doi", identifier: "10.1/x", recordUrl: "https://attacker.example/doi" })).toBe("");
+  });
+
+  it("returns empty for missing or malformed links", () => {
+    expect(verifiedSourceRecordUrl(undefined)).toBe("");
+    expect(verifiedSourceRecordUrl({ provider: "PubMed", identifierType: "pmid", identifier: "123" })).toBe("");
+    expect(verifiedSourceRecordUrl({ provider: "PubMed", identifierType: "pmid", identifier: "123", recordUrl: "javascript:alert(1)" })).toBe("");
+  });
+});
 
 describe("DOI source links", () => {
   it("preserves DOI path separators in resolver URLs", () => {
