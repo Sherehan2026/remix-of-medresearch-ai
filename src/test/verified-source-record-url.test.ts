@@ -57,6 +57,17 @@ describe("verified source record URLs", () => {
     })).toBe("");
   });
 
+  it("rejects valid hosts paired with the wrong provider", () => {
+    expect(verifiedSourceRecordUrl({
+      provider: "PubMed", identifierType: "pmid", identifier: "123456",
+      recordUrl: "https://europepmc.org/article/MED/123456",
+    })).toBe("");
+    expect(verifiedSourceRecordUrl({
+      provider: "Europe PMC", identifierType: "pmid", identifier: "123456",
+      recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+    })).toBe("");
+  });
+
   it("rejects provider and identifier-type mismatches", () => {
     expect(verifiedSourceRecordUrl({
       provider: "PubMed", identifierType: "doi", identifier: "10.1000/example",
