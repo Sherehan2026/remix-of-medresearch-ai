@@ -29,9 +29,9 @@ export const evidenceInputSchema = z.object({
 }).strict().superRefine(({ studies }, ctx) => {
   if (studies.some((study) => study.identityStatus === "unresolved")) ctx.addIssue({ code: "custom", message: "Records with unresolved publication identity cannot be used as verified evidence." });
   for (const study of studies) {
-    const pubmedReference = study.sourceReferences?.find((reference) => reference.provider === "PubMed" && reference.identifierType === "pmid" && /^\\d+$/.test(reference.identifier));
+    const pubmedReference = study.sourceReferences?.find((reference) => reference.provider === "PubMed" && reference.identifierType === "pmid" && /^\d+$/.test(reference.identifier));
     if (!pubmedReference) ctx.addIssue({ code: "custom", message: "Evidence analysis requires an independently verifiable PubMed record identifier for every selected study." });
-    if (study.abstract.length > 0 && (study.abstractSource?.provider !== "PubMed" || study.abstractSource.identifierType !== "pmid" || !/^\\d+$/.test(study.abstractSource.identifier))) {
+    if (study.abstract.length > 0 && (study.abstractSource?.provider !== "PubMed" || study.abstractSource.identifierType !== "pmid" || !/^\d+$/.test(study.abstractSource.identifier))) {
       ctx.addIssue({ code: "custom", message: "Abstract text without PubMed source provenance cannot be used as verified evidence." });
     }
   }
