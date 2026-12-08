@@ -66,7 +66,7 @@ export async function runEvidenceAnalysis(apiKey: string, studies: EvidenceStudy
             ? "The requested AI model or service is unavailable. The original research data remain available."
             : "The AI service could not complete this request. The original research data remain available.";
       if ([401, 402, 403, 404].includes(status)) {
-        const { error: saveError } = await supabaseAdmin.from("ai_access_blocks").upsert({ feature: "evidence-analysis", status, message });
+        const { error: saveError } = await supabaseAdmin.from("ai_access_blocks").upsert({ feature: "evidence-analysis", status, message, updated_at: new Date().toISOString() });
         if (saveError) console.error("Unable to persist evidence AI access block", saveError.code);
       }
     }
