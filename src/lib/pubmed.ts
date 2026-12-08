@@ -130,6 +130,7 @@ export function verifiedStudyDoiUrl(study: Study | undefined): string {
     provider === "PubMed" || provider === "Europe PMC" || provider === "OpenAlex" || provider === "Crossref"
   );
   for (const provider of providers) {
+    if (!study.sourceUrl) continue;
     const recovered = verifiedSourceRecordUrl({
       provider,
       identifierType: "doi",
