@@ -43,7 +43,7 @@ export type Study = {
 
 
 const SOURCE_RECORD_HOSTS: Record<SourceProvider, Partial<Record<SourceIdentifierType, readonly string[]>>> = {
-  PubMed: { pmid: ["pubmed.ncbi.nlm.nih.gov"] },
+  PubMed: { pmid: ["pubmed.ncbi.nlm.nih.gov"], doi: ["doi.org"] },
   "Europe PMC": {
     pmid: ["europepmc.org", "www.europepmc.org"],
     pmcid: ["europepmc.org", "www.europepmc.org"],
@@ -114,7 +114,11 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
 export function verifiedStudyDoiUrl(study: Study | undefined): string {
   if (!study || study.identityStatus === "unresolved") return "";
   const doi = normalizedDoi(study.doi);
-  return isValidNormalizedDoi(doi) ? buildDoiResolverUrl(doi) : "";
+  if (!isValidNormalizedDoi(doi)) return "";
+  const reference = study.sourceReferences?.find((candidate) =>
+    candidate.identifierType === "doi" && normalizedDoi(candidate.identifier) === doi
+  );
+  return verifiedSourceRecordUrl(reference);
 }
 
 /** Resolve the primary source link without promoting conflicted identities to verified records. */
@@ -221,7 +225,7 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
       source: "PubMed" as const, sourceUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, metadataSources: ["PubMed"],
       sourceReferences: [
         { provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` },
-        ...(doi ? [{ provider: "PubMed" as const, identifierType: "doi" as const, identifier: doi, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` }] : []),
+        ...(doi ? [{ provider: "PubMed" as const, identifierType: "doi" as const, identifier: doi, recordUrl: buildDoiResolverUrl(doi) }] : []),
       ],
       ...(Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).some((e) => Boolean(e.textContent?.trim()))
         ? { abstractSource: { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` } }
