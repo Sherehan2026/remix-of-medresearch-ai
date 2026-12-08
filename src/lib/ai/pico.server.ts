@@ -8,7 +8,13 @@ const instructions = `You are a medical research planning assistant, not an evid
 export async function runPicoRefinement(apiKey: string, draft: string, signal: AbortSignal) {
   // This privileged client is only used for the server-owned circuit breaker.
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: block, error: readError } = await supabaseAdmin.from("ai_access_blocks").select("status").eq("feature", "pico").maybeSingle();
+  // Configuration/model blocks are feature-specific; provider credit/access blocks apply workspace-wide.
+  const [featureBlockResult, providerBlockResult] = await Promise.all([
+    supabaseAdmin.from("ai_access_blocks").select("status").eq("feature", "pico").maybeSingle(),
+    supabaseAdmin.from("ai_access_blocks").select("status").in("status", [402, 403]).order("status", { ascending: true }).limit(1).maybeSingle(),
+  ]);
+  const readError = featureBlockResult.error ?? providerBlockResult.error;
+  const block = providerBlockResult.data ?? featureBlockResult.data;
   if (readError) return { ok: false as const, status: 503, message: "AI access could not be checked. Your draft is unchanged." };
   if (block) {
     const message = block.status === 402
