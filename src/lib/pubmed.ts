@@ -218,9 +218,15 @@ async function esearch(term: string, start: number, max: number) {
   return { ids: (data?.esearchresult?.idlist ?? []) as string[], total: Number(data?.esearchresult?.count ?? 0) };
 }
 
+/** Retains only PubMed detail records whose PMID was requested in the current fetch. */
+export function filterRequestedPubMedStudies(expectedIds: readonly string[], studies: readonly Study[]): Study[] {
+  const requested = new Set(expectedIds.filter((id) => /^\\d+$/.test(id)));
+  return studies.filter((study) => /^\\d+$/.test(study.pmid) && requested.has(study.pmid));
+}
+
 /** Counts requested PubMed IDs whose individual records were absent from the XML response. */
 export function countMissingPubMedDetails(expectedIds: readonly string[], studies: readonly Study[]): number {
-  const returnedIds = new Set(studies.map((study) => study.pmid).filter(Boolean));
+  const returnedIds = new Set(filterRequestedPubMedStudies(expectedIds, studies).map((study) => study.pmid));
   return new Set(expectedIds).size - [...new Set(expectedIds)].filter((id) => returnedIds.has(id)).length;
 }
 
@@ -230,7 +236,8 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
   if (!res.ok) throw new Error(`Could not load PubMed study details (HTTP ${res.status}).`);
   const doc = new DOMParser().parseFromString(await res.text(), "text/xml");
   const txt = (el: Element | null | undefined, sel: string) => el?.querySelector(sel)?.textContent?.trim() ?? "";
-  return Array.from(doc.querySelectorAll("PubmedArticle")).map((a) => {
+  const requestedIds = new Set(ids.filter((id) => /^\\d+$/.test(id)));
+  const parsedStudies = Array.from(doc.querySelectorAll("PubmedArticle")).map((a) => {
     const art = a.querySelector("Article");
     const pd = art?.querySelector("JournalIssue PubDate");
     const year = txt(pd, "Year") || (txt(pd, "MedlineDate").match(/\d{4}/)?.[0] ?? "");
@@ -258,6 +265,9 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
         : {}),
     };
   });
+  // EFetch should return only requested PMIDs. Treat any unrelated response
+  // record as out-of-scope rather than allowing it into cross-provider dedup.
+  return parsedStudies.filter((study) => /^\\d+$/.test(study.pmid) && requestedIds.has(study.pmid));
 }
 
 export type EuropePmcRetryOptions = {
