@@ -144,27 +144,37 @@ export async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
   });
 }
 
-async function fetchEuropePmcWithRetry(url: string): Promise<Response> {
-  // Europe PMC may return transient HTTP errors or time out before responding.
-  // Retry both cases, honoring Retry-After when the server supplies it.
+export type EuropePmcRetryOptions = {
+  timeoutMs?: number;
+  maxAttempts?: number;
+};
+
+export async function fetchEuropePmcWithRetry(
+  url: string,
+  options: EuropePmcRetryOptions = {},
+): Promise<Response> {
+  // Keep this provider's total failure time bounded so a slow optional source
+  // cannot hold up the PubMed, OpenAlex and Crossref results.
+  const timeoutMs = options.timeoutMs ?? 5_000;
+  const maxAttempts = Math.max(1, Math.min(2, Math.floor(options.maxAttempts ?? 2)));
   const retryable = new Set([408, 429, 500, 502, 503, 504]);
   let lastError: unknown;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      const response = await fetchWithTimeout(url);
-      if (!retryable.has(response.status) || attempt === 2) return response;
+      const response = await fetchWithTimeout(url, {}, timeoutMs);
+      if (!retryable.has(response.status) || attempt === maxAttempts - 1) return response;
       const retryAfter = Number(response.headers.get("Retry-After"));
       const delayMs = Number.isFinite(retryAfter) && retryAfter > 0
-        ? Math.min(retryAfter * 1000, 5000)
-        : 500 * (2 ** attempt);
+        ? Math.min(retryAfter * 1000, 1_000)
+        : 500;
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     } catch (error) {
       lastError = error;
-      if (attempt === 2) {
+      if (attempt === maxAttempts - 1) {
         const detail = error instanceof Error ? error.message : String(error);
-        throw new Error(`Europe PMC request failed after 3 attempts: ${detail}`);
+        throw new Error(`Europe PMC request failed after ${maxAttempts} attempt(s): ${detail}`);
       }
-      await new Promise((resolve) => setTimeout(resolve, 500 * (2 ** attempt)));
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
   }
   if (lastError) throw lastError;
