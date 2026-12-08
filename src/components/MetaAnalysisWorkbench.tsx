@@ -65,7 +65,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   function update(row: VerifiedRow, key: keyof VerifiedRow, value: string | boolean) {
     setError(""); setResult(null);
     const checks = ["verified", "independent", "compatible"];
-    const next = { ...row, [key]: value, ...(checks.includes(key) ? {} : { verified: false, compatible: false }), provenance: "user-entered" as const };
+    const next = { ...row, [key]: value, ...(checks.includes(key) ? {} : { verified: false, independent: false, compatible: false }), provenance: "user-entered" as const };
     setRecords((old) => ({ ...old, [row.pmid]: next }));
   }
   function exportRows() {
