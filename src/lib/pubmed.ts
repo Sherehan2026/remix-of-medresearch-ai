@@ -110,6 +110,15 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
   return "";
 }
 
+/** Resolve the primary source link without promoting conflicted identities to verified records. */
+export function verifiedStudyPrimarySourceUrl(study: Study | undefined): string {
+  if (!study) return "";
+  if (study.identityStatus === "unresolved") return verifiedSourceRecordUrl(study.abstractSource);
+  if (/^\\d+$/.test(study.pmid)) return "https://pubmed.ncbi.nlm.nih.gov/" + study.pmid + "/";
+  if (study.doi && isValidNormalizedDoi(normalizedDoi(study.doi))) return buildDoiResolverUrl(study.doi);
+  return verifiedSourceRecordUrl(study.abstractSource);
+}
+
 export function studyIdentifierLabel(study: Study): string {
   return /^\d+$/.test(study.pmid) ? `PMID ${study.pmid}` : study.pmid;
 }
