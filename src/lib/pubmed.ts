@@ -687,7 +687,10 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     if (!/^\d+$/.test(study.pmid)) continue;
     const doiValues = conflictingDoisByPmid.get(study.pmid);
     const doi = normalizedDoi(study.doi);
-    if (doiValues && doiValues.size > 1 && doiValues.has(doi)) {
+    if (doiValues && doiValues.size > 1) {
+      // More than one DOI was attributed to this verified PMID. None can be
+      // selected as authoritative from this input set, even if the current
+      // value happens to match one of the candidates.
       study.doi = "";
       if (study.sourceUrl && /^https?:\/\/doi\.org\//i.test(study.sourceUrl)) {
         study.sourceUrl = "";
