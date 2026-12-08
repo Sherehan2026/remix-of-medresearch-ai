@@ -59,30 +59,30 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
     const host = url.hostname.toLowerCase();
     if (!SOURCE_RECORD_HOSTS[reference.identifierType].includes(host)) return "";
 
-    const path = decodeURIComponent(url.pathname).replace(/\\/+$/, "");
+    const path = decodeURIComponent(url.pathname).replace(/\/+$/, "");
     const identifier = reference.identifier.trim();
     switch (reference.identifierType) {
       case "pmid": {
-        const match = path.match(/^\\/(\\d+)$/);
-        return match?.[1] === identifier && /^\\d+$/.test(identifier) ? url.toString() : "";
+        const match = path.match(/^\/(\d+)$/);
+        return match?.[1] === identifier && /^\d+$/.test(identifier) ? url.toString() : "";
       }
       case "pmcid": {
-        const match = path.match(/\\/(PMC\\d+)$/i);
+        const match = path.match(/\/(PMC\d+)$/i);
         return match?.[1]?.toUpperCase() === normalizedPmcid(identifier) ? url.toString() : "";
       }
       case "doi": {
-        const rawPath = path.replace(/^\\/works\\//i, "").replace(/^\\//, "");
+        const rawPath = path.replace(/^\/works\//i, "").replace(/^\//, "");
         return isValidNormalizedDoi(normalizedDoi(identifier))
           && normalizedDoi(rawPath) === normalizedDoi(identifier) ? url.toString() : "";
       }
       case "openalex": {
-        const expected = identifier.match(/(?:^|\\/)(W\\d+)$/i)?.[1]?.toUpperCase();
-        const actual = path.match(/(?:^|\\/)(W\\d+)$/i)?.[1]?.toUpperCase();
+        const expected = identifier.match(/(?:^|\/)(W\d+)$/i)?.[1]?.toUpperCase();
+        const actual = path.match(/(?:^|\/)(W\d+)$/i)?.[1]?.toUpperCase();
         return Boolean(expected && actual && expected === actual) ? url.toString() : "";
       }
       case "europepmc": {
         const [source, ...idParts] = identifier.split(":");
-        const actual = path.match(/^\\/article\\/([^/]+)\\/([^/]+)$/i);
+        const actual = path.match(/^\/article\/([^/]+)\/([^/]+)$/i);
         return Boolean(actual && source && idParts.length && actual[1]?.toUpperCase() === source.toUpperCase()
           && actual[2] === idParts.join(":")) ? url.toString() : "";
       }
