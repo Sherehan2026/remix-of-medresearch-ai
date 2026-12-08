@@ -96,7 +96,9 @@ const OPENALEX = "https://api.openalex.org/works";
 const REQUEST_TIMEOUT_MS = 15_000;
 
 function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
-  return fetch(input, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
+  return fetch(input, { ...init, signal });
 }
 
 function plainSearchTerm(term: string): string {
@@ -130,9 +132,9 @@ export function countMissingPubMedDetails(expectedIds: readonly string[], studie
   return new Set(expectedIds).size - [...new Set(expectedIds)].filter((id) => returnedIds.has(id)).length;
 }
 
-export async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
+export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): Promise<Study[]> {
   if (!ids.length) return [];
-  const res = await fetchWithTimeout(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`);
+  const res = await fetchWithTimeout(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`, { signal });
   if (!res.ok) throw new Error(`Could not load PubMed study details (HTTP ${res.status}).`);
   const doc = new DOMParser().parseFromString(await res.text(), "text/xml");
   const txt = (el: Element | null | undefined, sel: string) => el?.querySelector(sel)?.textContent?.trim() ?? "";
