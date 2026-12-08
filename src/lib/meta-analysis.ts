@@ -49,7 +49,8 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
     if (measure === "MD") return { y: mt - mc, variance: st * st / nt + sc * sc / nc };
     const df = nt + nc - 2, pooledSd = Math.sqrt(((nt - 1) * st * st + (nc - 1) * sc * sc) / df);
     const d = (mt - mc) / pooledSd, J = 1 - 3 / (4 * df - 1);
-    return { y: J * d, variance: J * J * ((nt + nc) / (nt * nc) + d * d / (2 * df)) };
+    const g = J * d;
+    return { y: g, variance: (nt + nc) / (nt * nc) + g * g / (2 * df) };
   }
   const estimate = number(row.estimate, "Effect estimate"), ratio = measure === "RR" || measure === "OR";
   if (ratio && estimate <= 0) throw new Error("Ratio estimates must be positive.");
