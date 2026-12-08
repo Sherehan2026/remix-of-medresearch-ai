@@ -28,23 +28,20 @@ export const analyzeEvidence = createServerFn({ method: "POST" })
     const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
     const matchesAbstract = (candidate: typeof data.studies[number], source: NonNullable<typeof authoritative[number]>) => {
       if (candidate.abstract.length === 0) return true;
-      const candidateText = candidate.abstract.map((part) => normalize(part.text)).filter(Boolean);
-      const sourceText = source.abstract.map((part) => normalize(part.text)).filter(Boolean);
-      return candidateText.length === sourceText.length && candidateText.every((part, index) => part === sourceText[index]);
+      // Providers may flatten a structured PubMed abstract into one paragraph.
+      // Compare the complete text, not paragraph count or provider-specific labels.
+      const candidateText = normalize(candidate.abstract.map((part) => part.text).join(" "));
+      const sourceText = normalize(source.abstract.map((part) => part.text).join(" "));
+      return candidateText === sourceText;
     };
     const verified = data.studies.every((candidate, index) => {
       const source = byPmid.get(pubmedIds[index] ?? "");
-      if (!source || candidate.abstract.length > 0 && (
-        candidate.abstractSource?.provider !== "PubMed"
-        || candidate.abstractSource.identifierType !== "pmid"
-        || candidate.abstractSource.identifier !== source.pmid
-      )) return false;
-      if (candidate.pmid !== source.pmid) return false;
+      if (!source || candidate.pmid !== source.pmid) return false;
       if (normalize(candidate.title).toLocaleLowerCase() !== normalize(source.title).toLocaleLowerCase()) return false;
-      if (normalize(candidate.doi).toLowerCase() !== normalize(source.doi).toLowerCase()) return false;
-      if (normalize(candidate.year) !== normalize(source.year)) return false;
-      if (normalize(candidate.journal).toLocaleLowerCase() !== normalize(source.journalFull || source.journal).toLocaleLowerCase()) return false;
-      if (JSON.stringify(candidate.pubTypes) !== JSON.stringify(source.pubTypes)) return false;
+      // DOI is a useful cross-check only when PubMed actually supplies one.
+      // Journal/year/publication-type fields can legitimately differ by provider;
+      // they are not used as identity proof or passed to the model from the client.
+      if (candidate.doi && source.doi && normalize(candidate.doi).toLowerCase() !== normalize(source.doi).toLowerCase()) return false;
       return matchesAbstract(candidate, source);
     });
     if (!verified || byPmid.size !== data.studies.length) {
