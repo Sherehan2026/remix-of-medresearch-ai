@@ -56,7 +56,7 @@ export function toEvidenceStudy(s: Study): EvidenceStudy {
  * Client provenance fields are intentionally ignored: only source response data proves identity.
  */
 export function matchesAuthoritativePubMedStudy(candidate: EvidenceStudy, source: Study): boolean {
-  const normalize = (value: string) => value.replace(/\\s+/g, " ").trim();
+  const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
   if (candidate.pmid !== source.pmid) return false;
   if (normalize(candidate.title).toLocaleLowerCase() !== normalize(source.title).toLocaleLowerCase()) return false;
   if (candidate.doi && source.doi && normalize(candidate.doi).toLowerCase() !== normalize(source.doi).toLowerCase()) return false;
