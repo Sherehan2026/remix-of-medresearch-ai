@@ -13,7 +13,7 @@ function risValue(value: string): string {
 function exportAuthor(value: string): string {
   const author = clean(value);
   if (author.includes(",")) return author;
-  const initials = author.match(/^(.+?)\\s+((?:[A-Z]\\.?){1,8})$/);
+  const initials = author.match(/^(.+?)\s+((?:[A-Z]\.?){1,8})$/);
   return initials ? `${initials[1]}, ${initials[2]}` : author;
 }
 
