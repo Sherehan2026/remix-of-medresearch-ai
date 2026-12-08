@@ -53,11 +53,11 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
         setHydrated(true);
       }
     };
+    const initialAuthEventVersion = authEventVersion;
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       authEventVersion += 1;
       if (alive) void applyAccount(session?.user.id ?? null);
     });
-    const initialAuthEventVersion = authEventVersion;
     void supabase.auth.getUser().then(({ data: authData, error: authError }) => {
       if (authError) throw authError;
       if (alive && authEventVersion === initialAuthEventVersion) void applyAccount(authData.user?.id ?? null);
