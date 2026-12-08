@@ -64,6 +64,22 @@ describe("Verified inverse-variance pooling", () => {
     });
     expect(() => studyEffect(unsafe, "binary", "RR")).toThrow("safe integer");
   });
+  it("rejects finite inputs whose derived variance overflows or underflows", () => {
+    const hugeSd = row("huge-sd", {
+      nTreatment: "2", meanTreatment: "1", sdTreatment: "1e308",
+      nControl: "2", meanControl: "0", sdControl: "1",
+    });
+    expect(() => studyEffect(hugeSd, "continuous", "MD")).toThrow("variance must be finite and positive");
+    const hugeSe = row("huge-se", { estimate: "1", se: "1e308" });
+    expect(() => studyEffect(hugeSe, "estimate", "MD")).toThrow("variance must be finite and positive");
+  });
+  it("rejects ratio confidence limits that underflow to zero", () => {
+    const rows = [
+      row("tiny-ratio-1", { estimate: "1e-320", se: "0.01" }),
+      row("tiny-ratio-2", { estimate: "1e-320", se: "0.01" }),
+    ];
+    expect(() => poolStudies(rows, "estimate", "RR", "fixed", "Extreme ratio boundary fixture")).toThrow("overflow or underflow");
+  });
   it("rejects zero cells and impossible event counts without automatic correction", () => {
     const study = row("1", { nTreatment: "100", eventsTreatment: "100", nControl: "100", eventsControl: "50" });
     expect(() => studyEffect(study, "binary", "RR")).toThrow("Zero cells");
