@@ -1,23 +1,12 @@
-import { buildDoiResolverUrl, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { verifiedStudyPrimarySourceUrl, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 function clean(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
-/** Export only a canonical identifier-derived link or a provider-verified record URL. */
+/** Use the same provider-verified primary link shown in the study interface. */
 function verifiedStudyUrl(study: Study): string {
-  if (study.identityStatus !== "unresolved" && /^\d+$/.test(study.pmid)) {
-    return "https://pubmed.ncbi.nlm.nih.gov/" + study.pmid + "/";
-  }
-  const doi = study.doi?.trim().replace(/^doi:/i, "").replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "") ?? "";
-  if (study.identityStatus !== "unresolved" && /^10\.\d{4,9}\/\S+$/i.test(doi)) {
-    return buildDoiResolverUrl(doi);
-  }
-  for (const reference of study.sourceReferences ?? []) {
-    const verified = verifiedSourceRecordUrl(reference);
-    if (verified) return verified;
-  }
-  return "";
+  return verifiedStudyPrimarySourceUrl(study);
 }
 
 function risValue(value: string): string {
