@@ -17,6 +17,34 @@ describe("Verified inverse-variance pooling", () => {
     expect(random.lower).toBeLessThan(random.estimate);
     expect(random.upper).toBeGreaterThan(random.estimate);
   });
+  it("uses an independently checked modified Hartung–Knapp interval for random effects with three studies", () => {
+    const result = poolStudies(estimates, "estimate", "MD", "random", "Modified Hartung-Knapp validation fixture");
+    expect(result.ciMethod).toBe("modified-hartung-knapp-dl");
+    expect(result.hkQ).toBeCloseTo(1.0296113416739894, 8);
+    expect(result.ciSe).toBeCloseTo(0.1558945363977489, 8);
+    expect(result.ciCritical).toBeCloseTo(4.302652729749462, 7);
+    expect(result.lower).toBeCloseTo(-0.49630153875607735, 7);
+    expect(result.upper).toBeCloseTo(0.8452185664135248, 7);
+  });
+  it("retains the explicitly limited Wald interval for only two random-effects studies", () => {
+    const result = poolStudies(
+      [row("two-1", { estimate: "0.2", se: "0.2" }), row("two-2", { estimate: "0.5", se: "0.3" })],
+      "estimate", "MD", "random", "Two-study limitation fixture"
+    );
+    expect(result.ciMethod).toBe("normal-wald");
+    expect(result.hkQ).toBeNull();
+    expect(result.ciCritical).toBeCloseTo(1.959963984540054, 8);
+  });
+  it("applies the modified variance floor when three studies show no excess heterogeneity", () => {
+    const result = poolStudies(
+      [row("zero-1", { estimate: "2", se: "0.2" }), row("zero-2", { estimate: "2", se: "0.3" }), row("zero-3", { estimate: "2", se: "0.4" })],
+      "estimate", "MD", "random", "Zero heterogeneity modified interval fixture"
+    );
+    expect(result.tau2).toBe(0);
+    expect(result.hkQ).toBe(0);
+    expect(result.ciSe).toBeCloseTo(result.se, 10);
+    expect(result.ciCritical).toBeGreaterThan(1.959963984540054);
+  });
   it("calculates binary RR from events and denominators on the log scale", () => {
     const rows: [VerifiedRow, VerifiedRow, VerifiedRow] = [row("1", { nTreatment: "100", eventsTreatment: "10", nControl: "100", eventsControl: "20" }), row("2", { nTreatment: "80", eventsTreatment: "5", nControl: "90", eventsControl: "10" }), row("3", { nTreatment: "120", eventsTreatment: "20", nControl: "110", eventsControl: "15" })];
     expect(studyEffect(rows[0], "binary", "RR").y).toBeCloseTo(Math.log(.5), 10);
@@ -166,8 +194,10 @@ it("pools Hedges g across three continuous studies", () => {
 
   expect(random.estimate).toBeCloseTo(0.6976152157653919, 8);
   expect(random.se).toBeCloseTo(0.14750788192001557, 8);
-  expect(random.lower).toBeCloseTo(0.40850507976637435, 8);
-  expect(random.upper).toBeCloseTo(0.9867253517644095, 8);
+  expect(random.ciMethod).toBe("modified-hartung-knapp-dl");
+  expect(random.hkQ).toBeCloseTo(0.9906747119532656, 8);
+  expect(random.lower).toBeCloseTo(0.06294002496267559, 8);
+  expect(random.upper).toBeCloseTo(1.332290406568108, 8);
 
   expect(
     random.included.reduce((sum, study) => sum + study.weight, 0)
