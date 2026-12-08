@@ -115,10 +115,30 @@ export function verifiedStudyDoiUrl(study: Study | undefined): string {
   if (!study || study.identityStatus === "unresolved") return "";
   const doi = normalizedDoi(study.doi);
   if (!isValidNormalizedDoi(doi)) return "";
-  const reference = study.sourceReferences?.find((candidate) =>
+  const explicitReference = study.sourceReferences?.find((candidate) =>
     candidate.identifierType === "doi" && normalizedDoi(candidate.identifier) === doi
   );
-  return verifiedSourceRecordUrl(reference);
+  if (explicitReference) return verifiedSourceRecordUrl(explicitReference);
+
+  // Older saved records may predate sourceReferences. Recover DOI provenance
+  // only when a recognized provider is recorded and its stored URL exactly
+  // matches the DOI; never infer a provider from an arbitrary URL alone.
+  const providers = [...new Set([
+    ...(study.metadataSources ?? []),
+    ...(study.source ? [study.source] : []),
+  ])].filter((provider): provider is SourceProvider =>
+    provider === "PubMed" || provider === "Europe PMC" || provider === "OpenAlex" || provider === "Crossref"
+  );
+  for (const provider of providers) {
+    const recovered = verifiedSourceRecordUrl({
+      provider,
+      identifierType: "doi",
+      identifier: doi,
+      recordUrl: study.sourceUrl,
+    });
+    if (recovered) return recovered;
+  }
+  return "";
 }
 
 /** Resolve the primary source link without promoting conflicted identities to verified records. */
