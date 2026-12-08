@@ -12,9 +12,7 @@ export const analyzeEvidence = createServerFn({ method: "POST" })
 
     // Never trust client-supplied abstracts or identity flags as evidence.
     // Re-fetch each claimed PMID directly from PubMed before invoking the model.
-    const pubmedIds = data.studies.map((study) => study.sourceReferences.find(
-      (reference) => reference.provider === "PubMed" && reference.identifierType === "pmid",
-    )?.identifier ?? "");
+    const pubmedIds = data.studies.map((study) => study.pmid);
     if (pubmedIds.some((id) => !/^\d+$/.test(id)) || new Set(pubmedIds).size !== pubmedIds.length) {
       return { ok: false as const, status: 422, message: "The selected records do not have distinct, verifiable PubMed identifiers. No evidence analysis was performed." };
     }
