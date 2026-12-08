@@ -418,6 +418,29 @@ describe("publication identity merging", () => {
     expect(merged.map((study) => study.pmid).sort()).toEqual(["111", "222", "333"]);
   });
 
+  it("quarantines conflicting DOI aliases attached to the same PMCID", () => {
+    const records = [
+      record("PMCID:PMC7654321", "10.1000/first", "Europe PMC"),
+      record("PMCID:PMC7654321", "10.1000/second", "OpenAlex"),
+    ];
+    const merged = mergeStudiesByIdentity(records);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.pmid).toBe("PMCID:PMC7654321");
+    expect(merged[0]?.doi).toBe("");
+    expect(merged[0]?.sourceReferences).toBeUndefined();
+  });
+
+  it("does not let conflicting PMCID DOI aliases bridge a DOI-only record", () => {
+    const merged = mergeStudiesByIdentity([
+      record("PMCID:PMC7654321", "10.1000/first", "Europe PMC"),
+      record("PMCID:PMC7654321", "10.1000/second", "OpenAlex"),
+      record("DOI:10.1000/first", "10.1000/first", "Crossref"),
+    ]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.pmid).toBe("PMCID:PMC7654321");
+    expect(merged[0]?.doi).toBe("");
+  });
+
   it("preserves records with distinct verified identifiers", () => {
     const merged = mergeStudiesByIdentity([
       record("111", "10.1000/one"),
