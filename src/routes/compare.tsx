@@ -28,7 +28,7 @@ function Compare() {
   const [sel, setSel] = useState<string[]>([]);
   const [step, setStep] = useState<"characteristics" | "data" | "eligibility" | "results">("characteristics");
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
-  const chosen = saved.filter((s) => sel.includes(s.pmid));
+  const chosen = saved.filter((s) => sel.includes(s.pmid) && s.identityStatus !== "unresolved");
   const toggle = (id: string) => { setSel((c) => toggleComparisonSelection(c, id)); setAnalysis(null); };
   return (
     <div>
