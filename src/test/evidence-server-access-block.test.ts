@@ -69,6 +69,7 @@ describe("Evidence Analysis service circuit-breaker recovery", () => {
   });
 
   it("retries after an expired block, refreshes a renewed 402, then blocks the next call", async () => {
+    const { APICallError } = await import("ai");
     const expiredAt = new Date(Date.now() - 11 * 60 * 1000).toISOString();
     mocks.records["evidence-analysis"] = {
       status: 403,
@@ -76,7 +77,7 @@ describe("Evidence Analysis service circuit-breaker recovery", () => {
       updated_at: expiredAt,
     };
     mocks.streamText.mockImplementation(() => {
-      throw new (await import("ai")).APICallError(402);
+      throw new APICallError(402);
     });
     const studies = [
       { pmid: "12345", doi: "", title: "Study one", journal: "", year: "", pubTypes: [], abstract: [], sourceReferences: [] },
