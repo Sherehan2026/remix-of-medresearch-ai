@@ -6,8 +6,18 @@ function required<T>(value: T | undefined): T {
   return value;
 }
 const studies: [EvidenceStudy, EvidenceStudy] = [
-  { pmid: "123", title: "Cell study", year: "2020", journal: "Journal", pubTypes: [], abstract: [{ label: "Methods", text: "Cultured human cells were exposed to compound A. The sample included 20 cultures." }] },
-  { pmid: "456", title: "Human study", year: "2021", journal: "Journal", pubTypes: ["Randomized Controlled Trial"], abstract: [{ label: "Methods", text: "Adults were randomly assigned to treatment or placebo. The sample included 40 adults." }] },
+  {
+    pmid: "123", doi: "10.1000/cell", title: "Cell study", year: "2020", journal: "Journal", pubTypes: [],
+    abstract: [{ label: "Methods", text: "Cultured human cells were exposed to compound A. The sample included 20 cultures." }],
+    sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123" }, { provider: "PubMed", identifierType: "doi", identifier: "10.1000/cell" }],
+    abstractSource: { provider: "PubMed", identifierType: "pmid", identifier: "123" },
+  },
+  {
+    pmid: "456", doi: "10.1000/human", title: "Human study", year: "2021", journal: "Journal", pubTypes: ["Randomized Controlled Trial"],
+    abstract: [{ label: "Methods", text: "Adults were randomly assigned to treatment or placebo. The sample included 40 adults." }],
+    sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "456" }, { provider: "PubMed", identifierType: "doi", identifier: "10.1000/human" }],
+    abstractSource: { provider: "PubMed", identifierType: "pmid", identifier: "456" },
+  },
 ];
 function output() {
   return { studies: studies.map((s, i) => ({ pmid: s.pmid, ...Object.fromEntries(Object.keys(studyFields).map((key) => [key, null])), evidenceType: i ? "clinical" : "in-vitro", evidenceQuote: required(s.abstract[0]).text })), agreements: [], disagreements: [], limitations: [], clinicalImplications: [] };
@@ -20,9 +30,13 @@ describe("Evidence safeguards", () => {
     expect(evidenceInputSchema.safeParse({ studies: Array.from({ length: 5 }, (_, i) => ({ ...studies[0], pmid: String(i + 1) })) }).success).toBe(false);
     expect(evidenceInputSchema.safeParse({ studies: Array.from({ length: 4 }, (_, i) => ({ ...studies[0], pmid: String(i + 1) })) }).success).toBe(true);
   });
-  it("accepts stable non-PubMed identifiers without pretending they are PMIDs", () => {
-    const doiStudy = { ...studies[0], pmid: "DOI:10.1000/example" };
-    expect(evidenceInputSchema.safeParse({ studies: [doiStudy, studies[1]] }).success).toBe(true);
+  it("rejects records that lack a PubMed provenance reference", () => {
+    const doiStudy = { ...studies[0], pmid: "DOI:10.1000/example", sourceReferences: [] };
+    expect(evidenceInputSchema.safeParse({ studies: [doiStudy, studies[1]] }).success).toBe(false);
+  });
+  it("rejects abstracts whose declared provenance is not PubMed", () => {
+    const unverified = { ...studies[0], abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: "10.1000/cell" } };
+    expect(evidenceInputSchema.safeParse({ studies: [unverified, studies[1]] }).success).toBe(false);
   });
   it("rejects unresolved publication identities from evidence analysis", () => {
     const unresolved = { ...studies[0], identityStatus: "unresolved" as const };
