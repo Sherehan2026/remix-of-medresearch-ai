@@ -518,9 +518,21 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     const doiOnlyIdentifier = /^DOI:/i.test(incoming.pmid)
       ? "doi:" + normalizedDoi(incoming.pmid.slice(4))
       : "";
-    // A DOI shared by multiple verified PMIDs cannot identify a standalone
-    // publication or safely bridge records. Drop the ambiguous bridge record.
-    if (!incomingPmid && keys.some((key) => sharedDoiAliases.has(key))) continue;
+    // A shared DOI cannot identify a standalone record. Preserve an ambiguous
+    // bridge for audit unless another non-ambiguous alias already resolves it.
+    if (
+      !incomingPmid &&
+      keys.some((key) => sharedDoiAliases.has(key)) &&
+      !keys.some((key) => !ambiguousAliases.has(key) && !sharedDoiAliases.has(key) && aliases.has(key))
+    ) {
+      incoming.identityStatus = "unresolved";
+      const baseKey = "unresolved:" + (incoming.source ?? "Unknown") + ":" + keys.join("|") + ":" + incoming.title;
+      let uniqueKey = baseKey;
+      let suffix = 2;
+      while (merged.has(uniqueKey)) uniqueKey = baseKey + ":" + suffix++;
+      merged.set(uniqueKey, incoming);
+      continue;
+    }
     if (
       !incomingPmid &&
       (
