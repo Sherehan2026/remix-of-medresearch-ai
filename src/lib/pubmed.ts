@@ -504,12 +504,12 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   // Work on isolated records: identity merging mutates canonical metadata, but
   // must never mutate provider-owned input objects or affect a later merge pass.
   // Clone nested arrays as well because metadata enrichment updates these fields.
-  const recordsToMerge = records.map((record) => ({
+  const recordsToMerge = records.map((record): Study => ({
     ...record,
     authors: [...record.authors],
     abstract: [...record.abstract],
     pubTypes: [...record.pubTypes],
-    metadataSources: record.metadataSources ? [...record.metadataSources] : undefined,
+    ...(record.metadataSources ? { metadataSources: [...record.metadataSources] } : {}),
   }));
 
   // Process verified PMID records first. DOI/PMCID-only records are then
@@ -659,12 +659,13 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
 
     if (target) mergeStudyMetadata(target, incoming);
     else { target = incoming; canonicalKey = incoming.pmid; }
+    const resolvedTarget: Study = target ?? incoming;
 
     // Metadata merging must not re-introduce a DOI that was quarantined above.
     // Keep the publication record, but expose no resolver link for an ambiguous DOI.
-    const targetDoiKey = normalizedDoi(target.doi);
-    const targetPmidDois = /^\d+$/.test(target.pmid)
-      ? conflictingDoisByPmid.get(target.pmid)
+    const targetDoiKey = normalizedDoi(resolvedTarget.doi);
+    const targetPmidDois = /^\d+$/.test(resolvedTarget.pmid)
+      ? conflictingDoisByPmid.get(resolvedTarget.pmid)
       : undefined;
     if (
       targetDoiKey &&
@@ -674,18 +675,18 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
         Boolean(targetPmidDois && targetPmidDois.size > 1)
       )
     ) {
-      target.doi = "";
-      if (target.sourceUrl && /^https?:\/\/doi\.org\//i.test(target.sourceUrl)) {
-        target.sourceUrl = "";
+      resolvedTarget.doi = "";
+      if (resolvedTarget.sourceUrl && /^https?:\/\/doi\.org\//i.test(resolvedTarget.sourceUrl)) {
+        resolvedTarget.sourceUrl = "";
       }
     }
 
-    if (/^\d+$/.test(target.pmid)) canonicalKey = target.pmid;
+    if (/^\d+$/.test(resolvedTarget.pmid)) canonicalKey = resolvedTarget.pmid;
     for (const [alias, value] of aliases) if (matches.includes(value)) aliases.set(alias, canonicalKey);
     for (const [key, value] of merged) {
       if (value === target && key !== canonicalKey) merged.delete(key);
     }
-    merged.set(canonicalKey, target);
+    merged.set(canonicalKey, resolvedTarget);
     for (const key of keys) if (!ambiguousAliases.has(key)) aliases.set(key, canonicalKey);
     for (const key of studyIdentityKeys(target)) if (!ambiguousAliases.has(key)) aliases.set(key, canonicalKey);
   }
