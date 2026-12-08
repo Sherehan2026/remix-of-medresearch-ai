@@ -425,17 +425,22 @@ export function interleaveStudiesBySource(studies: Study[], max: number): Study[
   return result;
 }
 
+function sourceReferenceKey(reference: SourceReference): string {
+  const identifier = reference.identifier.trim();
+  const normalizedIdentifier = reference.identifierType === "doi"
+    ? normalizedDoi(identifier)
+    : reference.identifierType === "pmcid"
+      ? normalizedPmcid(identifier)
+      : identifier.toLowerCase();
+  return [reference.provider, reference.identifierType, normalizedIdentifier].join(":");
+}
+
 function mergeSourceReferences(...groups: Array<SourceReference[] | undefined>): SourceReference[] {
   const unique = new Map<string, SourceReference>();
   for (const reference of groups.flatMap((group) => group ?? [])) {
     const identifier = reference.identifier.trim();
     if (!identifier) continue;
-    const normalizedIdentifier = reference.identifierType === "doi"
-      ? normalizedDoi(identifier)
-      : reference.identifierType === "pmcid"
-        ? normalizedPmcid(identifier)
-        : identifier.toLowerCase();
-    const key = [reference.provider, reference.identifierType, normalizedIdentifier].join(":");
+    const key = sourceReferenceKey(reference);
     const existing = unique.get(key);
     const recordUrl = reference.recordUrl ?? existing?.recordUrl;
     unique.set(key, {
@@ -446,6 +451,16 @@ function mergeSourceReferences(...groups: Array<SourceReference[] | undefined>):
     });
   }
   return [...unique.values()];
+}
+
+function hasMatchingAbstractSource(study: Study): boolean {
+  return Boolean(
+    study.abstract.length > 0 &&
+    study.abstractSource &&
+    study.sourceReferences?.some((reference) =>
+      sourceReferenceKey(reference) === sourceReferenceKey(study.abstractSource!)
+    )
+  );
 }
 
 function normalizedDoi(doi: string): string {
@@ -488,9 +503,12 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   if (!target.doi && incoming.doi) target.doi = incoming.doi;
   if (!target.abstract.length && incoming.abstract.length) {
     target.abstract = incoming.abstract;
-    if (incoming.abstractSource) target.abstractSource = incoming.abstractSource;
+    target.abstractSource = incoming.abstractSource && hasMatchingAbstractSource(incoming)
+      ? { ...incoming.abstractSource }
+      : undefined;
   }
   target.sourceReferences = mergeSourceReferences(target.sourceReferences, incoming.sourceReferences);
+  if (!hasMatchingAbstractSource(target)) delete target.abstractSource;
   if (!target.authors.length && incoming.authors.length) target.authors = incoming.authors;
   if (!target.journal && incoming.journal) target.journal = incoming.journal;
   if (!target.journalFull && incoming.journalFull) target.journalFull = incoming.journalFull;
