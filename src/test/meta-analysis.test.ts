@@ -60,11 +60,11 @@ describe("Verified inverse-variance pooling", () => {
       row("unit-1", { units: "", estimate: "1", se: "0.2" }),
       row("unit-2", { units: "", estimate: "1.2", se: "0.3" }),
     ];
-    expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("measurement units are required");
-    expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Same outcome but units omitted")).toThrow("measurement units are required");
+    expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("units is missing");
+    expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Same outcome but units omitted")).toThrow("units is missing");
   });
   it("blocks unsupported dependent or multi-arm designs from independent two-arm pooling", () => {
-    const designs = ["Cluster randomized trial", "Crossover trial", "Paired study", "Split-mouth randomized trial", "Repeated-measures study", "Multi-arm randomized trial"];
+    const designs = ["Cluster randomized trial", "Crossover trial", "Paired study", "Split-mouth randomized trial", "Repeated-measures study", "Multi-arm randomized trial", "Time-to-event analysis", "Survival analysis"];
     for (const design of designs) {
       const rows = [
         row("design-1", { design, estimate: "1", se: "0.2" }),
