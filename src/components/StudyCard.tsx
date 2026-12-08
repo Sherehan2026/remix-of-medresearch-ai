@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
-import { studyIdentifierLabel, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { buildDoiResolverUrl, studyIdentifierLabel, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 import { toggleSaved, useSaved } from "@/lib/library";
 import { Button } from "@/components/ui/button";
 
@@ -13,6 +13,7 @@ export function StudyCard({ s }: { s: Study }) {
   const save = async () => { setSaving(true); setSaveError(""); try { await toggleSaved(s); } catch (cause) { setSaveError(cause instanceof Error ? cause.message : "Could not save this study."); } finally { setSaving(false); } };
   const authors = s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
   const abstractSourceUrl = verifiedSourceRecordUrl(s.abstractSource);
+  const originalSourceUrl = /^\\d+$/.test(s.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/` : s.doi && s.identityStatus !== "unresolved" ? buildDoiResolverUrl(s.doi) : abstractSourceUrl;
   return (
     <article className="rounded-lg border bg-card p-4 md:p-5">
       <div className="flex gap-3">
@@ -50,7 +51,7 @@ export function StudyCard({ s }: { s: Study }) {
       ) : <p className="mt-3 text-sm italic text-muted-foreground">No abstract available from the indexed source.</p>}
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
         <span>{studyIdentifierLabel(s)}</span>
-        {s.doi && s.identityStatus !== "unresolved" && <a className="hover:text-accent" href={`https://doi.org/${encodeURIComponent(s.doi)}`} target="_blank" rel="noreferrer">DOI: {s.doi}</a>}
+        {s.doi && s.identityStatus !== "unresolved" && <a className="hover:text-accent" href={buildDoiResolverUrl(s.doi)} target="_blank" rel="noreferrer">DOI: {s.doi}</a>}
         <a className="inline-flex items-center gap-1 font-medium text-accent" href={s.sourceUrl || (/^\d+$/.test(s.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/` : s.doi ? `https://doi.org/${encodeURIComponent(s.doi)}` : "#")} target="_blank" rel="noreferrer">
           View original source <ExternalLink className="h-3 w-3" />
         </a>
