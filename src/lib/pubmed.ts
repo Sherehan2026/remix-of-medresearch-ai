@@ -684,18 +684,17 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     if (/^\d+$/.test(resolvedTarget.pmid)) canonicalKey = resolvedTarget.pmid;
     for (const [alias, value] of aliases) if (matches.includes(value)) aliases.set(alias, canonicalKey);
     for (const [key, value] of merged) {
-      if (value === target && key !== canonicalKey) merged.delete(key);
+      if (value === resolvedTarget && key !== canonicalKey) merged.delete(key);
     }
     merged.set(canonicalKey, resolvedTarget);
     for (const key of keys) if (!ambiguousAliases.has(key)) aliases.set(key, canonicalKey);
-    for (const key of studyIdentityKeys(target)) if (!ambiguousAliases.has(key)) aliases.set(key, canonicalKey);
+    for (const key of studyIdentityKeys(resolvedTarget)) if (!ambiguousAliases.has(key)) aliases.set(key, canonicalKey);
   }
   // Final order-independent quarantine pass: a later metadata merge must
   // never restore a DOI when any records for this PMID disagree on its value.
   for (const study of merged.values()) {
     if (!/^\d+$/.test(study.pmid)) continue;
     const doiValues = conflictingDoisByPmid.get(study.pmid);
-    const doi = normalizedDoi(study.doi);
     if (doiValues && doiValues.size > 1) {
       // More than one DOI was attributed to this verified PMID. None can be
       // selected as authoritative from this input set, even if the current
