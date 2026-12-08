@@ -1,7 +1,23 @@
-import type { Study } from "@/lib/pubmed";
+import { buildDoiResolverUrl, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 function clean(value: string): string {
   return value.replace(/\s+/g, " ").trim();
+}
+
+/** Export only a canonical identifier-derived link or a provider-verified record URL. */
+function verifiedStudyUrl(study: Study): string {
+  if (study.identityStatus !== "unresolved" && /^\\d+$/.test(study.pmid)) {
+    return "https://pubmed.ncbi.nlm.nih.gov/" + study.pmid + "/";
+  }
+  const doi = study.doi?.trim().replace(/^doi:/i, "").replace(/^https?:\\/\\/(?:dx\\.)?doi\\.org\\//i, "") ?? "";
+  if (study.identityStatus !== "unresolved" && /^10\\.\\d{4,9}\\/\\S+$/i.test(doi)) {
+    return buildDoiResolverUrl(doi);
+  }
+  for (const reference of study.sourceReferences ?? []) {
+    const verified = verifiedSourceRecordUrl(reference);
+    if (verified) return verified;
+  }
+  return "";
 }
 
 function risValue(value: string): string {
@@ -40,12 +56,14 @@ export function toRis(studies: Study[]): string {
     if (study.doi && study.identityStatus !== "unresolved") lines.push(`DO  - ${risValue(study.doi)}`);
     if (/^\d+$/.test(study.pmid)) lines.push(`AN  - PMID: ${study.pmid}`);
     else if (study.pmid) lines.push(`ID  - ${risValue(study.pmid)}`);
-    if (study.sourceUrl) lines.push(`UR  - ${risValue(study.sourceUrl)}`);
+    const studyUrl = verifiedStudyUrl(study);
+    if (studyUrl) lines.push(`UR  - ${risValue(studyUrl)}`);
     // Preserve provider provenance independently from the canonical merged ID.
     for (const reference of study.sourceReferences ?? []) {
       if (!reference.identifier) continue;
       lines.push(`N1  - Source record: ${risValue(reference.provider)}:${risValue(reference.identifierType)}:${risValue(reference.identifier)}`);
-      if (reference.recordUrl) lines.push(`N1  - Source record URL: ${risValue(reference.provider)}: ${risValue(reference.recordUrl)}`);
+      const verifiedUrl = verifiedSourceRecordUrl(reference);
+      if (verifiedUrl) lines.push(`N1  - Source record URL: ${risValue(reference.provider)}: ${risValue(verifiedUrl)}`);
     }
     if (study.identityStatus === "unresolved") lines.push("N1  - Identity unresolved; verify before citation.");
     lines.push("ER  - ");
@@ -87,14 +105,16 @@ export function toBibTeX(studies: Study[]): string {
     if (study.issue) fields.push(["number", study.issue]);
     if (study.pages) fields.push(["pages", study.pages]);
     if (study.doi && study.identityStatus !== "unresolved") fields.push(["doi", study.doi]);
-    if (study.sourceUrl) fields.push(["url", study.sourceUrl]);
+    const studyUrl = verifiedStudyUrl(study);
+    if (studyUrl) fields.push(["url", studyUrl]);
     const provenance = (study.sourceReferences ?? [])
       .filter((reference) => reference.identifier)
       .map((reference) => `${reference.provider}:${reference.identifierType}:${reference.identifier}`)
       .join("; ");
     const recordUrls = (study.sourceReferences ?? [])
-      .filter((reference) => reference.recordUrl)
-      .map((reference) => `${reference.provider}: ${reference.recordUrl}`)
+      .map((reference) => ({ provider: reference.provider, url: verifiedSourceRecordUrl(reference) }))
+      .filter((reference) => reference.url)
+      .map((reference) => `${reference.provider}: ${reference.url}`)
       .join("; ");
     const notes = [
       ...(study.identityStatus === "unresolved" ? ["Identity unresolved; verify before citation."] : []),
