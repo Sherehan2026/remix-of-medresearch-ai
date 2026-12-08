@@ -62,7 +62,7 @@ export async function runPicoRefinement(apiKey: string, draft: string, signal: A
             ? "The requested AI model or service is unavailable. The original research data remain available."
             : "The AI service could not complete this request. The original research data remain available.";
       if ([401, 402, 403, 404].includes(status)) {
-        const { error: saveError } = await supabaseAdmin.from("ai_access_blocks").upsert({ feature: "pico", status, message });
+        const { error: saveError } = await supabaseAdmin.from("ai_access_blocks").upsert({ feature: "pico", status, message, updated_at: new Date().toISOString() });
         if (saveError) console.error("Unable to persist AI access block", saveError.code);
       }
     }
