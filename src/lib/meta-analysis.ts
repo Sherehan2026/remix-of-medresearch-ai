@@ -115,7 +115,7 @@ export function poolStudies(rows: VerifiedRow[], mode: DataMode, measure: Effect
   const included = weightedEffects.map((e) => ({ ...e, estimate: transform(e.y), lower: transform(e.y - z95 * Math.sqrt(e.variance)), upper: transform(e.y + z95 * Math.sqrt(e.variance)), weight: e.weight / total * 100 }));
   const pooledEstimate = transform(pooled), pooledLower = transform(pooled - z95 * se), pooledUpper = transform(pooled + z95 * se);
   const values = [pooledEstimate, pooledLower, pooledUpper, pooled, se, Q, tau2, I2, ...included.flatMap((e) => [e.estimate, e.lower, e.upper, e.weight])];
-  if (values.some((v) => !Number.isFinite(v)) || ((measure === "RR" || measure === "OR") && values.some((v, i) => i < 3 + 7 * 0 ? v <= 0 : false))) throw new Error("Numerical overflow or underflow. Check the input scales and values.");
+  if (values.some((v) => !Number.isFinite(v)) || ((measure === "RR" || measure === "OR") && [pooledEstimate, pooledLower, pooledUpper, ...included.flatMap((e) => [e.estimate, e.lower, e.upper])].some((v) => v <= 0))) throw new Error("Numerical overflow or underflow. Check the input scales and values.");
   const qP = Math.max(0, 1 - jstat.jStat.chisquare.cdf(Q, df));
   if (!Number.isFinite(qP)) throw new Error("The heterogeneity p-value is outside the supported numeric range.");
   return { estimate: pooledEstimate, lower: pooledLower, upper: pooledUpper, pooled, se, Q, df, qP, I2, tau2, included, measure, model, mode, justification };
