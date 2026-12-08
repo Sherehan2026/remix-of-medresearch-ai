@@ -3,6 +3,7 @@ import type { Study } from "./pubmed";
 
 const studySchema = z.object({
   pmid: z.string().min(1).max(200),
+  doi: z.string().max(500),
   title: z.string().trim().min(1).max(3000),
   journal: z.string().max(1000),
   year: z.string().max(20),
@@ -41,7 +42,7 @@ export const evidenceInputSchema = z.object({
 export type EvidenceStudy = z.infer<typeof studySchema>;
 export function toEvidenceStudy(s: Study): EvidenceStudy {
   return {
-    pmid: s.pmid, title: s.title, journal: s.journalFull || s.journal, year: s.year,
+    pmid: s.pmid, doi: s.doi, title: s.title, journal: s.journalFull || s.journal, year: s.year,
     pubTypes: s.pubTypes, abstract: s.abstract,
     sourceReferences: s.sourceReferences ?? [],
     ...(s.abstractSource ? { abstractSource: s.abstractSource } : {}),
