@@ -41,6 +41,28 @@ export type Study = {
   identityStatus?: "unresolved";
 };
 
+
+const SOURCE_RECORD_HOSTS: Record<SourceProvider, readonly string[]> = {
+  PubMed: ["pubmed.ncbi.nlm.nih.gov"],
+  "Europe PMC": ["europepmc.org", "www.europepmc.org"],
+  OpenAlex: ["openalex.org", "api.openalex.org", "pubmed.ncbi.nlm.nih.gov", "europepmc.org", "doi.org"],
+  Crossref: ["doi.org", "api.crossref.org"],
+};
+
+/** Return only secure record URLs hosted by the provider's known record domains. */
+export function verifiedSourceRecordUrl(reference: SourceReference | undefined): string {
+  if (!reference?.recordUrl) return "";
+  try {
+    const url = new URL(reference.recordUrl);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return "";
+    const host = url.hostname.toLowerCase();
+    const allowed = SOURCE_RECORD_HOSTS[reference.provider];
+    return allowed.some((domain) => host === domain || host.endsWith("." + domain)) ? url.toString() : "";
+  } catch {
+    return "";
+  }
+}
+
 export function studyIdentifierLabel(study: Study): string {
   return /^\d+$/.test(study.pmid) ? `PMID ${study.pmid}` : study.pmid;
 }
