@@ -649,14 +649,19 @@ function studyIdentityKeys(study: Study): string[] {
 function mergeStudyMetadata(target: Study, incoming: Study): void {
   // Validate provenance against each record before combining references; a
   // different record must not retroactively legitimize an orphaned source tag.
-  if (!hasMatchingAbstractSource(target)) delete target.abstractSource;
+  const targetHasVerifiedAbstract = hasMatchingAbstractSource(target);
+  const incomingHasVerifiedAbstract = hasMatchingAbstractSource(incoming);
+  if (!targetHasVerifiedAbstract) delete target.abstractSource;
   if (!target.doi && incoming.doi) target.doi = incoming.doi;
-  if (!target.abstract.length && incoming.abstract.length) {
-    target.abstract = incoming.abstract;
+  // Prefer source-backed abstract text over an existing abstract whose
+  // provenance is missing or mismatched. Never attach the incoming source to
+  // the target's old text: replace both together as one provenance unit.
+  if (incomingHasVerifiedAbstract && (!targetHasVerifiedAbstract || !target.abstract.length)) {
+    target.abstract = incoming.abstract.map((part) => ({ ...part }));
+    target.abstractSource = { ...incoming.abstractSource! };
+  } else if (!target.abstract.length && incoming.abstract.length) {
+    target.abstract = incoming.abstract.map((part) => ({ ...part }));
     delete target.abstractSource;
-    if (incoming.abstractSource && hasMatchingAbstractSource(incoming)) {
-      target.abstractSource = { ...incoming.abstractSource };
-    }
   }
   target.sourceReferences = mergeSourceReferences(target.sourceReferences, incoming.sourceReferences);
   if (!hasMatchingAbstractSource(target)) delete target.abstractSource;
