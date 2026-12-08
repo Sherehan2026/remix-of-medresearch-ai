@@ -166,11 +166,13 @@ describe("verified study DOI links", () => {
   });
 
   it("recovers DOI provenance for legacy saved records only with a known provider and exact URL", () => {
-    const legacy: Study = { ...base, sourceReferences: undefined, source: "Crossref", sourceUrl: "https://doi.org/10.1000/example" };
+    const { sourceReferences: _sourceReferences, ...legacyBase } = base;
+    const legacy: Study = { ...legacyBase, source: "Crossref", sourceUrl: "https://doi.org/10.1000/example" };
     expect(verifiedStudyDoiUrl(legacy)).toBe("https://doi.org/10.1000/example");
     expect(verifiedStudyDoiUrl({ ...legacy, sourceUrl: "https://doi.org/10.1000/other" })).toBe("");
     expect(verifiedStudyDoiUrl({ ...legacy, sourceUrl: "https://attacker.example/10.1000/example" })).toBe("");
-    expect(verifiedStudyDoiUrl({ ...legacy, source: undefined, metadataSources: undefined })).toBe("");
+    const { source: _source, metadataSources: _metadataSources, ...unattributed } = legacy;
+    expect(verifiedStudyDoiUrl(unattributed)).toBe("");
   });
 
 
