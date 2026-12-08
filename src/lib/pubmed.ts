@@ -125,7 +125,12 @@ export function verifiedStudyDoiUrl(study: Study | undefined): string {
 export function verifiedStudyPrimarySourceUrl(study: Study | undefined): string {
   if (!study) return "";
   if (study.identityStatus === "unresolved") return verifiedSourceRecordUrl(study.abstractSource);
-  if (/^\d+$/.test(study.pmid)) return "https://pubmed.ncbi.nlm.nih.gov/" + study.pmid + "/";
+  if (/^\d+$/.test(study.pmid)) {
+    const pmidReference = study.sourceReferences?.find((reference) =>
+      reference.identifierType === "pmid" && reference.identifier === study.pmid
+    );
+    return verifiedSourceRecordUrl(pmidReference) || verifiedSourceRecordUrl(study.abstractSource);
+  }
   return verifiedStudyDoiUrl(study) || verifiedSourceRecordUrl(study.abstractSource);
 }
 
