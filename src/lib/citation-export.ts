@@ -8,6 +8,15 @@ function risValue(value: string): string {
   return clean(value).replace(/[\r\n]+/g, " ").replace(/\\/g, "\\\\");
 }
 
+// Convert common "Family INITIALS" records into an explicit BibTeX/RIS
+// family/given boundary. Keep already structured and full-name forms intact.
+function exportAuthor(value: string): string {
+  const author = clean(value);
+  if (author.includes(",")) return author;
+  const initials = author.match(/^(.+?)\\s+((?:[A-Z]\\.?){1,8})$/);
+  return initials ? `${initials[1]}, ${initials[2]}` : author;
+}
+
 export function toRis(studies: Study[]): string {
   return studies.map((study) => {
     const lines = ["TY  - JOUR"];
