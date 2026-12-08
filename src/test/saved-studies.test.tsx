@@ -200,6 +200,45 @@ describe("Saved PubMed records", () => {
     });
   });
 
+  it("preserves validated provider and abstract provenance in saved study JSON", () => {
+    const sourceReferences = [
+      { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
+      { provider: "OpenAlex", identifierType: "openalex", identifier: "https://openalex.org/W1234567890" },
+    ];
+    const restored = decodeStudy({
+      pmid: "123456",
+      title: "Provenance-preserving reference",
+      authors: "Smith AB",
+      journal: "Journal",
+      publication_year: "2024",
+      abstract: "Verified abstract",
+      url: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "123456", title: "Provenance-preserving reference", authors: ["Smith AB"],
+        journal: "Journal", journalFull: "Journal", year: "2024", volume: "", issue: "", pages: "", doi: "",
+        abstract: [{ label: "", text: "Verified abstract" }], pubTypes: [], source: "PubMed",
+        sourceReferences, abstractSource: sourceReferences[0], metadataSources: ["PubMed", "OpenAlex"],
+      }),
+    });
+    expect(restored.sourceReferences).toEqual(sourceReferences);
+    expect(restored.abstractSource).toEqual(sourceReferences[0]);
+    expect(restored.metadataSources).toEqual(["PubMed", "OpenAlex"]);
+  });
+
+  it("rejects malformed provider provenance and falls back to legacy columns", () => {
+    const recovered = decodeStudy({
+      pmid: "DOI:10.1000/legacy", title: "Legacy reference", authors: "Smith AB",
+      journal: "Journal", publication_year: "2023", abstract: null, notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "DOI:10.1000/legacy", title: "Corrupt provenance", authors: ["Bad"],
+        journal: "Journal", journalFull: "Journal", year: "2023", volume: "", issue: "", pages: "", doi: "",
+        abstract: [], pubTypes: [], sourceReferences: [{ provider: "Unknown", identifierType: "pmid", identifier: "999" }],
+      }),
+    });
+    expect(recovered.title).toBe("Legacy reference");
+    expect(recovered.authors).toEqual(["Smith AB"]);
+    expect(recovered.sourceReferences).toBeUndefined();
+  });
+
   it("recovers stable identifiers for legacy rows with a null PMID", () => {
     const doiRow = decodeStudy({
       pmid: null, title: "Legacy DOI row", authors: "Smith AB", journal: "Journal",
