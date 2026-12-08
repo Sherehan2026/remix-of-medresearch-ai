@@ -30,6 +30,11 @@ const number = (value: string, name: string): number => {
   return n;
 };
 const nCount = (value: string, name: string, minimum = 1) => { const n = number(value, name); if (!Number.isSafeInteger(n) || n < minimum) throw new Error(`${name} must be a safe integer of at least ${minimum}.`); return n; };
+const checkedEffect = (y: number, variance: number): { y: number; variance: number } => {
+  if (!Number.isFinite(y)) throw new Error("Calculated effect must be finite; check the input scale.");
+  if (!Number.isFinite(variance) || variance <= 0) throw new Error("Calculated within-study variance must be finite and positive; check the input scale.");
+  return { y, variance };
+};
 export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMeasure): { y: number; variance: number } {
   if (mode === "binary") {
     if (!["RR", "OR"].includes(measure)) throw new Error("Binary arms require RR or OR.");
@@ -38,7 +43,7 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
     if (a > nt || c > nc) throw new Error("Events cannot exceed the arm sample size.");
     const b = nt - a, d = nc - c;
     if ([a, b, c, d].some((x) => x === 0)) throw new Error("Zero cells are not supported by this inverse-variance method. No continuity correction is applied.");
-    return measure === "RR" ? { y: Math.log((a / nt) / (c / nc)), variance: 1 / a - 1 / nt + 1 / c - 1 / nc } : { y: Math.log((a * d) / (b * c)), variance: 1 / a + 1 / b + 1 / c + 1 / d };
+    return measure === "RR" ? checkedEffect(Math.log((a / nt) / (c / nc)), 1 / a - 1 / nt + 1 / c - 1 / nc) : checkedEffect(Math.log((a * d) / (b * c)), 1 / a + 1 / b + 1 / c + 1 / d);
   }
   if (mode === "continuous") {
     if (!["MD", "SMD"].includes(measure)) throw new Error("Continuous arms require MD or SMD.");
@@ -46,11 +51,11 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
     const mt = number(row.meanTreatment, "Treatment mean"), mc = number(row.meanControl, "Control mean");
     const st = number(row.sdTreatment, "Treatment SD"), sc = number(row.sdControl, "Control SD");
     if (st <= 0 || sc <= 0) throw new Error("Arm SDs must be positive, not standard errors.");
-    if (measure === "MD") return { y: mt - mc, variance: st * st / nt + sc * sc / nc };
+    if (measure === "MD") return checkedEffect(mt - mc, st * st / nt + sc * sc / nc);
     const df = nt + nc - 2, pooledSd = Math.sqrt(((nt - 1) * st * st + (nc - 1) * sc * sc) / df);
     const d = (mt - mc) / pooledSd, J = 1 - 3 / (4 * df - 1);
     const g = J * d;
-    return { y: g, variance: (nt + nc) / (nt * nc) + g * g / (2 * df) };
+    return checkedEffect(g, (nt + nc) / (nt * nc) + g * g / (2 * df));
   }
   const estimate = number(row.estimate, "Effect estimate"), ratio = measure === "RR" || measure === "OR";
   if (ratio && estimate <= 0) throw new Error("Ratio estimates must be positive.");
@@ -65,7 +70,7 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
     se = (upper - lower) / (2 * z95);
   }
   if (se <= 0) throw new Error("Effect SE must be positive.");
-  return { y, variance: se * se };
+  return checkedEffect(y, se * se);
 }
 const normalized = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: EffectMeasure, justified: boolean): string[] {
@@ -94,16 +99,24 @@ export function poolStudies(rows: VerifiedRow[], mode: DataMode, measure: Effect
   const effects = rows.map((r) => ({ ...studyEffect(r, mode, measure), pmid: r.pmid }));
   const fixedEffects = effects.map((e) => ({ ...e, weight: 1 / e.variance }));
   const fw = fixedEffects.map((e) => e.weight), sw = fw.reduce((a, b) => a + b, 0);
+  if (fw.some((w) => !Number.isFinite(w) || w <= 0) || !Number.isFinite(sw) || sw <= 0) throw new Error("Fixed-effect weights are outside the supported numeric range.");
   const fixed = fixedEffects.reduce((a, e) => a + e.y * e.weight, 0) / sw;
   const Q = fixedEffects.reduce((a, e) => a + e.weight * (e.y - fixed) ** 2, 0), df = effects.length - 1;
   const C = sw - fw.reduce((a, w) => a + w * w, 0) / sw;
+  if (!Number.isFinite(fixed) || !Number.isFinite(Q) || !Number.isFinite(C) || C <= 0) throw new Error("Heterogeneity calculations are outside the supported numeric range.");
   const tau2 = Math.max(0, (Q - df) / C), I2 = Q > 0 ? Math.max(0, (Q - df) / Q) * 100 : 0;
+  if (!Number.isFinite(tau2) || !Number.isFinite(I2)) throw new Error("Heterogeneity statistics are outside the supported numeric range.");
   const weightedEffects = effects.map((e) => ({ ...e, weight: 1 / (e.variance + (model === "random" ? tau2 : 0)) }));
   const total = weightedEffects.reduce((a, e) => a + e.weight, 0);
+  if (weightedEffects.some((e) => !Number.isFinite(e.weight) || e.weight <= 0) || !Number.isFinite(total) || total <= 0) throw new Error("Pooled weights are outside the supported numeric range.");
   const pooled = weightedEffects.reduce((a, e) => a + e.weight * e.y, 0) / total, se = Math.sqrt(1 / total);
+  if (!Number.isFinite(pooled) || !Number.isFinite(se) || se <= 0) throw new Error("Pooled estimate or standard error is outside the supported numeric range.");
   const transform = (v: number) => measure === "RR" || measure === "OR" ? Math.exp(v) : v;
   const included = weightedEffects.map((e) => ({ ...e, estimate: transform(e.y), lower: transform(e.y - z95 * Math.sqrt(e.variance)), upper: transform(e.y + z95 * Math.sqrt(e.variance)), weight: e.weight / total * 100 }));
-  const values = [pooled, se, Q, tau2, ...included.flatMap((e) => [e.estimate, e.lower, e.upper])];
-  if (values.some((v) => !Number.isFinite(v))) throw new Error("Numerical overflow. Check the input scales and values.");
-  return { estimate: transform(pooled), lower: transform(pooled - z95 * se), upper: transform(pooled + z95 * se), pooled, se, Q, df, qP: Math.max(0, 1 - jstat.jStat.chisquare.cdf(Q, df)), I2, tau2, included, measure, model, mode, justification };
+  const pooledEstimate = transform(pooled), pooledLower = transform(pooled - z95 * se), pooledUpper = transform(pooled + z95 * se);
+  const values = [pooledEstimate, pooledLower, pooledUpper, pooled, se, Q, tau2, I2, ...included.flatMap((e) => [e.estimate, e.lower, e.upper, e.weight])];
+  if (values.some((v) => !Number.isFinite(v)) || ((measure === "RR" || measure === "OR") && values.some((v, i) => i < 3 + 7 * 0 ? v <= 0 : false))) throw new Error("Numerical overflow or underflow. Check the input scales and values.");
+  const qP = Math.max(0, 1 - jstat.jStat.chisquare.cdf(Q, df));
+  if (!Number.isFinite(qP)) throw new Error("The heterogeneity p-value is outside the supported numeric range.");
+  return { estimate: pooledEstimate, lower: pooledLower, upper: pooledUpper, pooled, se, Q, df, qP, I2, tau2, included, measure, model, mode, justification };
 }
