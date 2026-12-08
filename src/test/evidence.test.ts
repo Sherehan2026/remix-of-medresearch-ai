@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { evidenceInputSchema, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
+import { evidenceInputSchema, matchesAuthoritativePubMedStudy, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
+import type { Study } from "@/lib/pubmed";
 
 function required<T>(value: T | undefined): T {
   if (value === undefined) throw new Error("Required evidence test fixture is missing.");
@@ -22,6 +23,42 @@ const studies: [EvidenceStudy, EvidenceStudy] = [
 function output() {
   return { studies: studies.map((s, i) => ({ pmid: s.pmid, ...Object.fromEntries(Object.keys(studyFields).map((key) => [key, null])), evidenceType: i ? "clinical" : "in-vitro", evidenceQuote: required(s.abstract[0]).text })), agreements: [], disagreements: [], limitations: [], clinicalImplications: [] };
 }
+describe("authoritative PubMed matching", () => {
+  const source: Study = {
+    pmid: "123", title: "A Clinical Study", authors: [], journal: "J Test", journalFull: "Journal of Testing",
+    year: "2024", volume: "", issue: "", pages: "", doi: "10.1000/test",
+    abstract: [{ label: "BACKGROUND", text: "Background text." }, { label: "METHODS", text: "Methods text." }],
+    pubTypes: ["Clinical Trial"], source: "PubMed",
+  };
+  const candidate: EvidenceStudy = {
+    pmid: "123", doi: "10.1000/test", title: "A Clinical Study", journal: "Different display journal",
+    year: "2023", pubTypes: ["Different provider type"],
+    abstract: [{ label: "", text: "Background text. Methods text." }],
+    sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: "10.1000/untrusted" }],
+    abstractSource: { provider: "Crossref", identifierType: "doi", identifier: "10.1000/untrusted" },
+  };
+  it("accepts a matching PMID, title and complete abstract despite provider formatting differences", () => {
+    expect(matchesAuthoritativePubMedStudy(candidate, source)).toBe(true);
+  });
+  it("does not trust a client source reference that disagrees with the PubMed record", () => {
+    expect(matchesAuthoritativePubMedStudy({ ...candidate, sourceReferences: [] }, source)).toBe(true);
+  });
+  it("rejects a different PMID or title", () => {
+    expect(matchesAuthoritativePubMedStudy({ ...candidate, pmid: "999" }, source)).toBe(false);
+    expect(matchesAuthoritativePubMedStudy({ ...candidate, title: "Another study" }, source)).toBe(false);
+  });
+  it("rejects a conflicting DOI when PubMed supplies a DOI", () => {
+    expect(matchesAuthoritativePubMedStudy({ ...candidate, doi: "10.1000/wrong" }, source)).toBe(false);
+  });
+  it("rejects missing or altered abstract text but allows a candidate without an abstract", () => {
+    expect(matchesAuthoritativePubMedStudy({ ...candidate, abstract: [{ label: "", text: "Fabricated text" }] }, source)).toBe(false);
+    expect(matchesAuthoritativePubMedStudy({ ...candidate, abstract: [] }, source)).toBe(true);
+  });
+  it("does not accept a non-empty candidate abstract when the source has no abstract", () => {
+    expect(matchesAuthoritativePubMedStudy(candidate, { ...source, abstract: [] })).toBe(false);
+  });
+});
+
 describe("Evidence safeguards", () => {
   it("accepts exactly 2–4 distinct saved studies, not 1 or 5", () => {
     expect(evidenceInputSchema.safeParse({ studies }).success).toBe(true);
