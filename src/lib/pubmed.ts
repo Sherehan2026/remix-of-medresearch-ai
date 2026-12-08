@@ -74,8 +74,11 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
     const identifier = reference.identifier.trim();
     switch (reference.identifierType) {
       case "pmid": {
-        const match = path.match(/^\/(\d+)$/);
-        return match?.[1] === identifier && /^\d+$/.test(identifier) ? url.toString() : "";
+        if (!/^\d+$/.test(identifier)) return "";
+        const expectedPath = reference.provider === "Europe PMC"
+          ? "/article/MED/" + identifier
+          : "/" + identifier;
+        return path.toLowerCase() === expectedPath.toLowerCase() ? url.toString() : "";
       }
       case "pmcid": {
         const match = path.match(/\/(PMC\d+)$/i);
