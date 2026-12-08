@@ -7,6 +7,15 @@ const TOOL = "tool=medresearch-ai";
 const EUROPE_PMC = "https://www.ebi.ac.uk/europepmc/webservices/rest";
 const CROSSREF = "https://api.crossref.org/works";
 
+export type SourceProvider = "PubMed" | "Europe PMC" | "OpenAlex" | "Crossref";
+export type SourceIdentifierType = "pmid" | "pmcid" | "doi" | "openalex" | "europepmc";
+export type SourceReference = {
+  provider: SourceProvider;
+  identifierType: SourceIdentifierType;
+  identifier: string;
+  recordUrl?: string;
+};
+
 export type Study = {
   /** Stable source identifier: numeric values are real PMIDs; prefixed values identify DOI/PMCID/OpenAlex/Europe PMC records. */
   pmid: string;
@@ -24,6 +33,10 @@ export type Study = {
   source?: "PubMed" | "Europe PMC" | "OpenAlex" | "Crossref";
   sourceUrl?: string;
   metadataSources?: string[];
+  /** Original provider record identifiers, independent of the merged display identifier. */
+  sourceReferences?: SourceReference[];
+  /** Provider record supplying the retained abstract; omitted when provenance is unknown. */
+  abstractSource?: SourceReference;
   /** Provider record retained separately because its DOI conflicts with a verified PMID association. */
   identityStatus?: "unresolved";
 };
@@ -120,6 +133,10 @@ async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
       abstract: Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((e) => ({ label: e.getAttribute("Label") ?? "", text: e.textContent?.trim() ?? "" })),
       pubTypes: Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).map((e) => e.textContent ?? ""),
       source: "PubMed" as const, sourceUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, metadataSources: ["PubMed"],
+      sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` }],
+      ...(Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).some((e) => Boolean(e.textContent?.trim()))
+        ? { abstractSource: { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` } }
+        : {}),
     };
   });
 }
@@ -206,6 +223,13 @@ async function searchEuropePmc(term: string, start: number, max: number) {
     .map((r) => {
       const doi = String(r.doi ?? "").replace(/^https?:\/\/doi\.org\//i, "");
       const recordId = r.pmid ? String(r.pmid) : r.pmcid ? "PMCID:" + String(r.pmcid) : doi ? "DOI:" + doi.toLowerCase() : "EUROPEPMC:" + String(r.source ?? "EXT") + ":" + String(r.id);
+      const recordUrl = r.pmid ? "https://europepmc.org/article/MED/" + r.pmid : r.pmcid ? "https://europepmc.org/article/PMC/" + r.pmcid : doi ? buildDoiResolverUrl(doi) : "https://europepmc.org/article/" + encodeURIComponent(String(r.source ?? "EXT")) + "/" + encodeURIComponent(String(r.id));
+      const sourceReferences: SourceReference[] = [
+        ...(r.source && r.id ? [{ provider: "Europe PMC" as const, identifierType: "europepmc" as const, identifier: String(r.source) + ":" + String(r.id), recordUrl }] : []),
+        ...(r.pmid ? [{ provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: String(r.pmid), recordUrl }] : []),
+        ...(r.pmcid ? [{ provider: "Europe PMC" as const, identifierType: "pmcid" as const, identifier: String(r.pmcid), recordUrl }] : []),
+        ...(doi ? [{ provider: "Europe PMC" as const, identifierType: "doi" as const, identifier: doi, recordUrl }] : []),
+      ];
       return {
       pmid: recordId, title: String(r.title), authors: String(r.authorString ?? "").split(", ").filter(Boolean),
       journal: String(r.journalInfo?.journal?.medlineAbbreviation ?? r.journalTitle ?? ""),
@@ -215,7 +239,9 @@ async function searchEuropePmc(term: string, start: number, max: number) {
       pages: String(r.pageInfo ?? ""), doi,
       abstract: r.abstractText ? [{ label: "", text: String(r.abstractText).replace(/<[^>]*>/g, " ") }] : [],
       pubTypes: (r.pubTypeList?.pubType ?? []).map((p) => String(p)),
-      source: "Europe PMC" as const, sourceUrl: r.pmid ? "https://europepmc.org/article/MED/" + r.pmid : r.pmcid ? "https://europepmc.org/article/PMC/" + r.pmcid : doi ? buildDoiResolverUrl(doi) : "https://europepmc.org/article/" + encodeURIComponent(String(r.source ?? "EXT")) + "/" + encodeURIComponent(String(r.id)), metadataSources: ["Europe PMC"],
+      source: "Europe PMC" as const, sourceUrl: recordUrl, metadataSources: ["Europe PMC"],
+      sourceReferences,
+      ...(r.abstractText && sourceReferences[0] ? { abstractSource: sourceReferences[0] } : {}),
     };
     });
   return { total: Number(data?.hitCount ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
@@ -247,6 +273,8 @@ async function searchCrossref(term: string, start: number, max: number) {
         abstract: abstract ? [{ label: "", text: abstract }] : [],
         pubTypes: [String(r.type ?? "journal-article")], source: "Crossref" as const,
         sourceUrl: String(r.URL ?? (buildDoiResolverUrl(doi))), metadataSources: ["Crossref"],
+        sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: doi, recordUrl: String(r.URL ?? buildDoiResolverUrl(doi)) }],
+        ...(abstract ? { abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: doi, recordUrl: String(r.URL ?? buildDoiResolverUrl(doi)) } } : {}),
       };
     });
   return { total: Number(data?.message?.["total-results"] ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
@@ -276,12 +304,21 @@ async function searchOpenAlex(term: string, start: number, max: number) {
       const doi = String(r.doi ?? "").replace(/^https?:\/\/doi\.org\//i, "");
       const pmid = rawPmid || (r.ids?.pmcid ? "PMCID:" + String(r.ids.pmcid) : doi ? "DOI:" + doi.toLowerCase() : "OPENALEX:" + String(r.id).split("/").pop());
       const journal = String(r.primary_location?.source?.display_name ?? r.primary_location?.source?.host_organization_name ?? "");
+      const openAlexId = String(r.id ?? "");
+      const sourceReferences: SourceReference[] = [
+        ...(openAlexId ? [{ provider: "OpenAlex" as const, identifierType: "openalex" as const, identifier: openAlexId, recordUrl: openAlexId }] : []),
+        ...(rawPmid ? [{ provider: "OpenAlex" as const, identifierType: "pmid" as const, identifier: rawPmid, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" }] : []),
+        ...(r.ids?.pmcid ? [{ provider: "OpenAlex" as const, identifierType: "pmcid" as const, identifier: String(r.ids.pmcid), recordUrl: "https://europepmc.org/article/PMC/" + String(r.ids.pmcid) }] : []),
+        ...(doi ? [{ provider: "OpenAlex" as const, identifierType: "doi" as const, identifier: doi, recordUrl: buildDoiResolverUrl(doi) }] : []),
+      ];
       return {
         pmid, title: String(r.title ?? ""), authors, journal, journalFull: journal,
         year: String(r.publication_year ?? ""), volume: String(r.biblio?.volume ?? ""),
         issue: String(r.biblio?.issue ?? ""), pages: String(r.biblio?.first_page ?? ""),
         doi, abstract: abstractText ? [{ label: "", text: abstractText }] : [], pubTypes: [String(r.type ?? "Article")],
-        source: "OpenAlex" as const, sourceUrl: rawPmid ? "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" : doi ? buildDoiResolverUrl(doi) : String(r.id ?? ""), metadataSources: ["OpenAlex"],
+        source: "OpenAlex" as const, sourceUrl: rawPmid ? "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" : doi ? buildDoiResolverUrl(doi) : openAlexId, metadataSources: ["OpenAlex"],
+        sourceReferences,
+        ...(abstractText && sourceReferences[0] ? { abstractSource: sourceReferences[0] } : {}),
       };
     });
   return { total: Number(data?.meta?.count ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
@@ -385,6 +422,23 @@ export function interleaveStudiesBySource(studies: Study[], max: number): Study[
   return result;
 }
 
+function mergeSourceReferences(...groups: Array<SourceReference[] | undefined>): SourceReference[] {
+  const unique = new Map<string, SourceReference>();
+  for (const reference of groups.flatMap((group) => group ?? [])) {
+    const identifier = reference.identifier.trim();
+    if (!identifier) continue;
+    const normalizedIdentifier = reference.identifierType === "doi"
+      ? normalizedDoi(identifier)
+      : reference.identifierType === "pmcid"
+        ? normalizedPmcid(identifier)
+        : identifier.toLowerCase();
+    const key = [reference.provider, reference.identifierType, normalizedIdentifier].join(":");
+    const existing = unique.get(key);
+    unique.set(key, { ...existing, ...reference, ...(reference.recordUrl || existing?.recordUrl ? { recordUrl: reference.recordUrl ?? existing?.recordUrl } : {}) });
+  }
+  return [...unique.values()];
+}
+
 function normalizedDoi(doi: string): string {
   return doi.trim().toLowerCase().replace(/^doi:/i, "").replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
 }
@@ -423,7 +477,11 @@ function studyIdentityKeys(study: Study): string[] {
 
 function mergeStudyMetadata(target: Study, incoming: Study): void {
   if (!target.doi && incoming.doi) target.doi = incoming.doi;
-  if (!target.abstract.length && incoming.abstract.length) target.abstract = incoming.abstract;
+  if (!target.abstract.length && incoming.abstract.length) {
+    target.abstract = incoming.abstract;
+    if (incoming.abstractSource) target.abstractSource = incoming.abstractSource;
+  }
+  target.sourceReferences = mergeSourceReferences(target.sourceReferences, incoming.sourceReferences);
   if (!target.authors.length && incoming.authors.length) target.authors = incoming.authors;
   if (!target.journal && incoming.journal) target.journal = incoming.journal;
   if (!target.journalFull && incoming.journalFull) target.journalFull = incoming.journalFull;
@@ -510,6 +568,8 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     abstract: [...record.abstract],
     pubTypes: [...record.pubTypes],
     ...(record.metadataSources ? { metadataSources: [...record.metadataSources] } : {}),
+    ...(record.sourceReferences ? { sourceReferences: record.sourceReferences.map((reference) => ({ ...reference })) } : {}),
+    ...(record.abstractSource ? { abstractSource: { ...record.abstractSource } } : {}),
   }));
 
   // Process verified PMID records first. DOI/PMCID-only records are then
