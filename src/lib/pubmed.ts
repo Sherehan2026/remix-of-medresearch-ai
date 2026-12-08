@@ -920,8 +920,21 @@ export const searchPubMed = searchStudies;
 
 export function fetchStudies(ids: string[]): Promise<Study[]> { return fetchPubMedStudies(ids); }
 
+function vancouverAuthor(author: string): string {
+  const separator = author.indexOf(",");
+  if (separator < 0) return author;
+  const family = author.slice(0, separator).trim();
+  const given = author.slice(separator + 1).trim();
+  if (!family || !given) return author;
+  const initials = given.split(/\\s+/).map((part) =>
+    part.split("-").map((segment) => segment[0] ?? "").join("")
+  ).join("");
+  return initials ? `${family} ${initials}` : family;
+}
+
 export function vancouver(s: Study): string {
-  const au = s.authors.length > 6 ? `${s.authors.slice(0, 6).join(", ")}, et al.` : s.authors.join(", ");
+  const authors = s.authors.map(vancouverAuthor);
+  const au = authors.length > 6 ? `${authors.slice(0, 6).join(", ")}, et al.` : authors.join(", ");
   const title = s.title.replace(/\.$/, "");
   let src = `${s.journal.replace(/\.$/, "")}. ${s.year}`;
   if (s.volume) src += `;${s.volume}`;
