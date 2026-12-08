@@ -57,7 +57,7 @@ export function toEvidenceStudy(s: Study): EvidenceStudy {
  */
 /** Evidence analysis requires retrieved source text, not bibliographic metadata alone. */
 export function hasVerifiableAbstract(study: Pick<Study, "abstract">): boolean {
-  return study.abstract.some((part) => Boolean(part.text.replace(/\s+/g, " ").trim()));
+  return study.abstract.some((part) => Boolean(part.text.trim()));
 }
 
 export function matchesAuthoritativePubMedStudy(candidate: EvidenceStudy, source: Study): boolean {
