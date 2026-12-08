@@ -45,7 +45,7 @@ export type Study = {
 const SOURCE_RECORD_HOSTS: Record<SourceProvider, readonly string[]> = {
   PubMed: ["pubmed.ncbi.nlm.nih.gov"],
   "Europe PMC": ["europepmc.org", "www.europepmc.org"],
-  OpenAlex: ["openalex.org", "api.openalex.org", "pubmed.ncbi.nlm.nih.gov", "europepmc.org", "doi.org"],
+  OpenAlex: ["openalex.org", "api.openalex.org"],
   Crossref: ["doi.org", "api.crossref.org"],
 };
 
@@ -57,7 +57,7 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
     if (url.protocol !== "https:" || url.username || url.password || url.port) return "";
     const host = url.hostname.toLowerCase();
     const allowed = SOURCE_RECORD_HOSTS[reference.provider];
-    return allowed.some((domain) => host === domain || host.endsWith("." + domain)) ? url.toString() : "";
+    return allowed.includes(host) ? url.toString() : "";
   } catch {
     return "";
   }
