@@ -22,10 +22,12 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   const [model, setModel] = useState<PoolModel>("fixed");
   const [justification, setJustification] = useState("");
   const [result, setResult] = useState<MetaResult | null>(null);
+  const [resultSignature, setResultSignature] = useState("");
   const [error, setError] = useState("");
   const fileInput = useRef<HTMLInputElement | null>(null);
   const rows = studies.map((s) => records[s.pmid] ?? emptyVerifiedRow(s.pmid));
   const signature = JSON.stringify(rows);
+  const calculationSignature = JSON.stringify([signature, mode, measure, model, justification]);
   useEffect(() => {
     let alive = true;
     let authEventVersion = 0;
@@ -114,7 +116,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   const issues = poolingIssues(rows, mode, measure, justification.trim().length >= 10);
   const setDataMode = (next: DataMode) => { setMode(next); setMeasure(next === "continuous" ? "MD" : "RR"); setResult(null); };
   function calculate() {
-    try { setResult(poolStudies(rows, mode, measure, model, justification)); setError(""); onStep("results"); }
+    try { const nextResult = poolStudies(rows, mode, measure, model, justification); setResultSignature(calculationSignature); setResult(nextResult); setError(""); onStep("results"); }
     catch (cause) { setResult(null); setError(cause instanceof Error ? cause.message : "Analysis could not be calculated."); }
   }
   return <section className="mt-5" aria-label="Verified numerical evidence workflow">
@@ -147,7 +149,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       <div className="mt-4" role="status"><h3 className="font-semibold">{issues.length ? "Insufficient / unverified data — narrative comparison remains available" : "Numerical eligibility checks passed · User verification required"}</h3>{issues.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">{issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">The app checks input completeness and mathematical compatibility, not risk of bias or review eligibility.</p>}</div>
       <div className="mt-5 flex flex-wrap gap-2"><Button variant="outline" onClick={() => onStep("data")} disabled={!hydrated}>Review / correct data</Button><Button onClick={calculate} disabled={!hydrated || issues.length > 0}><Calculator />Run meta-analysis</Button></div>
     </>}
-    {step === "results" && (result ? <div aria-label="Calculated meta-analysis results">
+    {step === "results" && (result && resultSignature === calculationSignature ? <div aria-label="Calculated meta-analysis results">
       <div className="mt-5 border-l-2 border-accent pl-4"><p className="text-xs font-medium uppercase text-accent">Calculated statistics · Not AI-generated</p><h3 className="mt-1 text-2xl font-semibold">{result.measure} {result.estimate.toFixed(3)} <span className="text-base font-normal">[95% CI {result.lower.toFixed(3)}–{result.upper.toFixed(3)}]</span></h3><p className="mt-2 text-sm">{result.model === "random" ? "Random-effects, DerSimonian–Laird τ²" : "Fixed-effect"} · inverse-variance weighting · {result.included.length} studies · {result.ciMethod === "modified-hartung-knapp-dl" ? "modified Hartung–Knapp 95% interval (DL τ²)" : "normal-Wald 95% interval"}</p><p className="mt-2 rounded-md border border-amber-500/30 p-3 text-sm" role="note">Caution: this tool pools only 2–4 studies. Between-study variance and heterogeneity estimates can be highly uncertain with so few studies. The modified Hartung–Knapp interval is used only for random-effects analyses with at least three studies; two-study analyses retain the normal-Wald interval and remain especially uncertain. Treat every result as exploratory, not a definitive meta-analysis or clinical conclusion; seek a statistician’s review.</p><p className="mt-1 text-sm">I² {result.I2.toFixed(1)}% · Cochran’s Q {result.Q.toFixed(3)} (df {result.df}, p {result.qP.toPrecision(3)}) · τ² {result.tau2.toFixed(5)}</p></div>
       <ForestPlot result={result} />
       <div className="mt-5 overflow-x-auto" role="region" aria-label="Statistical results table" tabIndex={0}><table className="w-full min-w-[700px] border-collapse text-sm"><thead><tr className="border-b bg-muted">{["PMID", "Analysis-scale effect", "Within-study variance", result.measure, "95% CI", "Weight", "Input source"].map((h) => <th key={h} className="p-3 text-left">{h}</th>)}</tr></thead><tbody>{result.included.map((r) => { const source = rows.find((s) => s.pmid === r.pmid); return <tr key={r.pmid} className="border-b"><td className="p-3">{r.pmid}</td><td className="p-3 tabular-nums">{r.y.toFixed(5)}</td><td className="p-3 tabular-nums">{r.variance.toFixed(5)}</td><td className="p-3">{r.estimate.toFixed(3)}</td><td className="p-3">{r.lower.toFixed(3)}–{r.upper.toFixed(3)}</td><td className="p-3">{r.weight.toFixed(1)}%</td><td className="p-3">{source && safeSourceUrl(source.sourceUrl) ? <a className="text-accent" href={safeSourceUrl(source.sourceUrl) ?? ""} target="_blank" rel="noreferrer">{source.sourceLocation}</a> : "Unavailable"}</td></tr>; })}</tbody></table></div>
