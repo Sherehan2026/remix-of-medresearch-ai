@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "PubMed"): Study {
   return {
@@ -148,6 +148,17 @@ describe("PubMed detail completeness", () => {
   it("does not count duplicate requested IDs as missing records", () => {
     const fetched = [record("101"), record("102")];
     expect(countMissingPubMedDetails(["101", "101", "102"], fetched)).toBe(0);
+  });
+
+  it("filters PubMed detail records to the exact requested PMID set", () => {
+    const requested = ["101", "102", "101"];
+    const fetched = [record("101"), record("999"), record("102"), record("not-a-pmid")];
+    expect(filterRequestedPubMedStudies(requested, fetched).map((study) => study.pmid)).toEqual(["101", "102"]);
+  });
+
+  it("does not count unrelated PubMed response records as satisfying requested details", () => {
+    const fetched = [record("999"), record("101")];
+    expect(countMissingPubMedDetails(["101", "102"], fetched)).toBe(1);
   });
 
   it("reports all requested records missing when the details response is empty", () => {
