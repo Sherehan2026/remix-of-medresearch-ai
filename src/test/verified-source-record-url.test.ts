@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { verifiedSourceRecordUrl, type SourceReference } from "@/lib/pubmed";
+
+describe("verified source record URLs", () => {
+  it("accepts an exact PubMed PMID record URL", () => {
+    expect(verifiedSourceRecordUrl({
+      provider: "PubMed", identifierType: "pmid", identifier: "123456",
+      recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+    })).toBe("https://pubmed.ncbi.nlm.nih.gov/123456/");
+  });
+
+  it("rejects a PubMed URL whose record ID does not match", () => {
+    expect(verifiedSourceRecordUrl({
+      provider: "PubMed", identifierType: "pmid", identifier: "123456",
+      recordUrl: "https://pubmed.ncbi.nlm.nih.gov/654321/",
+    })).toBe("");
+  });
+
+  it("accepts Europe PMC MED and PMCID record paths only for matching identifiers", () => {
+    const med: SourceReference = {
+      provider: "Europe PMC", identifierType: "europepmc", identifier: "MED:123",
+      recordUrl: "https://europepmc.org/article/MED/123",
+    };
+    const pmc: SourceReference = {
+      provider: "Europe PMC", identifierType: "pmcid", identifier: "PMC7654321",
+      recordUrl: "https://europepmc.org/article/PMC/PMC7654321",
+    };
+    expect(verifiedSourceRecordUrl(med)).toBe(med.recordUrl);
+    expect(verifiedSourceRecordUrl(pmc)).toBe(pmc.recordUrl);
+    expect(verifiedSourceRecordUrl({ ...med, recordUrl: "https://europepmc.org/article/MED/999" })).toBe("");
+  });
+
+  it("accepts DOI resolver and Crossref API URLs only for the exact DOI", () => {
+    const doi: SourceReference = {
+      provider: "Crossref", identifierType: "doi", identifier: "10.1000/example",
+      recordUrl: "https://doi.org/10.1000/example",
+    };
+    expect(verifiedSourceRecordUrl(doi)).toBe(doi.recordUrl);
+    expect(verifiedSourceRecordUrl({
+      ...doi, recordUrl: "https://api.crossref.org/works/10.1000/example",
+    })).toBe("https://api.crossref.org/works/10.1000/example");
+    expect(verifiedSourceRecordUrl({
+      ...doi, recordUrl: "https://doi.org/10.1000/another",
+    })).toBe("");
+  });
+
+  it("accepts OpenAlex work URLs only for the matching work ID", () => {
+    const reference: SourceReference = {
+      provider: "OpenAlex", identifierType: "openalex",
+      identifier: "https://openalex.org/W1234567890",
+      recordUrl: "https://openalex.org/W1234567890",
+    };
+    expect(verifiedSourceRecordUrl(reference)).toBe(reference.recordUrl);
+    expect(verifiedSourceRecordUrl({
+      ...reference, recordUrl: "https://openalex.org/W9999999999",
+    })).toBe("");
+  });
+
+  it("rejects insecure URLs, credentials, ports, deceptive hosts and missing identifiers", () => {
+    const base: SourceReference = {
+      provider: "PubMed", identifierType: "pmid", identifier: "123456",
+      recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+    };
+    for (const recordUrl of [
+      "http://pubmed.ncbi.nlm.nih.gov/123456/",
+      "https://pubmed.ncbi.nlm.nih.gov.evil.example/123456/",
+      "https://user:pass@pubmed.ncbi.nlm.nih.gov/123456/",
+      "https://pubmed.ncbi.nlm.nih.gov:8443/123456/",
+      "https://evil.example/123456/",
+    ]) {
+      expect(verifiedSourceRecordUrl({ ...base, recordUrl })).toBe("");
+    }
+    expect(verifiedSourceRecordUrl({ ...base, identifier: "" })).toBe("");
+    expect(verifiedSourceRecordUrl(undefined)).toBe("");
+  });
+
+  it("rejects malformed percent-encoded paths without throwing", () => {
+    expect(verifiedSourceRecordUrl({
+      provider: "PubMed", identifierType: "pmid", identifier: "123456",
+      recordUrl: "https://pubmed.ncbi.nlm.nih.gov/%ZZ",
+    })).toBe("");
+  });
+});
