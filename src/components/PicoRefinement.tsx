@@ -60,12 +60,12 @@ export function PicoRefinement({ question, onUseObjectives }: { question: string
         <div className="mt-5 space-y-4 border-l-2 border-accent pl-4" aria-label="AI planning suggestions">
           <p className="text-sm font-semibold text-accent">AI-generated suggestion · Not evidence</p>
           {stale && <p role="status" className="text-sm text-muted-foreground">Your draft has changed. These suggestions refer to the previous draft.</p>}
-          <div><h3 className="text-sm font-semibold">Suggested research question</h3><p className="mt-1 leading-relaxed">{suggestion.question}</p></div>
-          <div><h3 className="text-sm font-semibold">Focused objectives</h3><ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">{suggestion.objectives.map((objective, i) => <li key={i}>{objective}</li>)}</ol></div>
+          {suggestion.question && <div><h3 className="text-sm font-semibold">Suggested research question</h3><p className="mt-1 leading-relaxed">{suggestion.question}</p></div>}
+          {suggestion.objectives.length > 0 && <div><h3 className="text-sm font-semibold">Focused objectives</h3><ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">{suggestion.objectives.map((objective, i) => <li key={i}>{objective}</li>)}</ol></div>}
           {suggestion.clarifications.length > 0 && <div><h3 className="text-sm font-semibold">Details to clarify</h3><ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">{suggestion.clarifications.map((item, i) => <li key={i}>{item}</li>)}</ul></div>}
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={stale} onClick={async () => { try { await navigator.clipboard.writeText(`AI-generated planning suggestion — not evidence\n\n${suggestion.question}\n\nObjectives:\n${suggestion.objectives.map((o, i) => `${i + 1}. ${o}`).join("\n")}\n\nDetails to clarify:\n${suggestion.clarifications.join("\n")}`); setCopied(true); } catch { setError("Couldn't copy the suggestion. Please select and copy the text."); } }}>{copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy suggestions"}</Button>
-            <Button variant="secondary" disabled={stale || adopted} onClick={() => { onUseObjectives(suggestion.objectives); setAdopted(true); }}><Check />{adopted ? "Objectives added" : "Use reviewed objectives"}</Button>
+            <Button variant="secondary" disabled={stale || adopted || suggestion.objectives.length === 0} onClick={() => { onUseObjectives(suggestion.objectives); setAdopted(true); }}><Check />{adopted ? "Objectives added" : "Use reviewed objectives"}</Button>
           </div>
         </div>
       )}
