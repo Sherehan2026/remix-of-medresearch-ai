@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
-import { buildDoiResolverUrl, studyIdentifierLabel, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { studyIdentifierLabel, verifiedStudyPrimarySourceUrl, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 import { toggleSaved, useSaved } from "@/lib/library";
 import { Button } from "@/components/ui/button";
 
@@ -51,7 +51,7 @@ export function StudyCard({ s }: { s: Study }) {
       ) : <p className="mt-3 text-sm italic text-muted-foreground">No abstract available from the indexed source.</p>}
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
         <span>{studyIdentifierLabel(s)}</span>
-        {s.doi && s.identityStatus !== "unresolved" && <a className="hover:text-accent" href={buildDoiResolverUrl(s.doi)} target="_blank" rel="noreferrer">DOI: {s.doi}</a>}
+        {s.doi && s.identityStatus !== "unresolved" && <span className="text-muted-foreground">DOI: {s.doi}</span>}
         <a className="inline-flex items-center gap-1 font-medium text-accent" href={originalSourceUrl || "#"} target="_blank" rel="noreferrer">
           View original source <ExternalLink className="h-3 w-3" />
         </a>
