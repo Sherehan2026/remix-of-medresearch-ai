@@ -9,7 +9,7 @@ import { buildDoiResolverUrl, studyIdentifierLabel, verifiedSourceRecordUrl, typ
 function safeEvidenceSourceUrl(study: Study | undefined, pmid: string): string {
   // Never open a client-stored sourceUrl directly. Construct canonical PubMed/DOI
   // links from validated identifiers, or require a provider-allowlisted record URL.
-  if (/^\\d+$/.test(pmid)) return `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`;
+  if (/^\d+$/.test(pmid)) return `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`;
   if (study?.doi && study.identityStatus !== "unresolved") return buildDoiResolverUrl(study.doi);
   return verifiedSourceRecordUrl(study?.abstractSource);
 }
