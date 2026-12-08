@@ -95,9 +95,14 @@ describe("verified source record URLs", () => {
   });
 
   it("rejects provider and identifier-type mismatches", () => {
+    // PubMed may supply a DOI as metadata; its resolver is valid only for the exact DOI.
     expect(verifiedSourceRecordUrl({
       provider: "PubMed", identifierType: "doi", identifier: "10.1000/example",
       recordUrl: "https://doi.org/10.1000/example",
+    })).toBe("https://doi.org/10.1000/example");
+    expect(verifiedSourceRecordUrl({
+      provider: "PubMed", identifierType: "doi", identifier: "10.1000/example",
+      recordUrl: "https://doi.org/10.1000/another",
     })).toBe("");
     expect(verifiedSourceRecordUrl({
       provider: "Crossref", identifierType: "pmid", identifier: "123456",
