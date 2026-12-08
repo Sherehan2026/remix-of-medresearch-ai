@@ -249,6 +249,27 @@ describe("publication identity merging", () => {
     expect(merged[0]?.abstractSource).toBeUndefined();
   });
 
+  it("replaces orphaned abstract text only with a separately verified source-backed abstract", () => {
+    const orphaned = {
+      ...record("123", "10.1000/abstract", "PubMed"),
+      abstract: [{ label: "RESULTS", text: "Unverified abstract text must not win." }],
+      abstractSource: { provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123" },
+    };
+    const verified = {
+      ...record("123", "10.1000/abstract", "Europe PMC"),
+      abstract: [{ label: "METHODS", text: "Verified abstract text from Europe PMC." }],
+      sourceReferences: [{ provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://europepmc.org/article/MED/123" }],
+      abstractSource: { provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://europepmc.org/article/MED/123" },
+    };
+
+    for (const records of [[orphaned, verified], [verified, orphaned]]) {
+      const merged = mergeStudiesByIdentity(records);
+      expect(merged).toHaveLength(1);
+      expect(merged[0]?.abstract).toEqual(verified.abstract);
+      expect(merged[0]?.abstractSource).toEqual(verified.abstractSource);
+    }
+  });
+
   it("does not invent abstract provenance for legacy records without source references", () => {
     const legacy = { ...record("123"), abstract: [{ label: "", text: "Legacy abstract" }] };
     const merged = mergeStudiesByIdentity([legacy]);
