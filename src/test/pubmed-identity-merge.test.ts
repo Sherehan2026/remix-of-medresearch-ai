@@ -279,6 +279,21 @@ describe("publication identity merging", () => {
     expect(reverse).toEqual(forward);
   });
 
+  it("does not mutate provider-owned records when merging in either source order", () => {
+    const first = { ...record("111", "10.1000/immutable", "PubMed"), authors: ["Smith AB"], abstract: [{ label: "BACKGROUND", text: "Original" }] };
+    const second = { ...record("222", "10.1000/immutable", "OpenAlex"), authors: ["Jones CD"], abstract: [{ label: "METHODS", text: "Unchanged" }] };
+    const firstBefore = JSON.stringify(first);
+    const secondBefore = JSON.stringify(second);
+
+    const forward = mergeStudiesByIdentity([first, second]).map((study) => study.pmid).sort();
+    const reverse = mergeStudiesByIdentity([second, first]).map((study) => study.pmid).sort();
+
+    expect(forward).toEqual(["111", "222"]);
+    expect(reverse).toEqual(forward);
+    expect(JSON.stringify(first)).toBe(firstBefore);
+    expect(JSON.stringify(second)).toBe(secondBefore);
+  });
+
   it("does not use identical or similar titles to merge distinct verified PMIDs", () => {
     const first = { ...record("111", "", "PubMed"), title: "Immediate dentine sealing in indirect restorations" };
     const second = { ...record("222", "", "OpenAlex"), title: "Immediate dentin sealing for indirect restorations" };
