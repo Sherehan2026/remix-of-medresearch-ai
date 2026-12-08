@@ -15,7 +15,7 @@ describe("provider record URL validation", () => {
     expect(verifiedSourceRecordUrl({ provider: "PubMed", identifierType: "pmid", identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" })).toBe("https://pubmed.ncbi.nlm.nih.gov/123/");
     expect(verifiedSourceRecordUrl({ provider: "Europe PMC", identifierType: "pmid", identifier: "123", recordUrl: "https://europepmc.org/article/MED/123" })).toBe("https://europepmc.org/article/MED/123");
     expect(verifiedSourceRecordUrl({ provider: "OpenAlex", identifierType: "openalex", identifier: "W1", recordUrl: "https://openalex.org/W1" })).toBe("https://openalex.org/W1");
-    expect(verifiedSourceRecordUrl({ provider: "Crossref", identifierType: "doi", identifier: "10.1/x", recordUrl: "https://api.crossref.org/works/10.1%2Fx" })).toBe("https://api.crossref.org/works/10.1%2Fx");
+    expect(verifiedSourceRecordUrl({ provider: "Crossref", identifierType: "doi", identifier: "10.1000/x", recordUrl: "https://api.crossref.org/works/10.1000%2Fx" })).toBe("https://api.crossref.org/works/10.1000%2Fx");
   });
 
   it("rejects insecure, deceptive, credentialed, and wrong-provider URLs", () => {
@@ -29,7 +29,7 @@ describe("provider record URL validation", () => {
     ]) {
       expect(verifiedSourceRecordUrl({ ...base, recordUrl })).toBe("");
     }
-    expect(verifiedSourceRecordUrl({ provider: "Crossref", identifierType: "doi", identifier: "10.1/x", recordUrl: "https://attacker.example/doi" })).toBe("");
+    expect(verifiedSourceRecordUrl({ provider: "Crossref", identifierType: "doi", identifier: "10.1000/x", recordUrl: "https://attacker.example/doi" })).toBe("");
   });
 
   it("returns empty for missing or malformed links", () => {
