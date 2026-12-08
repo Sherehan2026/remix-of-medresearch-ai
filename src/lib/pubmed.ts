@@ -503,9 +503,10 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   if (!target.doi && incoming.doi) target.doi = incoming.doi;
   if (!target.abstract.length && incoming.abstract.length) {
     target.abstract = incoming.abstract;
-    target.abstractSource = incoming.abstractSource && hasMatchingAbstractSource(incoming)
-      ? { ...incoming.abstractSource }
-      : undefined;
+    delete target.abstractSource;
+    if (incoming.abstractSource && hasMatchingAbstractSource(incoming)) {
+      target.abstractSource = { ...incoming.abstractSource };
+    }
   }
   target.sourceReferences = mergeSourceReferences(target.sourceReferences, incoming.sourceReferences);
   if (!hasMatchingAbstractSource(target)) delete target.abstractSource;
