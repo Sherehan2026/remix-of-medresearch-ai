@@ -45,6 +45,7 @@ export function toRis(studies: Study[]): string {
     for (const reference of study.sourceReferences ?? []) {
       if (!reference.identifier) continue;
       lines.push(`M1  - ${risValue(reference.provider)}:${risValue(reference.identifierType)}:${risValue(reference.identifier)}`);
+      if (reference.recordUrl) lines.push(`M2  - ${risValue(reference.provider)}: ${risValue(reference.recordUrl)}`);
     }
     if (study.identityStatus === "unresolved") lines.push("N1  - Identity unresolved; verify before citation.");
     lines.push("ER  - ");
@@ -87,15 +88,20 @@ export function toBibTeX(studies: Study[]): string {
     if (study.pages) fields.push(["pages", study.pages]);
     if (study.doi && study.identityStatus !== "unresolved") fields.push(["doi", study.doi]);
     if (study.sourceUrl) fields.push(["url", study.sourceUrl]);
-    if (study.sourceReferences?.length) {
-      const provenance = study.sourceReferences
-        .filter((reference) => reference.identifier)
-        .map((reference) => `${reference.provider}:${reference.identifierType}:${reference.identifier}`)
-        .join("; ");
-      if (provenance) fields.push(["note", (study.identityStatus === "unresolved" ? "Identity unresolved; " : "") + "Source records: " + provenance]);
-    } else if (study.identityStatus === "unresolved") {
-      fields.push(["note", "Identity unresolved; verify before citation."]);
-    }
+    const provenance = (study.sourceReferences ?? [])
+      .filter((reference) => reference.identifier)
+      .map((reference) => `${reference.provider}:${reference.identifierType}:${reference.identifier}`)
+      .join("; ");
+    const recordUrls = (study.sourceReferences ?? [])
+      .filter((reference) => reference.recordUrl)
+      .map((reference) => `${reference.provider}: ${reference.recordUrl}`)
+      .join("; ");
+    const notes = [
+      ...(study.identityStatus === "unresolved" ? ["Identity unresolved; verify before citation."] : []),
+      ...(provenance ? ["Source records: " + provenance] : []),
+      ...(recordUrls ? ["Source record URLs: " + recordUrls] : []),
+    ];
+    if (notes.length) fields.push(["note", notes.join("; ")]);
     if (/^\d+$/.test(study.pmid)) {
       fields.push(["pmid", study.pmid]);
     } else if (/^PMCID:/i.test(study.pmid)) {
