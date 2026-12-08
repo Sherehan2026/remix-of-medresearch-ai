@@ -37,7 +37,10 @@ describe("Verified inverse-variance pooling", () => {
     expect(result.estimate).toBeCloseTo(1.526315789, 8);
     expect(result.Q).toBeCloseTo(3.289473684, 8);
     expect(result.tau2).toBeCloseTo(.160130719, 8);
-    expect(studyEffect(rows[0], "continuous", "SMD").y).toBeCloseTo(1 - 3 / 311, 10);
+    const hedges = studyEffect(rows[0], "continuous", "SMD");
+    const g = 1 - 3 / 311;
+    expect(hedges.y).toBeCloseTo(g, 10);
+    expect(hedges.variance).toBeCloseTo(0.05 + (g * g) / (2 * 78), 10);
   });
   it("derives SE from a symmetric log-scale 95% CI only", () => {
     const effect = studyEffect(row("1", { estimate: "2", lower: "1", upper: "4" }), "estimate", "RR");
@@ -116,20 +119,20 @@ it("pools Hedges g across three continuous studies", () => {
     "Three-study SMD validation fixture"
   );
 
-  expect(fixed.estimate).toBeCloseTo(0.692344908, 7);
-  expect(fixed.Q).toBeCloseTo(2.570579913, 7);
-  expect(fixed.I2).toBeCloseTo(22.19654445, 6);
-  expect(fixed.tau2).toBeCloseTo(0.014570311, 7);
+  expect(fixed.estimate).toBeCloseTo(0.6921970944564492, 8);
+  expect(fixed.Q).toBeCloseTo(2.528782575461845, 8);
+  expect(fixed.I2).toBeCloseTo(20.910559120143834, 7);
+  expect(fixed.tau2).toBeCloseTo(0.013744937148599555, 8);
 
   const random = poolStudies(
     rows, "continuous", "SMD", "random",
     "Three-study random-effects validation fixture"
   );
 
-  expect(random.estimate).toBeCloseTo(0.698032647, 7);
-  expect(random.se).toBeCloseTo(0.147449544, 7);
-  expect(random.lower).toBeCloseTo(0.409036852, 7);
-  expect(random.upper).toBeCloseTo(0.987028443, 7);
+  expect(random.estimate).toBeCloseTo(0.6976152157653919, 8);
+  expect(random.se).toBeCloseTo(0.14750788192001557, 8);
+  expect(random.lower).toBeCloseTo(0.40850507976637435, 8);
+  expect(random.upper).toBeCloseTo(0.9867253517644095, 8);
 
   expect(
     random.included.reduce((sum, study) => sum + study.weight, 0)
