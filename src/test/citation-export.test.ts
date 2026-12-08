@@ -46,6 +46,23 @@ describe("citation export", () => {
     expect(special).toContain(String.raw`Cost \$5 \textasciicircum{} 2 \textasciitilde{} 10`);
   });
 
+  it("retains all provider record identifiers as provenance in RIS and BibTeX", () => {
+    const linked: Study = {
+      ...study,
+      sourceReferences: [
+        { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
+        { provider: "OpenAlex", identifierType: "openalex", identifier: "https://openalex.org/W1234567890", recordUrl: "https://openalex.org/W1234567890" },
+        { provider: "Crossref", identifierType: "doi", identifier: "10.1000/example", recordUrl: "https://doi.org/10.1000/example" },
+      ],
+    };
+    const ris = toRis([linked]);
+    const bib = toBibTeX([linked]);
+    expect(ris).toContain("M1  - PubMed:pmid:123456");
+    expect(ris).toContain("M1  - OpenAlex:openalex:https://openalex.org/W1234567890");
+    expect(ris).toContain("M1  - Crossref:doi:10.1000/example");
+    expect(bib).toContain("Source records: PubMed:pmid:123456; OpenAlex:openalex:https://openalex.org/W1234567890; Crossref:doi:10.1000/example");
+  });
+
   it("preserves PMCID and non-DOI source identifiers in BibTeX", () => {
     const pmcidStudy = { ...study, pmid: "PMCID:PMC7654321", doi: "" };
     const pmcidBib = toBibTeX([pmcidStudy]);
