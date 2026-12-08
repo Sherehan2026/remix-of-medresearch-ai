@@ -6,6 +6,10 @@ import { analyzeEvidence } from "@/lib/evidence.functions";
 import { evidenceInputSchema, toEvidenceStudy, type EvidenceAnalysis as Analysis, type EvidenceInterpretation } from "@/lib/evidence";
 import { buildDoiResolverUrl, studyIdentifierLabel, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
+export function isCurrentEvidenceRequest(requestSignature: string, currentSignature: string, aborted: boolean): boolean {
+  return !aborted && requestSignature === currentSignature;
+}
+
 function safeEvidenceSourceUrl(study: Study | undefined, pmid: string): string {
   // Never open a client-stored sourceUrl directly. Construct canonical PubMed/DOI
   // links from validated identifiers, or require a provider-allowlisted record URL.
@@ -26,6 +30,8 @@ export function EvidenceAnalysis({ studies, onAnalysis }: { studies: Study[]; on
   const [blocked, setBlocked] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const signature = JSON.stringify(studies.map(toEvidenceStudy));
+  const signatureRef = useRef(signature);
+  signatureRef.current = signature;
   const callback = useRef(onAnalysis);
   callback.current = onAnalysis;
   useEffect(() => {
@@ -38,14 +44,17 @@ export function EvidenceAnalysis({ studies, onAnalysis }: { studies: Study[]; on
   async function submit() {
     const parsed = evidenceInputSchema.safeParse({ studies: studies.map(toEvidenceStudy) });
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Select 2–4 studies."); return; }
-    const abort = new AbortController(); controller.current = abort;
-    setLoading(true); setError(""); setAnalysis(null); onAnalysis(null);
+    controller.current?.abort();
+    const abort = new AbortController();
+    const requestSignature = signatureRef.current;
+    controller.current = abort;
+    setLoading(true); setError(""); setAnalysis(null); callback.current(null);
     try {
       const result = await analyze({ data: parsed.data, signal: abort.signal });
-      if (abort.signal.aborted) return;
-      if (result.ok) { setAnalysis(result.analysis); onAnalysis(result.analysis); }
+      if (!isCurrentEvidenceRequest(requestSignature, signatureRef.current, abort.signal.aborted)) return;
+      if (result.ok) { setAnalysis(result.analysis); callback.current(result.analysis); }
       else { setError(result.message); setBlocked([401, 402, 403, 404].includes(result.status)); }
-    } catch (cause) { if (!abort.signal.aborted) setError(cause instanceof Error ? cause.message : "AI analysis is unavailable. Original study data remain available."); }
+    } catch (cause) { if (isCurrentEvidenceRequest(requestSignature, signatureRef.current, abort.signal.aborted)) setError(cause instanceof Error ? cause.message : "AI analysis is unavailable. Original study data remain available."); }
     finally { if (controller.current === abort) { controller.current = null; setLoading(false); } }
   }
   return <section className="mt-6 border-t pt-5" aria-labelledby="evidence-ai-title">
