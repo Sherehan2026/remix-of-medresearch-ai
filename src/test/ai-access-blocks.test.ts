@@ -38,6 +38,14 @@ describe("AI access block resolution", () => {
     expect(resolveAiAccessBlock(empty, active(402), now)).toEqual({ kind: "blocked", status: 402 });
   });
 
+  it("does not let an expired provider block hide a fresh feature block", () => {
+    const expiredProvider = {
+      data: { status: 402, updated_at: new Date(now - AI_ACCESS_BLOCK_TTL_MS - 1).toISOString() },
+      error: null,
+    };
+    expect(resolveAiAccessBlock(active(403), expiredProvider, now)).toEqual({ kind: "blocked", status: 403 });
+  });
+
   it("allows recovery after the circuit-breaker TTL expires", () => {
     const expired = {
       data: { status: 403, updated_at: new Date(now - AI_ACCESS_BLOCK_TTL_MS - 1).toISOString() },
