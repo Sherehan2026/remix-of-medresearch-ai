@@ -74,6 +74,10 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   useEffect(() => { setResult(null); }, [signature, mode, measure, model, justification]);
   // Persist extraction separately; never overwrite the saved PubMed library.
   function update(row: VerifiedRow, key: keyof VerifiedRow, value: string | boolean) {
+    if (!hydrated || !scopedStorageKey || activeStorageKey.current !== scopedStorageKey) {
+      setError("Wait for the active account extraction draft to load before editing.");
+      return;
+    }
     setError(""); setResult(null);
     const checks = ["verified", "independent", "compatible"];
     const next = { ...row, [key]: value, ...(checks.includes(key) ? {} : { verified: false, independent: false, compatible: false }), provenance: "user-entered" as const };
