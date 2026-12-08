@@ -52,6 +52,20 @@ export function toEvidenceStudy(s: Study): EvidenceStudy {
   };
 }
 
+/** Compare client-selected display data with a freshly fetched PubMed record.
+ * Client provenance fields are intentionally ignored: only source response data proves identity.
+ */
+export function matchesAuthoritativePubMedStudy(candidate: EvidenceStudy, source: Study): boolean {
+  const normalize = (value: string) => value.replace(/\\s+/g, " ").trim();
+  if (candidate.pmid !== source.pmid) return false;
+  if (normalize(candidate.title).toLocaleLowerCase() !== normalize(source.title).toLocaleLowerCase()) return false;
+  if (candidate.doi && source.doi && normalize(candidate.doi).toLowerCase() !== normalize(source.doi).toLowerCase()) return false;
+  if (candidate.abstract.length === 0) return true;
+  const candidateText = normalize(candidate.abstract.map((part) => part.text).join(" "));
+  const sourceText = normalize(source.abstract.map((part) => part.text).join(" "));
+  return Boolean(sourceText) && candidateText === sourceText;
+}
+
 export function toggleComparisonSelection(current: string[], pmid: string): string[] {
   if (current.includes(pmid)) return current.filter((id) => id !== pmid);
   return current.length < 4 ? [...current, pmid] : current;
