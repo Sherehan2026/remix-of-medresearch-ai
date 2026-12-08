@@ -45,6 +45,20 @@ describe("verified source record URLs", () => {
     })).toBe("");
   });
 
+  it("rejects PMCID paths with extra or mismatched record segments", () => {
+    const base: SourceReference = {
+      provider: "Europe PMC", identifierType: "pmcid", identifier: "PMC7654321",
+      recordUrl: "https://europepmc.org/article/PMC/PMC7654321",
+    };
+    expect(verifiedSourceRecordUrl(base)).toBe(base.recordUrl);
+    expect(verifiedSourceRecordUrl({
+      ...base, recordUrl: "https://europepmc.org/article/PMC/PMC7654321/extra",
+    })).toBe("");
+    expect(verifiedSourceRecordUrl({
+      ...base, recordUrl: "https://europepmc.org/article/PMC/PMC1111111",
+    })).toBe("");
+  });
+
   it("accepts OpenAlex work URLs only for the matching work ID", () => {
     const reference: SourceReference = {
       provider: "OpenAlex", identifierType: "openalex",
@@ -54,6 +68,18 @@ describe("verified source record URLs", () => {
     expect(verifiedSourceRecordUrl(reference)).toBe(reference.recordUrl);
     expect(verifiedSourceRecordUrl({
       ...reference, recordUrl: "https://openalex.org/W9999999999",
+    })).toBe("");
+  });
+
+  it("accepts canonical OpenAlex API work paths and rejects extra path segments", () => {
+    const base: SourceReference = {
+      provider: "OpenAlex", identifierType: "openalex",
+      identifier: "https://openalex.org/W1234567890",
+      recordUrl: "https://api.openalex.org/works/W1234567890",
+    };
+    expect(verifiedSourceRecordUrl(base)).toBe(base.recordUrl);
+    expect(verifiedSourceRecordUrl({
+      ...base, recordUrl: "https://api.openalex.org/works/W1234567890/related",
     })).toBe("");
   });
 
