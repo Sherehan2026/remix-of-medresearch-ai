@@ -44,8 +44,8 @@ export function toRis(studies: Study[]): string {
     // Preserve provider provenance independently from the canonical merged ID.
     for (const reference of study.sourceReferences ?? []) {
       if (!reference.identifier) continue;
-      lines.push(`M1  - ${risValue(reference.provider)}:${risValue(reference.identifierType)}:${risValue(reference.identifier)}`);
-      if (reference.recordUrl) lines.push(`M2  - ${risValue(reference.provider)}: ${risValue(reference.recordUrl)}`);
+      lines.push(`N1  - Source record: ${risValue(reference.provider)}:${risValue(reference.identifierType)}:${risValue(reference.identifier)}`);
+      if (reference.recordUrl) lines.push(`N1  - Source record URL: ${risValue(reference.provider)}: ${risValue(reference.recordUrl)}`);
     }
     if (study.identityStatus === "unresolved") lines.push("N1  - Identity unresolved; verify before citation.");
     lines.push("ER  - ");
