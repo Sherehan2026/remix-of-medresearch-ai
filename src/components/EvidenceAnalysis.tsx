@@ -11,7 +11,7 @@ export function isCurrentEvidenceRequest(requestSignature: string, currentSignat
 }
 
 function safeEvidenceSourceUrl(study: Study | undefined, pmid: string): string {
-  if (study && study.pmid !== pmid) return "";
+  if (!study || study.pmid !== pmid) return "";
   return verifiedStudyPrimarySourceUrl(study);
 }
 
