@@ -25,6 +25,7 @@ describe("Verified inverse-variance pooling", () => {
     expect(result.ciCritical).toBeCloseTo(4.302652729749462, 7);
     expect(result.lower).toBeCloseTo(-0.49630153875607735, 7);
     expect(result.upper).toBeCloseTo(0.8452185664135248, 7);
+    expect(result.upper - result.lower).toBeGreaterThan(2 * 1.959963984540054 * result.se);
   });
   it("uses the four-study t critical value at three degrees of freedom", () => {
     const result = poolStudies(
