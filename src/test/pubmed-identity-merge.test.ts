@@ -209,6 +209,50 @@ describe("publication identity merging", () => {
     expect(merged[0]?.abstractSource).toEqual(withAbstract.abstractSource);
   });
 
+  it("rejects abstract attribution when its record URL is missing or mismatches the identifier", () => {
+    const missingUrl = {
+      ...record("123", "10.1000/abstract", "Europe PMC"),
+      abstract: [{ label: "RESULTS", text: "Abstract text" }],
+      sourceReferences: [{ provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123" }],
+      abstractSource: { provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123" },
+    };
+    const wrongUrl = {
+      ...missingUrl,
+      sourceReferences: [{
+        provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123",
+        recordUrl: "https://europepmc.org/article/MED/999",
+      }],
+      abstractSource: {
+        provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123",
+        recordUrl: "https://europepmc.org/article/MED/999",
+      },
+    };
+    expect(mergeStudiesByIdentity([missingUrl])[0]?.abstractSource).toBeUndefined();
+    expect(mergeStudiesByIdentity([wrongUrl])[0]?.abstractSource).toBeUndefined();
+  });
+
+  it("keeps a valid source URL when a duplicate provider reference later supplies a malformed URL", () => {
+    const valid = {
+      ...record("123"),
+      sourceReferences: [{
+        provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123",
+        recordUrl: "https://europepmc.org/article/MED/123",
+      }],
+    };
+    const malformed = {
+      ...record("123", "", "Europe PMC"),
+      sourceReferences: [{
+        provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123",
+        recordUrl: "https://europepmc.org/article/MED/999",
+      }],
+    };
+    for (const records of [[valid, malformed], [malformed, valid]]) {
+      const merged = mergeStudiesByIdentity(records);
+      expect(merged[0]?.sourceReferences?.find((ref) => ref.provider === "Europe PMC")?.recordUrl)
+        .toBe("https://europepmc.org/article/MED/123");
+    }
+  });
+
   it("rejects abstract provenance that is not present in the abstract record's source references", () => {
     const mismatched = {
       ...record("123", "10.1000/abstract", "Europe PMC"),
