@@ -15,7 +15,7 @@ describe("citation export", () => {
   it("exports RIS with authors, publication metadata and identifiers", () => {
     const ris = toRis([study]);
     expect(ris).toContain("TY  - JOUR");
-    expect(ris).toContain("AU  - Smith AB");
+    expect(ris).toContain("AU  - Smith, AB");
     expect(ris).toContain("TI  - A study on {evidence} & outcomes");
     expect(ris).toContain("JO  - Journal of Tests");
     expect(ris).toContain("DO  - 10.1000/example");
@@ -25,11 +25,21 @@ describe("citation export", () => {
     expect(ris).toContain("ER  - ");
   });
 
+  it("preserves family/given-name boundaries for PubMed, Europe PMC and Crossref authors", () => {
+    const initials = toBibTeX([{ ...study, authors: ["Smith AB", "van der Waals J"] }]);
+    expect(initials).toContain("author = {Smith, AB and van der Waals, J}");
+    const fullNames = toBibTeX([{ ...study, authors: ["Smith, John A", "Jones, Mary B"] }]);
+    expect(fullNames).toContain("author = {Smith, John A and Jones, Mary B}");
+    const ris = toRis([{ ...study, authors: ["Smith AB", "Smith, John A"] }]);
+    expect(ris).toContain("AU  - Smith, AB");
+    expect(ris).toContain("AU  - Smith, John A");
+  });
+
   it("exports BibTeX with escaped special characters and available fields only", () => {
     const bib = toBibTeX([study]);
     expect(bib).toContain("@article{Smith2024A1,");
     expect(bib).toContain("title = {A study on \\{evidence\\} \\& outcomes}");
-    expect(bib).toContain("author = {Smith AB and Jones CD}");
+    expect(bib).toContain("author = {Smith, AB and Jones, CD}");
     expect(bib).toContain("doi = {10.1000/example}");
     expect(bib).toContain("pmid = {123456}");
     const special = toBibTeX([{ ...study, title: "Cost $5 ^ 2 ~ 10" }]);
