@@ -170,6 +170,7 @@ describe("publication identity merging", () => {
     const withAbstract = {
       ...record("123", "10.1000/abstract", "Europe PMC"),
       abstract: [{ label: "METHODS", text: "Retrieved abstract text" }],
+      sourceReferences: [{ provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://europepmc.org/article/MED/123" }],
       abstractSource: { provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://europepmc.org/article/MED/123" },
     };
     const merged = mergeStudiesByIdentity([withoutAbstract, withAbstract]);
