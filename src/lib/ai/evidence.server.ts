@@ -15,8 +15,8 @@ export async function runEvidenceAnalysis(apiKey: string, studies: EvidenceStudy
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   // Credit exhaustion (402) is workspace-wide; authorization and model errors remain feature-specific.
   const [featureBlockResult, providerBlockResult] = await Promise.all([
-    supabaseAdmin.from("ai_access_blocks").select("status").eq("feature", "evidence-analysis").maybeSingle(),
-    supabaseAdmin.from("ai_access_blocks").select("status").eq("status", 402).limit(1).maybeSingle(),
+    supabaseAdmin.from("ai_access_blocks").select("status,updated_at").eq("feature", "evidence-analysis").maybeSingle(),
+    supabaseAdmin.from("ai_access_blocks").select("status,updated_at").eq("status", 402).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const accessDecision = resolveAiAccessBlock(featureBlockResult, providerBlockResult);
   if (accessDecision.kind === "unavailable") return { ok: false as const, status: 503, message: "AI availability could not be checked. The original study comparison is still available." };
