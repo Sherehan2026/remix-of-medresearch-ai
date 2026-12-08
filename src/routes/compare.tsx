@@ -43,8 +43,8 @@ function Compare() {
           <div className="mt-3 space-y-2">
             {saved.map((s) => (
               <label key={s.pmid} className="flex cursor-pointer gap-3 rounded-md border p-3 text-sm has-[:checked]:border-accent">
-                <input type="checkbox" checked={sel.includes(s.pmid)} disabled={!sel.includes(s.pmid) && chosen.length >= 4} onChange={() => toggle(s.pmid)} className="mt-1 shrink-0 accent-accent" />
-                <span className="min-w-0 break-words"><span className="font-medium">{s.title}</span> <span className="text-muted-foreground">({s.year || "Year unavailable"}) · {studyIdentifierLabel(s)}</span></span>
+                <input type="checkbox" checked={sel.includes(s.pmid)} disabled={s.identityStatus === "unresolved" || (!sel.includes(s.pmid) && chosen.length >= 4)} onChange={() => toggle(s.pmid)} className="mt-1 shrink-0 accent-accent" />
+                <span className="min-w-0 break-words"><span className="font-medium">{s.title}</span> <span className="text-muted-foreground">({s.year || "Year unavailable"}) · {studyIdentifierLabel(s)}</span>{s.identityStatus === "unresolved" && <span className="mt-1 block text-xs text-amber-700 dark:text-amber-300">Unresolved publication identity · excluded from evidence analysis and statistical pooling</span>}</span>
               </label>
             ))}
           </div>
