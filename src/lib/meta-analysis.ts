@@ -113,12 +113,29 @@ export function poolStudies(rows: VerifiedRow[], mode: DataMode, measure: Effect
   if (weightedEffects.some((e) => !Number.isFinite(e.weight) || e.weight <= 0) || !Number.isFinite(total) || total <= 0) throw new Error("Pooled weights are outside the supported numeric range.");
   const pooled = weightedEffects.reduce((a, e) => a + e.weight * e.y, 0) / total, se = Math.sqrt(1 / total);
   if (!Number.isFinite(pooled) || !Number.isFinite(se) || se <= 0) throw new Error("Pooled estimate or standard error is outside the supported numeric range.");
+  // For random-effects analyses with at least three studies, use the modified
+  // Hartung–Knapp variance adjustment with the existing DL tau² estimator.
+  // The two-study case remains Wald because small-k inference is unresolved.
+  let ciMethod: "normal-wald" | "modified-hartung-knapp-dl" = "normal-wald";
+  let ciSe = se;
+  let ciCritical = z95;
+  let hkQ: number | null = null;
+  if (model === "random" && effects.length >= 3) {
+    hkQ = weightedEffects.reduce((sum, e) => sum + e.weight * (e.y - pooled) ** 2, 0) / df;
+    const adjustedQ = Math.max(1, hkQ);
+    ciSe = Math.sqrt(adjustedQ / total);
+    ciCritical = jstat.jStat.studentt.inv(0.975, df);
+    if (!Number.isFinite(hkQ) || !Number.isFinite(ciSe) || ciSe <= 0 || !Number.isFinite(ciCritical) || ciCritical <= 0) {
+      throw new Error("Modified Hartung–Knapp confidence interval is outside the supported numeric range.");
+    }
+    ciMethod = "modified-hartung-knapp-dl";
+  }
   const transform = (v: number) => measure === "RR" || measure === "OR" ? Math.exp(v) : v;
   const included = weightedEffects.map((e) => ({ ...e, estimate: transform(e.y), lower: transform(e.y - z95 * Math.sqrt(e.variance)), upper: transform(e.y + z95 * Math.sqrt(e.variance)), weight: e.weight / total * 100 }));
-  const pooledEstimate = transform(pooled), pooledLower = transform(pooled - z95 * se), pooledUpper = transform(pooled + z95 * se);
+  const pooledEstimate = transform(pooled), pooledLower = transform(pooled - ciCritical * ciSe), pooledUpper = transform(pooled + ciCritical * ciSe);
   const values = [pooledEstimate, pooledLower, pooledUpper, pooled, se, Q, tau2, I2, ...included.flatMap((e) => [e.estimate, e.lower, e.upper, e.weight])];
   if (values.some((v) => !Number.isFinite(v)) || ((measure === "RR" || measure === "OR") && [pooledEstimate, pooledLower, pooledUpper, ...included.flatMap((e) => [e.estimate, e.lower, e.upper])].some((v) => v <= 0))) throw new Error("Numerical overflow or underflow. Check the input scales and values.");
   const qP = Math.max(0, 1 - jstat.jStat.chisquare.cdf(Q, df));
   if (!Number.isFinite(qP)) throw new Error("The heterogeneity p-value is outside the supported numeric range.");
-  return { estimate: pooledEstimate, lower: pooledLower, upper: pooledUpper, pooled, se, Q, df, qP, I2, tau2, included, measure, model, mode, justification };
+  return { estimate: pooledEstimate, lower: pooledLower, upper: pooledUpper, pooled, se, ciSe, ciCritical, ciMethod, hkQ, Q, df, qP, I2, tau2, included, measure, model, mode, justification };
 }
