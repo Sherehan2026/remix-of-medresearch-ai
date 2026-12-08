@@ -467,6 +467,25 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     conflictingDoisByPmid.set(record.pmid, values);
   }
   const conflictingDoiAliases = new Set<string>();
+  // A DOI shared by distinct verified PMIDs is globally ambiguous. It must
+  // never act as a bridge between those publications or survive as a DOI-only record.
+  const pmidsByDoi = new Map<string, Set<string>>();
+  for (const record of records) {
+    if (!/^\d+$/.test(record.pmid)) continue;
+    const doi = normalizedDoi(record.doi);
+    if (!isValidNormalizedDoi(doi)) continue;
+    const pmids = pmidsByDoi.get(doi) ?? new Set<string>();
+    pmids.add(record.pmid);
+    pmidsByDoi.set(doi, pmids);
+  }
+  const sharedDoiAliases = new Set<string>();
+  for (const [doi, pmids] of pmidsByDoi) {
+    if (pmids.size > 1) {
+      const key = "doi:" + doi;
+      sharedDoiAliases.add(key);
+      ambiguousAliases.add(key);
+    }
+  }
   for (const values of conflictingDoisByPmid.values()) {
     if (values.size > 1) {
       for (const doi of values) {
@@ -499,6 +518,9 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     const doiOnlyIdentifier = /^DOI:/i.test(incoming.pmid)
       ? "doi:" + normalizedDoi(incoming.pmid.slice(4))
       : "";
+    // A DOI shared by multiple verified PMIDs cannot identify a standalone
+    // publication or safely bridge records. Drop the ambiguous bridge record.
+    if (!incomingPmid && keys.some((key) => sharedDoiAliases.has(key))) continue;
     if (
       !incomingPmid &&
       (
