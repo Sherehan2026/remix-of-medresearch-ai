@@ -24,6 +24,10 @@ describe("Evidence safeguards", () => {
     const doiStudy = { ...studies[0], pmid: "DOI:10.1000/example" };
     expect(evidenceInputSchema.safeParse({ studies: [doiStudy, studies[1]] }).success).toBe(true);
   });
+  it("rejects unresolved publication identities from evidence analysis", () => {
+    const unresolved = { ...studies[0], identityStatus: "unresolved" as const };
+    expect(evidenceInputSchema.safeParse({ studies: [unresolved, studies[1]] }).success).toBe(false);
+  });
   it("does not replace existing selections when a fifth study is selected", () => {
     expect(toggleComparisonSelection(["1", "2", "3", "4"], "5")).toEqual(["1", "2", "3", "4"]);
     expect(toggleComparisonSelection(["1", "2", "3", "4"], "2")).toEqual(["1", "3", "4"]);
