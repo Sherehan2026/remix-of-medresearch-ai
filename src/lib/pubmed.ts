@@ -518,13 +518,14 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     const doiOnlyIdentifier = /^DOI:/i.test(incoming.pmid)
       ? "doi:" + normalizedDoi(incoming.pmid.slice(4))
       : "";
-    // A shared DOI cannot identify a standalone record. Preserve an ambiguous
-    // bridge for audit unless another non-ambiguous alias already resolves it.
-    if (
-      !incomingPmid &&
-      keys.some((key) => sharedDoiAliases.has(key)) &&
-      !keys.some((key) => !ambiguousAliases.has(key) && !sharedDoiAliases.has(key) && aliases.has(key))
-    ) {
+    // A DOI-only bridge with no independent identifier is not a publication
+    // identity and is discarded. If it has another identifier, retain it only
+    // as unresolved audit data; never register its aliases for future merging.
+    if (!incomingPmid && keys.some((key) => sharedDoiAliases.has(key))) {
+      const hasIndependentAlias = keys.some((key) =>
+        !sharedDoiAliases.has(key) && !ambiguousAliases.has(key)
+      );
+      if (!hasIndependentAlias) continue;
       incoming.identityStatus = "unresolved";
       const baseKey = "unresolved:" + (incoming.source ?? "Unknown") + ":" + keys.join("|") + ":" + incoming.title;
       let uniqueKey = baseKey;
