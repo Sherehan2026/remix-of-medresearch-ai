@@ -555,6 +555,13 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       .map((key) => aliases.get(key))
       .filter((key): key is string => Boolean(key)))];
 
+    // PMID is the primary identity. Even when all secondary identifiers are
+    // ambiguous, records carrying the same PMID must update the same canonical
+    // publication rather than overwrite it in the result map.
+    if (incomingPmid && merged.has(incomingPmid) && !matches.includes(incomingPmid)) {
+      matches.push(incomingPmid);
+    }
+
     // A stable PMID can still arrive with conflicting secondary identifiers.
     // Keep the PMID record, but quarantine conflicting DOI/PMCID aliases so a
     // later identifier-only record cannot be attached to the wrong publication.
@@ -562,6 +569,18 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       for (const match of matches) {
         const existing = merged.get(match);
         if (!existing || existing.pmid !== incomingPmid) continue;
+        const existingDoi = normalizedDoi(existing.doi);
+        const incomingDoi = normalizedDoi(incoming.doi);
+        if (
+          isValidNormalizedDoi(existingDoi) &&
+          isValidNormalizedDoi(incomingDoi) &&
+          existingDoi !== incomingDoi
+        ) {
+          existing.doi = "";
+          incoming.doi = "";
+          if (existing.sourceUrl && /^https?:\/\/doi\.org\//i.test(existing.sourceUrl)) existing.sourceUrl = "";
+          if (incoming.sourceUrl && /^https?:\/\/doi\.org\//i.test(incoming.sourceUrl)) incoming.sourceUrl = "";
+        }
         const existingKeys = [...aliases.entries()]
           .filter(([, owner]) => owner === match)
           .map(([key]) => key);
