@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { verifiedSourceRecordUrl, type SourceReference } from "@/lib/pubmed";
+import { verifiedSourceRecordUrl, verifiedStudyDoiUrl, type SourceReference, type Study } from "@/lib/pubmed";
 
 describe("verified source record URLs", () => {
   it("accepts an exact PubMed PMID record URL", () => {
@@ -128,5 +128,39 @@ describe("verified source record URLs", () => {
       provider: "PubMed", identifierType: "pmid", identifier: "123456",
       recordUrl: "https://pubmed.ncbi.nlm.nih.gov/%ZZ",
     })).toBe("");
+  });
+});
+
+describe("verified study DOI links", () => {
+  const base: Study = {
+    pmid: "123456", title: "Verified DOI fixture", authors: [], journal: "", journalFull: "",
+    year: "", volume: "", issue: "", pages: "", doi: "10.1000/example", abstract: [], pubTypes: [],
+    sourceReferences: [{
+      provider: "PubMed", identifierType: "doi", identifier: "10.1000/example",
+      recordUrl: "https://doi.org/10.1000/example",
+    }],
+  };
+
+  it("accepts a DOI only when a matching provider record URL is verified", () => {
+    expect(verifiedStudyDoiUrl(base)).toBe("https://doi.org/10.1000/example");
+  });
+
+  it("rejects a syntactically valid DOI without matching source provenance", () => {
+    expect(verifiedStudyDoiUrl({ ...base, sourceReferences: [] })).toBe("");
+    expect(verifiedStudyDoiUrl({
+      ...base,
+      sourceReferences: [{
+        provider: "PubMed", identifierType: "doi", identifier: "10.1000/other",
+        recordUrl: "https://doi.org/10.1000/other",
+      }],
+    })).toBe("");
+  });
+
+  it("rejects DOI links for unresolved identities", () => {
+    expect(verifiedStudyDoiUrl({ ...base, identityStatus: "unresolved" })).toBe("");
+  });
+
+  it("rejects malformed DOI values even when an unrelated source reference exists", () => {
+    expect(verifiedStudyDoiUrl({ ...base, doi: "not-a-doi" })).toBe("");
   });
 });
