@@ -14,6 +14,7 @@ export function StudyCard({ s }: { s: Study }) {
   const authors = s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
   const abstractSourceUrl = verifiedSourceRecordUrl(s.abstractSource);
   const originalSourceUrl = /^\\d+$/.test(s.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/` : s.doi && s.identityStatus !== "unresolved" ? buildDoiResolverUrl(s.doi) : abstractSourceUrl;
+  const originalSourceUrl = /^\\d+$/.test(s.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/` : s.doi && s.identityStatus !== "unresolved" ? buildDoiResolverUrl(s.doi) : abstractSourceUrl;
   return (
     <article className="rounded-lg border bg-card p-4 md:p-5">
       <div className="flex gap-3">
