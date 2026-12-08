@@ -343,6 +343,7 @@ async function searchEuropePmc(term: string, start: number, max: number) {
           recordUrl: buildDoiResolverUrl(doi),
         }] : []),
       ];
+      const verifiedAbstractSource = sourceReferences.find((reference) => Boolean(verifiedSourceRecordUrl(reference)));
       return {
       pmid: recordId, title: String(r.title), authors: String(r.authorString ?? "").split(", ").filter(Boolean),
       journal: String(r.journalInfo?.journal?.medlineAbbreviation ?? r.journalTitle ?? ""),
@@ -354,9 +355,7 @@ async function searchEuropePmc(term: string, start: number, max: number) {
       pubTypes: (r.pubTypeList?.pubType ?? []).map((p) => String(p)),
       source: "Europe PMC" as const, sourceUrl: recordUrl, metadataSources: ["Europe PMC"],
       sourceReferences,
-      ...(r.abstractText && sourceReferences.length
-        ? { abstractSource: sourceReferences.find((reference) => Boolean(verifiedSourceRecordUrl(reference))) }
-        : {}),
+      ...(r.abstractText && verifiedAbstractSource ? { abstractSource: verifiedAbstractSource } : {}),
     };
     });
   return { total: Number(data?.hitCount ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
