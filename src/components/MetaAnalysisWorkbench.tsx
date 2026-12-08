@@ -16,6 +16,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   const [hydrated, setHydrated] = useState(false);
   const [scopedStorageKey, setScopedStorageKey] = useState<string | null>(null);
   const storageGeneration = useRef(0);
+  const activeStorageKey = useRef<string | null>(null);
   const [mode, setMode] = useState<DataMode>("binary");
   const [measure, setMeasure] = useState<EffectMeasure>("RR");
   const [model, setModel] = useState<PoolModel>("fixed");
@@ -27,13 +28,15 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   const signature = JSON.stringify(rows);
   useEffect(() => {
     let alive = true;
+    let authEventVersion = 0;
     const applyAccount = async (userId: string | null) => {
       const generation = ++storageGeneration.current;
       setHydrated(false);
       setScopedStorageKey(null);
+      activeStorageKey.current = null;
       setRecords({});
       setResult(null);
-      const key = `${storageKey}.${userId ?? "anonymous"}`;
+      const key = storageKey + "." + (userId ?? "anonymous");
       try {
         const value = localStorage.getItem(key);
         if (value) {
@@ -45,20 +48,28 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
         if (generation === storageGeneration.current && alive) setError("Stored extraction data could not be read. Your saved research references are unchanged.");
       }
       if (generation === storageGeneration.current && alive) {
+        activeStorageKey.current = key;
         setScopedStorageKey(key);
         setHydrated(true);
       }
     };
-    void supabase.auth.getUser().then(({ data, error }) => {
-      if (error) throw error;
-      if (alive) void applyAccount(data.user?.id ?? null);
-    }).catch(() => {
-      if (alive) { setError("Could not identify the active account. Extraction drafts remain read-only."); setHydrated(false); }
-    });
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      authEventVersion += 1;
       if (alive) void applyAccount(session?.user.id ?? null);
     });
-    return () => { alive = false; data.subscription.unsubscribe(); };
+    const initialAuthEventVersion = authEventVersion;
+    void supabase.auth.getUser().then(({ data: authData, error: authError }) => {
+      if (authError) throw authError;
+      if (alive && authEventVersion === initialAuthEventVersion) void applyAccount(authData.user?.id ?? null);
+    }).catch(() => {
+      if (alive && authEventVersion === initialAuthEventVersion) {
+        activeStorageKey.current = null;
+        setScopedStorageKey(null);
+        setError("Could not identify the active account. Extraction drafts remain read-only.");
+        setHydrated(false);
+      }
+    });
+    return () => { alive = false; storageGeneration.current += 1; activeStorageKey.current = null; data.subscription.unsubscribe(); };
   }, []);
   useEffect(() => { setResult(null); }, [signature, mode, measure, model, justification]);
   // Persist extraction separately; never overwrite the saved PubMed library.
@@ -79,9 +90,15 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   }
   async function importRows(file: File | undefined) {
     if (!file) return;
+    const importStorageKey = activeStorageKey.current;
+    if (!hydrated || !importStorageKey) {
+      setError("Wait for the active account draft to load before importing.");
+      return;
+    }
     try {
       if (file.size > 200000) throw new Error("Import file is too large; keep it under 200 KB.");
       const parsed = importSchema.parse(JSON.parse(await file.text()));
+      if (activeStorageKey.current !== importStorageKey) throw new Error("The active account changed while the file was being read. Please import it again.");
       if (new Set(parsed.rows.map((r) => r.pmid)).size !== parsed.rows.length || parsed.rows.some((r) => !studies.some((s) => s.pmid === r.pmid))) throw new Error("Imported rows must have unique source identifiers matching selected studies.");
       setRecords((old) => ({ ...old, ...Object.fromEntries(parsed.rows.map((r) => [r.pmid, { ...r, provenance: "imported" as const, verified: false, independent: false, compatible: false }])) }));
       setResult(null); setError(""); onStep("data");
@@ -99,7 +116,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     <h2 className="text-xl font-semibold">{step === "data" ? "Review extracted data" : step === "eligibility" ? "Check eligibility for pooling" : "Statistical results"}</h2>
     <p className="mt-2 text-sm text-muted-foreground">Abstract excerpts are not pooling inputs. Enter or import numerical values from a full-text table, supplement or original dataset. AI extraction requires publication verification; statistical pooling does not replace critical appraisal.</p>
     <p className="mt-2 rounded-md border border-amber-500/30 p-3 text-sm" role="note">Important: source links, locations, excerpts and numerical values are user-entered or imported. MedResearch AI does not independently retrieve the full text or verify these numbers against the cited table. The eligibility check records your attestations and checks input completeness and calculations only; it is not source verification or risk-of-bias appraisal.</p>
-    <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={exportRows} disabled={!studies.length}><Download />Export data / template</Button><Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!studies.length}><Upload />Import JSON</Button><Button variant="secondary" onClick={saveDraft} disabled={!hydrated || !studies.length}>Save extraction draft</Button><input ref={fileInput} type="file" accept="application/json,.json" className="hidden" aria-label="Import verified evidence JSON" onChange={(e) => importRows(e.target.files?.[0])} /></div>
+    <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={exportRows} disabled={!studies.length}><Download />Export data / template</Button><Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!hydrated || !studies.length}><Upload />Import JSON</Button><Button variant="secondary" onClick={saveDraft} disabled={!hydrated || !studies.length}>Save extraction draft</Button><input ref={fileInput} type="file" accept="application/json,.json" className="hidden" aria-label="Import verified evidence JSON" onChange={(e) => importRows(e.target.files?.[0])} /></div>
     {error && <p role="alert" className="mt-3 whitespace-pre-line rounded-md border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
     <div className="mt-5 grid gap-4 sm:grid-cols-3">
       <label className="text-sm font-medium">Data input type<select aria-label="Data input type" value={mode} onChange={(e) => setDataMode(e.target.value as DataMode)} className="mt-1 h-10 w-full rounded-md border bg-background px-2"><option value="binary">Binary: events / participants</option><option value="continuous">Continuous: N / mean / SD</option><option value="estimate">Reported effect + SE / 95% CI</option></select></label>
