@@ -75,7 +75,11 @@ export function Planner() {
         setLoaded(true);
         return;
       }
-      void refreshProjects(uid, version).then(() => {
+      // Defer network work until after Supabase's synchronous auth callback returns.
+      void Promise.resolve().then(() => {
+        if (!alive || version !== projectLoadVersion.current || activeUserId.current !== uid) return;
+        return refreshProjects(uid, version);
+      }).then(() => {
         if (alive && version === projectLoadVersion.current && activeUserId.current === uid) setLoaded(true);
       }).catch((cause) => {
         if (alive && version === projectLoadVersion.current && activeUserId.current === uid) {
