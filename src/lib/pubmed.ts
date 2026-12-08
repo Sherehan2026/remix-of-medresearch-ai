@@ -707,7 +707,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     const id = record.pmid.trim();
     if (!/^PMCID:/i.test(id)) continue;
     const pmcid = normalizedPmcid(id.slice(6));
-    if (!/^PMC\\d+$/i.test(pmcid)) continue;
+    if (!/^PMC\d+$/i.test(pmcid)) continue;
     const doi = normalizedDoi(record.doi);
     if (!isValidNormalizedDoi(doi)) continue;
     const values = conflictingDoisByPmcid.get(pmcid) ?? new Set<string>();
@@ -969,7 +969,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     const doiValues = conflictingDoisByPmcid.get(pmcid);
     if (doiValues && doiValues.size > 1) {
       study.doi = "";
-      if (study.sourceUrl && /^https?:\\/\\/doi\\.org\\//i.test(study.sourceUrl)) {
+      if (study.sourceUrl && /^https?:\/\/doi\.org\//i.test(study.sourceUrl)) {
         study.sourceUrl = "";
       }
     }
