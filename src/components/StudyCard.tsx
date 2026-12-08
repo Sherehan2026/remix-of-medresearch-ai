@@ -60,5 +60,6 @@ export function StudyCard({ s }: { s: Study }) {
           <span role="note" className="text-muted-foreground">Verified source link unavailable</span>
         )}
       </div>
-    </article>  );
+    </article>
+  );
 }
