@@ -40,15 +40,15 @@ function queryBuilder() {
   let feature: string | undefined;
   let status: number | undefined;
   const query: Record<string, (...args: any[]) => any> = {};
-  query.select = () => query;
-  query.eq = (column: string, value: string | number) => {
+  query["select"] = () => query;
+  query["eq"] = (column: string, value: string | number) => {
     if (column === "feature") feature = String(value);
     if (column === "status") status = Number(value);
     return query;
   };
-  query.order = () => query;
-  query.limit = () => query;
-  query.maybeSingle = async () => {
+  query["order"] = () => query;
+  query["limit"] = () => query;
+  query["maybeSingle"] = async () => {
     if (feature) return { data: mocks.records[feature] ?? null, error: null };
     if (status !== undefined) {
       const matches = Object.values(mocks.records)
@@ -58,7 +58,7 @@ function queryBuilder() {
     }
     return { data: null, error: null };
   };
-  query.upsert = async (record: { feature: string; status: number; message: string; updated_at: string }) => {
+  query["upsert"] = async (record: { feature: string; status: number; message: string; updated_at: string }) => {
     mocks.records[record.feature] = record;
     return { error: null };
   };
@@ -75,7 +75,7 @@ describe("PICO service circuit-breaker recovery", () => {
 
   it("recovers after expiry, records a renewed provider failure, then blocks the next call", async () => {
     const expiredAt = new Date(Date.now() - 11 * 60 * 1000).toISOString();
-    mocks.records.pico = {
+    mocks.records["pico"] = {
       status: 403,
       message: "Previous authorization failure",
       updated_at: expiredAt,
@@ -95,8 +95,8 @@ describe("PICO service circuit-breaker recovery", () => {
 
     const failedAgain = await runPicoRefinement("test-key", "A sufficiently detailed research draft", signal);
     expect(failedAgain).toMatchObject({ ok: false, status: 402 });
-    expect(mocks.records.pico.status).toBe(402);
-    expect(Date.parse(mocks.records.pico.updated_at)).toBeGreaterThan(Date.parse(expiredAt));
+    expect(mocks.records["pico"].status).toBe(402);
+    expect(Date.parse(mocks.records["pico"].updated_at)).toBeGreaterThan(Date.parse(expiredAt));
 
     const blocked = await runPicoRefinement("test-key", "A sufficiently detailed research draft", signal);
     expect(blocked).toMatchObject({ ok: false, status: 402 });
@@ -106,11 +106,11 @@ describe("PICO service circuit-breaker recovery", () => {
   it("does not call the provider when the access-block lookup fails", async () => {
     mocks.from.mockImplementation(() => {
       const query: Record<string, (...args: any[]) => any> = {};
-      query.select = () => query;
-      query.eq = () => query;
-      query.order = () => query;
-      query.limit = () => query;
-      query.maybeSingle = async () => ({ data: null, error: new Error("database unavailable") });
+      query["select"] = () => query;
+      query["eq"] = () => query;
+      query["order"] = () => query;
+      query["limit"] = () => query;
+      query["maybeSingle"] = async () => ({ data: null, error: new Error("database unavailable") });
       return query;
     });
 
