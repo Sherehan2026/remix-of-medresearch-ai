@@ -34,6 +34,25 @@ describe("Evidence safeguards", () => {
     const doiStudy = { ...studies[0], pmid: "DOI:10.1000/example", sourceReferences: [] };
     expect(evidenceInputSchema.safeParse({ studies: [doiStudy, studies[1]] }).success).toBe(false);
   });
+  it("rejects a PubMed reference that does not match the selected record identifier", () => {
+    const mismatched = {
+      ...studies[0],
+      sourceReferences: [
+        { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "999" },
+      ],
+    };
+    expect(evidenceInputSchema.safeParse({ studies: [mismatched, studies[1]] }).success).toBe(false);
+  });
+  it("rejects duplicate PubMed identifiers even when client record IDs differ", () => {
+    const duplicate = {
+      ...studies[1],
+      pmid: "DOI:10.1000/other",
+      sourceReferences: [
+        { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123" },
+      ],
+    };
+    expect(evidenceInputSchema.safeParse({ studies: [studies[0], duplicate] }).success).toBe(false);
+  });
   it("rejects abstracts whose declared provenance is not PubMed", () => {
     const unverified = { ...studies[0], abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: "10.1000/cell" } };
     expect(evidenceInputSchema.safeParse({ studies: [unverified, studies[1]] }).success).toBe(false);
