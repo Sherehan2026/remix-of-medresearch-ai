@@ -4,19 +4,14 @@ import { Loader2, Sparkles, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { analyzeEvidence } from "@/lib/evidence.functions";
 import { evidenceInputSchema, toEvidenceStudy, type EvidenceAnalysis as Analysis, type EvidenceInterpretation } from "@/lib/evidence";
-import { studyIdentifierLabel, type Study } from "@/lib/pubmed";
+import { buildDoiResolverUrl, studyIdentifierLabel, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 function safeEvidenceSourceUrl(study: Study | undefined, pmid: string): string {
-  const candidate = study?.sourceUrl
-    || (/^\d+$/.test(pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`
-      : study?.doi ? `https://doi.org/${encodeURIComponent(study.doi)}` : "");
-  if (!candidate) return "";
-  try {
-    const parsed = new URL(candidate);
-    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : "";
-  } catch {
-    return "";
-  }
+  // Never open a client-stored sourceUrl directly. Construct canonical PubMed/DOI
+  // links from validated identifiers, or require a provider-allowlisted record URL.
+  if (/^\\d+$/.test(pmid)) return `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`;
+  if (study?.doi && study.identityStatus !== "unresolved") return buildDoiResolverUrl(study.doi);
+  return verifiedSourceRecordUrl(study?.abstractSource);
 }
 
 export function InterpretationList({ title, items, empty, studies }: { title: string; items: EvidenceInterpretation[]; empty: string; studies: Study[] }) {
