@@ -1,0 +1,104 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  records: {} as Record<string, { status: number; message: string; updated_at: string }>,
+  from: vi.fn(),
+  streamText: vi.fn(),
+  createOpenAI: vi.fn(),
+}));
+
+vi.mock("@ai-sdk/openai", () => ({ createOpenAI: mocks.createOpenAI }));
+vi.mock("ai", () => ({
+  APICallError: { isInstance: (error: unknown) => error instanceof Error && "statusCode" in error },
+  Output: { object: (options: unknown) => options },
+  streamText: mocks.streamText,
+}));
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: { from: mocks.from },
+}));
+
+import { runEvidenceAnalysis } from "@/lib/ai/evidence.server";
+
+function queryBuilder() {
+  let feature: string | undefined;
+  let status: number | undefined;
+  const query: Record<string, (...args: any[]) => any> = {};
+  query["select"] = () => query;
+  query["eq"] = (column: string, value: string | number) => {
+    if (column === "feature") feature = String(value);
+    if (column === "status") status = Number(value);
+    return query;
+  };
+  query["order"] = () => query;
+  query["limit"] = () => query;
+  query["maybeSingle"] = async () => {
+    if (feature) return { data: mocks.records[feature] ?? null, error: null };
+    if (status !== undefined) {
+      const matches = Object.values(mocks.records)
+        .filter((record) => record.status === status)
+        .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+      return { data: matches[0] ?? null, error: null };
+    }
+    return { data: null, error: null };
+  };
+  query["upsert"] = async (record: { feature: string; status: number; message: string; updated_at: string }) => {
+    mocks.records[record.feature] = record;
+    return { error: null };
+  };
+  return query;
+}
+
+describe("Evidence Analysis service circuit-breaker recovery", () => {
+  beforeEach(() => {
+    mocks.records = {};
+    mocks.from.mockReset().mockImplementation(() => queryBuilder());
+    mocks.streamText.mockReset();
+    mocks.createOpenAI.mockReset().mockReturnValue({ responses: () => "mock-model" });
+  });
+
+  it("retries after an expired block, refreshes a renewed 402, then blocks the next call", async () => {
+    const expiredAt = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+    mocks.records["evidence-analysis"] = {
+      status: 403,
+      message: "Previous authorization failure",
+      updated_at: expiredAt,
+    };
+    mocks.streamText.mockImplementation(() => {
+      throw Object.assign(new Error("provider credit exhaustion"), { statusCode: 402 });
+    });
+    const studies = [
+      { pmid: "12345", doi: "", title: "Study one", journal: "", year: "", pubTypes: [], abstract: [], sourceReferences: [] },
+      { pmid: "67890", doi: "", title: "Study two", journal: "", year: "", pubTypes: [], abstract: [], sourceReferences: [] },
+    ];
+    const signal = new AbortController().signal;
+
+    const retried = await runEvidenceAnalysis("test-key", studies, signal);
+    expect(retried).toMatchObject({ ok: false, status: 402 });
+    expect(mocks.streamText).toHaveBeenCalledTimes(1);
+    expect(mocks.records["evidence-analysis"].status).toBe(402);
+    expect(Date.parse(mocks.records["evidence-analysis"].updated_at)).toBeGreaterThan(Date.parse(expiredAt));
+
+    const blocked = await runEvidenceAnalysis("test-key", studies, signal);
+    expect(blocked).toMatchObject({ ok: false, status: 402 });
+    expect(mocks.streamText).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call the provider when an access-block lookup fails", async () => {
+    mocks.from.mockImplementation(() => {
+      const query: Record<string, (...args: any[]) => any> = {};
+      query["select"] = () => query;
+      query["eq"] = () => query;
+      query["order"] = () => query;
+      query["limit"] = () => query;
+      query["maybeSingle"] = async () => ({ data: null, error: new Error("database unavailable") });
+      return query;
+    });
+    const studies = [
+      { pmid: "12345", doi: "", title: "Study one", journal: "", year: "", pubTypes: [], abstract: [], sourceReferences: [] },
+      { pmid: "67890", doi: "", title: "Study two", journal: "", year: "", pubTypes: [], abstract: [], sourceReferences: [] },
+    ];
+    const result = await runEvidenceAnalysis("test-key", studies, new AbortController().signal);
+    expect(result).toMatchObject({ ok: false, status: 503 });
+    expect(mocks.streamText).not.toHaveBeenCalled();
+  });
+});
