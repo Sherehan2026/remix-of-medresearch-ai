@@ -41,6 +41,12 @@ export function toRis(studies: Study[]): string {
     if (/^\d+$/.test(study.pmid)) lines.push(`AN  - PMID: ${study.pmid}`);
     else if (study.pmid) lines.push(`ID  - ${risValue(study.pmid)}`);
     if (study.sourceUrl) lines.push(`UR  - ${risValue(study.sourceUrl)}`);
+    // Preserve provider provenance independently from the canonical merged ID.
+    for (const reference of study.sourceReferences ?? []) {
+      if (!reference.identifier) continue;
+      lines.push(`M1  - ${risValue(reference.provider)}:${risValue(reference.identifierType)}:${risValue(reference.identifier)}`);
+    }
+    if (study.identityStatus === "unresolved") lines.push("N1  - Identity unresolved; verify before citation.");
     lines.push("ER  - ");
     return lines.join("\n");
   }).join("\n\n");
@@ -81,6 +87,15 @@ export function toBibTeX(studies: Study[]): string {
     if (study.pages) fields.push(["pages", study.pages]);
     if (study.doi && study.identityStatus !== "unresolved") fields.push(["doi", study.doi]);
     if (study.sourceUrl) fields.push(["url", study.sourceUrl]);
+    if (study.sourceReferences?.length) {
+      const provenance = study.sourceReferences
+        .filter((reference) => reference.identifier)
+        .map((reference) => `${reference.provider}:${reference.identifierType}:${reference.identifier}`)
+        .join("; ");
+      if (provenance) fields.push(["note", (study.identityStatus === "unresolved" ? "Identity unresolved; " : "") + "Source records: " + provenance]);
+    } else if (study.identityStatus === "unresolved") {
+      fields.push(["note", "Identity unresolved; verify before citation."]);
+    }
     if (/^\d+$/.test(study.pmid)) {
       fields.push(["pmid", study.pmid]);
     } else if (/^PMCID:/i.test(study.pmid)) {
