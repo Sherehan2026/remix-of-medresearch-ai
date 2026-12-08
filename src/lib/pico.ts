@@ -13,8 +13,25 @@ export type PlanningSuggestion = Refinement & { kind: "planning-suggestion"; evi
 
 export function asPlanningSuggestion(input: unknown): PlanningSuggestion {
   const parsed = refinementSchema.parse(input);
-  if (!parsed.question.trim() || parsed.objectives.length === 0 || parsed.objectives.some((o) => !o.trim())) {
+  const question = parsed.question.trim();
+  const objectives = parsed.objectives.map((objective) => objective.trim());
+  const clarifications = parsed.clarifications.map((clarification) => clarification.trim());
+  // A clarification-only response is valid when the draft lacks enough PICO
+  // detail. Never force the model to invent a question or objectives.
+  const hasCompleteSuggestion = Boolean(question) && objectives.length > 0;
+  const hasClarificationOnly = !question && objectives.length === 0 && clarifications.length > 0;
+  if (
+    (!hasCompleteSuggestion && !hasClarificationOnly) ||
+    objectives.some((objective) => !objective) ||
+    clarifications.some((clarification) => !clarification)
+  ) {
     throw new Error("The AI returned an incomplete suggestion. Your draft has not changed.");
   }
-  return { ...parsed, question: parsed.question.trim(), objectives: parsed.objectives.slice(0, 3), clarifications: parsed.clarifications.slice(0, 4), kind: "planning-suggestion", evidence: false };
+  return {
+    question,
+    objectives: objectives.slice(0, 3),
+    clarifications: clarifications.slice(0, 4),
+    kind: "planning-suggestion",
+    evidence: false,
+  };
 }
