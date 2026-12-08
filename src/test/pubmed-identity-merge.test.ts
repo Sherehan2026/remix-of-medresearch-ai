@@ -436,9 +436,12 @@ describe("publication identity merging", () => {
       record("PMCID:PMC7654321", "10.1000/second", "OpenAlex"),
       record("DOI:10.1000/first", "10.1000/first", "Crossref"),
     ]);
-    expect(merged).toHaveLength(1);
-    expect(merged[0]?.pmid).toBe("PMCID:PMC7654321");
-    expect(merged[0]?.doi).toBe("");
+    expect(merged).toHaveLength(2);
+    const publication = merged.find((study) => study.pmid === "PMCID:PMC7654321");
+    const unresolved = merged.find((study) => study.identityStatus === "unresolved");
+    expect(publication?.doi).toBe("");
+    expect(unresolved?.doi).toBe("10.1000/first");
+    expect(unresolved?.source).toBe("Crossref");
   });
 
   it("preserves records with distinct verified identifiers", () => {
