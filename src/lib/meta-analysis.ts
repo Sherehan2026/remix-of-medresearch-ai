@@ -73,7 +73,7 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
   return checkedEffect(y, se * se);
 }
 const normalized = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
-const unsupportedDesign = /(?:\bcluster(?:[- ]randomi[sz]ed)?\b|\bcross[- ]?over\b|\bpaired\b|\bsplit[- ]mouth\b|\bwithin[- ]subject\b|\brepeated[- ]measures?\b|\bmulti[- ]arm\b|\btime[- ]to[- ]event\b|\bsurvival\b)/i;
+const unsupportedDesign = /(?:\bcluster(?:[- ]randomi[sz]ed)?\b|\bcross[- ]?over\b|\bpaired\b|\bsplit[- ]mouth\b|\bwithin[- ]subject\b|\brepeated[- ]measures?\b|\bmulti[- ]arm\b|\bmultiple arms\b|\b(?:three|four|[3-9])[- ]arm\b|\btime[- ]to[- ]event\b|\bsurvival\b|\boverlapping[- ]cohorts?\b|\bshared[- ]participants?\b)/i;
 export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: EffectMeasure, justified: boolean): string[] {
   const issues: string[] = [];
   if (rows.length < 2 || rows.length > 4 || new Set(rows.map((r) => r.pmid)).size !== rows.length) issues.push("Include 2–4 distinct selected studies.");
