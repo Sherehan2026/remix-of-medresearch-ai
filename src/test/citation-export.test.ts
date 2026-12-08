@@ -116,4 +116,21 @@ describe("citation export", () => {
     expect(bib).toContain("doi = {10.1000/example}");
     expect(bib).toContain("url = {https://doi.org/10.1000/example}");
   });
+
+  it("does not export an unverified DOI from unresolved identity records", () => {
+    const unresolved: Study = {
+      ...study,
+      pmid: "DOI:10.1000/conflicted",
+      doi: "10.1000/conflicted",
+      identityStatus: "unresolved",
+      source: "Crossref",
+      sourceUrl: "https://api.crossref.org/works/10.1000/conflicted",
+    };
+    const ris = toRis([unresolved]);
+    const bib = toBibTeX([unresolved]);
+    expect(ris).not.toContain("DO  - 10.1000/conflicted");
+    expect(ris).toContain("ID  - DOI:10.1000/conflicted");
+    expect(bib).not.toContain("doi = {10.1000/conflicted}");
+    expect(bib).toContain("note = {Unresolved source ID: DOI:10.1000/conflicted}");
+  });
 });
