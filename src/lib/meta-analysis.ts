@@ -93,7 +93,7 @@ export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: Effe
   }
   if (rows.length > 1) {
     for (const key of ["outcome", "definition", "intervention", "comparator", "design"] as const) if (new Set(rows.map((r) => normalized(r[key]))).size > 1) issues.push(`Harmonize ${key} across studies or use narrative comparison.`);
-    if (mode === "continuous" && measure === "MD" && new Set(rows.map((r) => normalized(r.units))).size > 1) issues.push("MD requires the same measurement units.");
+    if (measure === "MD" && new Set(rows.map((r) => normalized(r.units))).size > 1) issues.push("MD requires the same measurement units.");
   }
   return issues;
 }
