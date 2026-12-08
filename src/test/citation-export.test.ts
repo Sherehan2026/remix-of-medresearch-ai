@@ -57,12 +57,12 @@ describe("citation export", () => {
     };
     const ris = toRis([linked]);
     const bib = toBibTeX([linked]);
-    expect(ris).toContain("M1  - PubMed:pmid:123456");
-    expect(ris).toContain("M1  - OpenAlex:openalex:https://openalex.org/W1234567890");
-    expect(ris).toContain("M1  - Crossref:doi:10.1000/example");
-    expect(ris).toContain("M2  - PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/");
-    expect(ris).toContain("M2  - OpenAlex: https://openalex.org/W1234567890");
-    expect(ris).toContain("M2  - Crossref: https://doi.org/10.1000/example");
+    expect(ris).toContain("N1  - Source record: PubMed:pmid:123456");
+    expect(ris).toContain("N1  - Source record: OpenAlex:openalex:https://openalex.org/W1234567890");
+    expect(ris).toContain("N1  - Source record: Crossref:doi:10.1000/example");
+    expect(ris).toContain("N1  - Source record URL: PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/");
+    expect(ris).toContain("N1  - Source record URL: OpenAlex: https://openalex.org/W1234567890");
+    expect(ris).toContain("N1  - Source record URL: Crossref: https://doi.org/10.1000/example");
     expect(bib).toContain("Source records: PubMed:pmid:123456; OpenAlex:openalex:https://openalex.org/W1234567890; Crossref:doi:10.1000/example");
     expect(bib).toContain("Source record URLs: PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/; OpenAlex: https://openalex.org/W1234567890; Crossref: https://doi.org/10.1000/example");
   });
