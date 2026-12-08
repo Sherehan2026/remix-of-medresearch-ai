@@ -926,7 +926,7 @@ function vancouverAuthor(author: string): string {
   const family = author.slice(0, separator).trim();
   const given = author.slice(separator + 1).trim();
   if (!family || !given) return author;
-  const initials = given.split(/\\s+/).map((part) =>
+  const initials = given.split(/\s+/).map((part) =>
     part.split("-").map((segment) => segment[0] ?? "").join("")
   ).join("");
   return initials ? `${family} ${initials}` : family;
