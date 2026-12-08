@@ -8,11 +8,23 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@ai-sdk/openai", () => ({ createOpenAI: mocks.createOpenAI }));
-vi.mock("ai", () => ({
-  APICallError: { isInstance: (error: unknown) => error instanceof Error && "statusCode" in error },
-  Output: { object: (options: unknown) => options },
-  streamText: mocks.streamText,
-}));
+vi.mock("ai", () => {
+  class MockAPICallError extends Error {
+    statusCode: number;
+    constructor(statusCode: number) {
+      super("mock provider failure");
+      this.statusCode = statusCode;
+    }
+    static isInstance(error: unknown): error is MockAPICallError {
+      return error instanceof MockAPICallError;
+    }
+  }
+  return {
+    APICallError: MockAPICallError,
+    Output: { object: (options: unknown) => options },
+    streamText: mocks.streamText,
+  };
+});
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { from: mocks.from },
 }));
@@ -64,7 +76,7 @@ describe("Evidence Analysis service circuit-breaker recovery", () => {
       updated_at: expiredAt,
     };
     mocks.streamText.mockImplementation(() => {
-      throw Object.assign(new Error("provider credit exhaustion"), { statusCode: 402 });
+      throw new (await import("ai")).APICallError(402);
     });
     const studies = [
       { pmid: "12345", doi: "", title: "Study one", journal: "", year: "", pubTypes: [], abstract: [], sourceReferences: [] },
