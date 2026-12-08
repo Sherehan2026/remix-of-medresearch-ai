@@ -501,8 +501,16 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     }
   }
 
-  // Preserve conflicting DOI-only records as unresolved audit records.
-  const recordsToMerge = records;
+  // Work on isolated records: identity merging mutates canonical metadata, but
+  // must never mutate provider-owned input objects or affect a later merge pass.
+  // Clone nested arrays as well because metadata enrichment updates these fields.
+  const recordsToMerge = records.map((record) => ({
+    ...record,
+    authors: [...record.authors],
+    abstract: [...record.abstract],
+    pubTypes: [...record.pubTypes],
+    metadataSources: record.metadataSources ? [...record.metadataSources] : undefined,
+  }));
 
   // Process verified PMID records first. DOI/PMCID-only records are then
   // attached only when their aliases resolve unambiguously, making results
