@@ -434,7 +434,13 @@ function mergeSourceReferences(...groups: Array<SourceReference[] | undefined>):
         : identifier.toLowerCase();
     const key = [reference.provider, reference.identifierType, normalizedIdentifier].join(":");
     const existing = unique.get(key);
-    unique.set(key, { ...existing, ...reference, ...(reference.recordUrl || existing?.recordUrl ? { recordUrl: reference.recordUrl ?? existing?.recordUrl } : {}) });
+    const recordUrl = reference.recordUrl ?? existing?.recordUrl;
+    unique.set(key, {
+      provider: reference.provider,
+      identifierType: reference.identifierType,
+      identifier,
+      ...(recordUrl ? { recordUrl } : {}),
+    });
   }
   return [...unique.values()];
 }
