@@ -15,7 +15,7 @@ export async function runEvidenceAnalysis(apiKey: string, studies: EvidenceStudy
   // Credit exhaustion (402) is workspace-wide; authorization and model errors remain feature-specific.
   const [featureBlockResult, providerBlockResult] = await Promise.all([
     supabaseAdmin.from("ai_access_blocks").select("status").eq("feature", "evidence-analysis").maybeSingle(),
-    supabaseAdmin.from("ai_access_blocks").select("status").eq("status", 402).maybeSingle(),
+    supabaseAdmin.from("ai_access_blocks").select("status").eq("status", 402).limit(1).maybeSingle(),
   ]);
   const readError = featureBlockResult.error ?? providerBlockResult.error;
   const block = providerBlockResult.data ?? featureBlockResult.data;
