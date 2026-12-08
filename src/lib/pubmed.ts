@@ -275,7 +275,7 @@ async function searchCrossref(term: string, start: number, max: number) {
     .filter((r) => r.DOI && Array.isArray(r.title) && r.title[0])
     .map((r) => {
       const doi = String(r.DOI).toLowerCase();
-      const authors = (r.author ?? []).map((a) => [a.family, a.given].filter(Boolean).join(" ")).filter(Boolean);
+      const authors = (r.author ?? []).map((a) => a.family && a.given ? `${a.family}, ${a.given}` : String(a.family ?? a.given ?? "")).filter(Boolean);
       const dateParts = r.published?.["date-parts"]?.[0] ?? r["published-print"]?.["date-parts"]?.[0] ?? r["published-online"]?.["date-parts"]?.[0] ?? [];
       const abstract = String(r.abstract ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
       return {
