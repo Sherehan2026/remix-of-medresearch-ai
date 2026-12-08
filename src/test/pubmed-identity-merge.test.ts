@@ -427,7 +427,7 @@ describe("publication identity merging", () => {
     expect(merged).toHaveLength(1);
     expect(merged[0]?.pmid).toBe("PMCID:PMC7654321");
     expect(merged[0]?.doi).toBe("");
-    expect(merged[0]?.sourceReferences).toBeUndefined();
+    expect(merged[0]?.sourceReferences).toEqual([]);
   });
 
   it("does not let conflicting PMCID DOI aliases bridge a DOI-only record", () => {
