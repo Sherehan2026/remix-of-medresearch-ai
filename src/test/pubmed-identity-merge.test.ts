@@ -203,6 +203,22 @@ describe("publication identity merging", () => {
     expect(merged[0]?.abstractSource).toBeUndefined();
   });
 
+  it("does not let another record retroactively legitimize orphaned abstract provenance", () => {
+    const orphaned = {
+      ...record("123", "10.1000/abstract", "PubMed"),
+      abstract: [{ label: "RESULTS", text: "Abstract without verified provenance" }],
+      abstractSource: { provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123" },
+    };
+    const referenceOnly = {
+      ...record("123", "10.1000/abstract", "Europe PMC"),
+      sourceReferences: [{ provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123" }],
+    };
+    const merged = mergeStudiesByIdentity([orphaned, referenceOnly]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.abstract).toEqual(orphaned.abstract);
+    expect(merged[0]?.abstractSource).toBeUndefined();
+  });
+
   it("does not invent abstract provenance for legacy records without source references", () => {
     const legacy = { ...record("123"), abstract: [{ label: "", text: "Legacy abstract" }] };
     const merged = mergeStudiesByIdentity([legacy]);
