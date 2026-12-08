@@ -17,9 +17,13 @@ export const analyzeEvidence = createServerFn({ method: "POST" })
       return { ok: false as const, status: 422, message: "The selected records do not have distinct, verifiable PubMed identifiers. No evidence analysis was performed." };
     }
     let authoritative: Awaited<ReturnType<typeof fetchPubMedStudies>>;
+    const requestSignal = getRequest().signal;
     try {
-      authoritative = await fetchPubMedStudies(pubmedIds, getRequest().signal);
+      authoritative = await fetchPubMedStudies(pubmedIds, requestSignal);
     } catch {
+      if (requestSignal.aborted) {
+        return { ok: false as const, status: 499, message: "Analysis stopped. Saved studies are unchanged." };
+      }
       return { ok: false as const, status: 503, message: "PubMed could not independently verify the selected records. No evidence analysis was performed." };
     }
     const byPmid = new Map(authoritative.map((study) => [study.pmid, study]));
