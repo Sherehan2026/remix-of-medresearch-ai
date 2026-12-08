@@ -81,8 +81,10 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
         return path.toLowerCase() === expectedPath.toLowerCase() ? url.toString() : "";
       }
       case "pmcid": {
-        const match = path.match(/\/(PMC\d+)$/i);
-        return match?.[1]?.toUpperCase() === normalizedPmcid(identifier) ? url.toString() : "";
+        const expectedId = normalizedPmcid(identifier);
+        return /^PMC\d+$/i.test(expectedId) && path.toLowerCase() === ("/article/pmc/" + expectedId).toLowerCase()
+          ? url.toString()
+          : "";
       }
       case "doi": {
         const rawPath = path.replace(/^\/works\//i, "").replace(/^\//, "");
@@ -91,8 +93,9 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
       }
       case "openalex": {
         const expected = identifier.match(/(?:^|\/)(W\d+)$/i)?.[1]?.toUpperCase();
-        const actual = path.match(/(?:^|\/)(W\d+)$/i)?.[1]?.toUpperCase();
-        return Boolean(expected && actual && expected === actual) ? url.toString() : "";
+        if (!expected) return "";
+        const expectedPath = host === "api.openalex.org" ? "/works/" + expected : "/" + expected;
+        return path.toUpperCase() === expectedPath.toUpperCase() ? url.toString() : "";
       }
       case "europepmc": {
         const [source, ...idParts] = identifier.split(":");
