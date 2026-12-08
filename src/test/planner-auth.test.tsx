@@ -7,7 +7,7 @@ const authMock = vi.hoisted(() => ({
   listener: null as null | ((event: string, session: { user?: { id: string } } | null) => void),
   getUser: null as null | (() => Promise<{ data: { user: { id: string } | null }; error: null }>),
   projectRows: {} as Record<string, Array<{ id: string; title: string; description: string; query: string; created_at: string }>>,
-  pendingOrders: [] as Array<Promise<{ data: Array<{ id: string; title: string; description: string; query: string; created_at: string }>; error: null }>>,
+  pendingOrders: {} as Record<string, Promise<{ data: Array<{ id: string; title: string; description: string; query: string; created_at: string }>; error: null }>>,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -31,7 +31,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         select: () => query,
         eq: (_column: string, value: string) => { uid = value; return query; },
         order: () => {
-          const pending = authMock.pendingOrders.shift();
+          const pending = authMock.pendingOrders[uid];
           return pending ?? Promise.resolve({ data: authMock.projectRows[uid] ?? [], error: null });
         },
       };
@@ -46,7 +46,7 @@ afterEach(() => {
   authMock.listener = null;
   authMock.getUser = null;
   authMock.projectRows = {};
-  authMock.pendingOrders = [];
+  authMock.pendingOrders = {};
 });
 
 describe("Research Planner account isolation", () => {
@@ -79,7 +79,7 @@ describe("Research Planner account isolation", () => {
   it("does not show a previous account project list after switching while its request is pending", async () => {
     let resolveAccountA!: (value: { data: Array<{ id: string; title: string; description: string; query: string; created_at: string }>; error: null }) => void;
     authMock.getUser = () => new Promise(() => {});
-    authMock.pendingOrders.push(new Promise((resolve) => { resolveAccountA = resolve; }));
+    authMock.pendingOrders["account-a"] = new Promise((resolve) => { resolveAccountA = resolve; });
     authMock.projectRows["account-b"] = [{
       id: "project-b", title: "Account B project", description: "MEDRESEARCH_PICO_V1:{}",
       query: "", created_at: "2026-12-08T00:00:00Z",
