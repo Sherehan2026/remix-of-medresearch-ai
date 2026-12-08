@@ -28,7 +28,14 @@ describe("Evidence safeguards", () => {
     expect(evidenceInputSchema.safeParse({ studies: [studies[0]] }).success).toBe(false);
     expect(evidenceInputSchema.safeParse({ studies: [studies[0], studies[0]] }).success).toBe(false);
     expect(evidenceInputSchema.safeParse({ studies: Array.from({ length: 5 }, (_, i) => ({ ...studies[0], pmid: String(i + 1) })) }).success).toBe(false);
-    expect(evidenceInputSchema.safeParse({ studies: Array.from({ length: 4 }, (_, i) => ({ ...studies[0], pmid: String(i + 1) })) }).success).toBe(true);
+    expect(evidenceInputSchema.safeParse({ studies: Array.from({ length: 4 }, (_, i) => ({
+      ...studies[0],
+      pmid: String(i + 1),
+      sourceReferences: [
+        { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: String(i + 1) },
+      ],
+      abstractSource: { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: String(i + 1) },
+    })) }).success).toBe(true);
   });
   it("rejects records that lack a PubMed provenance reference", () => {
     const doiStudy = { ...studies[0], pmid: "DOI:10.1000/example", sourceReferences: [] };
