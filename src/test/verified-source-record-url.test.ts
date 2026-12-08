@@ -3,20 +3,21 @@ import { verifiedSourceRecordUrl, type SourceReference } from "@/lib/pubmed";
 
 describe("verified source record URLs", () => {
   it("accepts an exact PubMed PMID record URL", () => {
-    expect(verifiedSourceRecordUrl({
+    const ref: SourceReference = {
       provider: "PubMed", identifierType: "pmid", identifier: "123456",
       recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/",
-    })).toBe("https://pubmed.ncbi.nlm.nih.gov/123456/");
+    };
+    expect(verifiedSourceRecordUrl(ref)).toBe(ref.recordUrl);
   });
 
-  it("rejects a PubMed URL whose record ID does not match", () => {
+  it("rejects PubMed URLs whose record identifier does not match", () => {
     expect(verifiedSourceRecordUrl({
       provider: "PubMed", identifierType: "pmid", identifier: "123456",
       recordUrl: "https://pubmed.ncbi.nlm.nih.gov/654321/",
     })).toBe("");
   });
 
-  it("accepts Europe PMC MED and PMCID record paths only for matching identifiers", () => {
+  it("accepts matching Europe PMC MED and PMCID records", () => {
     const med: SourceReference = {
       provider: "Europe PMC", identifierType: "europepmc", identifier: "MED:123",
       recordUrl: "https://europepmc.org/article/MED/123",
@@ -56,7 +57,18 @@ describe("verified source record URLs", () => {
     })).toBe("");
   });
 
-  it("rejects insecure URLs, credentials, ports, deceptive hosts and missing identifiers", () => {
+  it("rejects provider and identifier-type mismatches", () => {
+    expect(verifiedSourceRecordUrl({
+      provider: "PubMed", identifierType: "doi", identifier: "10.1000/example",
+      recordUrl: "https://doi.org/10.1000/example",
+    })).toBe("");
+    expect(verifiedSourceRecordUrl({
+      provider: "Crossref", identifierType: "pmid", identifier: "123456",
+      recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+    })).toBe("");
+  });
+
+  it("rejects insecure URLs, credentials, ports and deceptive hosts", () => {
     const base: SourceReference = {
       provider: "PubMed", identifierType: "pmid", identifier: "123456",
       recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/",
