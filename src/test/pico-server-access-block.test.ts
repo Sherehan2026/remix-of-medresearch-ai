@@ -85,6 +85,7 @@ describe("PICO service circuit-breaker recovery", () => {
 
   it("recovers after expiry, records a renewed provider failure, then blocks the next call", async () => {
     const { APICallError } = await import("ai");
+    const ProviderError = APICallError as unknown as new (statusCode: number) => Error;
     const expiredAt = new Date(Date.now() - 11 * 60 * 1000).toISOString();
     mocks.records["pico"] = {
       status: 403,
@@ -95,7 +96,7 @@ describe("PICO service circuit-breaker recovery", () => {
     mocks.streamText
       .mockReturnValueOnce(successfulStream())
       .mockImplementationOnce(() => {
-        throw new APICallError(402);
+        throw new ProviderError(402);
       });
 
     const signal = new AbortController().signal;
