@@ -55,6 +55,11 @@ export function toEvidenceStudy(s: Study): EvidenceStudy {
 /** Compare client-selected display data with a freshly fetched PubMed record.
  * Client provenance fields are intentionally ignored: only source response data proves identity.
  */
+/** Evidence analysis requires retrieved source text, not bibliographic metadata alone. */
+export function hasVerifiableAbstract(study: Pick<Study, "abstract">): boolean {
+  return study.abstract.some((part) => Boolean(part.text.replace(/\\s+/g, " ").trim()));
+}
+
 export function matchesAuthoritativePubMedStudy(candidate: EvidenceStudy, source: Study): boolean {
   const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
   if (candidate.pmid !== source.pmid) return false;
