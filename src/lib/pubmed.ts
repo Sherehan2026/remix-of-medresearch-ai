@@ -793,6 +793,11 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       }
     }
   }
+  // Validate provenance for every canonical record, including records that
+  // never entered a merge path (single-provider and legacy singleton results).
+  for (const study of merged.values()) {
+    if (!hasMatchingAbstractSource(study)) delete study.abstractSource;
+  }
   return [...merged.values()];
 }
 
