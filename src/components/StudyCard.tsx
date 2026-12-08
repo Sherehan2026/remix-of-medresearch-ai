@@ -12,6 +12,14 @@ export function StudyCard({ s }: { s: Study }) {
   const [saving, setSaving] = useState(false);
   const save = async () => { setSaving(true); setSaveError(""); try { await toggleSaved(s); } catch (cause) { setSaveError(cause instanceof Error ? cause.message : "Could not save this study."); } finally { setSaving(false); } };
   const authors = s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
+  const abstractSourceUrl = (() => {
+    const candidate = s.abstractSource?.recordUrl;
+    if (!candidate) return "";
+    try {
+      const parsed = new URL(candidate);
+      return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : "";
+    } catch { return ""; }
+  })();
   return (
     <article className="rounded-lg border bg-card p-4 md:p-5">
       <div className="flex gap-3">
@@ -24,6 +32,15 @@ export function StudyCard({ s }: { s: Study }) {
       <p className="mt-1 text-sm text-muted-foreground">{authors || "No authors listed"}</p>
       {s.identityStatus === "unresolved" && <p role="status" className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Unresolved identity conflict: this provider record is preserved for review and is not linked to a verified PMID publication.</p>}
       <div className="mt-2 flex flex-wrap gap-1">{(s.metadataSources ?? [s.source ?? "PubMed"]).map((source) => <span key={source} className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{source}</span>)}</div>
+      {s.abstract.length > 0 && (
+        s.abstractSource ? (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Abstract source record: {abstractSourceUrl ? <a className="font-medium text-accent underline" href={abstractSourceUrl} target="_blank" rel="noreferrer">{s.abstractSource.provider} · {s.abstractSource.identifierType.toUpperCase()}: {s.abstractSource.identifier}</a> : <span>{s.abstractSource.provider} · {s.abstractSource.identifierType.toUpperCase()}: {s.abstractSource.identifier}</span>}
+          </p>
+        ) : (
+          <p role="note" className="mt-2 text-xs text-amber-700 dark:text-amber-300">Abstract source attribution unavailable. Verify this text against the original record before using it as evidence.</p>
+        )
+      )}
       <p className="mt-1 text-sm"><span className="italic">{s.journalFull || s.journal}</span>{s.year && ` · ${s.year}`}</p>
       {s.pubTypes.filter((t) => t !== "Journal Article").slice(0, 3).map((t) => (
         <span key={t} className="mr-1 mt-2 inline-block rounded bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{t}</span>
