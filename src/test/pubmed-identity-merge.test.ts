@@ -223,7 +223,7 @@ describe("publication identity merging", () => {
       ["Europe PMC first", [...samePmidDifferentDoi].reverse()],
     ] as const) {
       const merged = mergeStudiesByIdentity(records);
-      const verified = merged.filter((study) => /^\\d+$/.test(study.pmid));
+      const verified = merged.filter((study) => /^\d+$/.test(study.pmid));
       const unresolved = merged.filter((study) => study.identityStatus === "unresolved");
       expect(verified, "verified records for " + order).toHaveLength(1);
       expect(verified[0]?.pmid).toBe("123");
