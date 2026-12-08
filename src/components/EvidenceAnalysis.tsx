@@ -4,18 +4,15 @@ import { Loader2, Sparkles, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { analyzeEvidence } from "@/lib/evidence.functions";
 import { evidenceInputSchema, toEvidenceStudy, type EvidenceAnalysis as Analysis, type EvidenceInterpretation } from "@/lib/evidence";
-import { buildDoiResolverUrl, studyIdentifierLabel, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { studyIdentifierLabel, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
 
 export function isCurrentEvidenceRequest(requestSignature: string, currentSignature: string, aborted: boolean): boolean {
   return !aborted && requestSignature === currentSignature;
 }
 
 function safeEvidenceSourceUrl(study: Study | undefined, pmid: string): string {
-  // Never open a client-stored sourceUrl directly. Construct canonical PubMed/DOI
-  // links from validated identifiers, or require a provider-allowlisted record URL.
-  if (/^\d+$/.test(pmid)) return `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`;
-  if (study?.doi && study.identityStatus !== "unresolved") return buildDoiResolverUrl(study.doi);
-  return verifiedSourceRecordUrl(study?.abstractSource);
+  if (study && study.pmid !== pmid) return "";
+  return verifiedStudyPrimarySourceUrl(study);
 }
 
 export function InterpretationList({ title, items, empty, studies }: { title: string; items: EvidenceInterpretation[]; empty: string; studies: Study[] }) {
