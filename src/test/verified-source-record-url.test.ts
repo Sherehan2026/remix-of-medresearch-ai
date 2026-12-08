@@ -165,6 +165,15 @@ describe("verified study DOI links", () => {
     expect(verifiedStudyDoiUrl({ ...base, identityStatus: "unresolved" })).toBe("");
   });
 
+  it("recovers DOI provenance for legacy saved records only with a known provider and exact URL", () => {
+    const legacy: Study = { ...base, sourceReferences: undefined, source: "Crossref", sourceUrl: "https://doi.org/10.1000/example" };
+    expect(verifiedStudyDoiUrl(legacy)).toBe("https://doi.org/10.1000/example");
+    expect(verifiedStudyDoiUrl({ ...legacy, sourceUrl: "https://doi.org/10.1000/other" })).toBe("");
+    expect(verifiedStudyDoiUrl({ ...legacy, sourceUrl: "https://attacker.example/10.1000/example" })).toBe("");
+    expect(verifiedStudyDoiUrl({ ...legacy, source: undefined, metadataSources: undefined })).toBe("");
+  });
+
+
   it("rejects malformed DOI values even when an unrelated source reference exists", () => {
     expect(verifiedStudyDoiUrl({ ...base, doi: "not-a-doi" })).toBe("");
   });
