@@ -143,6 +143,48 @@ describe("publication identity merging", () => {
     expect(merged[0]?.metadataSources).toEqual(expect.arrayContaining(["PubMed", "Crossref", "Europe PMC"]));
   });
 
+  it("preserves and deduplicates original provider references across merged records", () => {
+    const pubmed = {
+      ...record("123", "10.1000/source", "PubMed"),
+      sourceReferences: [{ provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" }],
+    };
+    const europePmc = {
+      ...record("123", "10.1000/source", "Europe PMC"),
+      sourceReferences: [
+        { provider: "Europe PMC" as const, identifierType: "europepmc" as const, identifier: "MED:123" },
+        { provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123" },
+      ],
+    };
+    const merged = mergeStudiesByIdentity([pubmed, europePmc]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.sourceReferences).toEqual(expect.arrayContaining([
+      expect.objectContaining({ provider: "PubMed", identifierType: "pmid", identifier: "123" }),
+      expect.objectContaining({ provider: "Europe PMC", identifierType: "europepmc", identifier: "MED:123" }),
+      expect.objectContaining({ provider: "Europe PMC", identifierType: "pmid", identifier: "123" }),
+    ]));
+    expect(merged[0]?.sourceReferences).toHaveLength(3);
+  });
+
+  it("keeps abstract provenance attached to the record whose abstract is selected", () => {
+    const withoutAbstract = record("123", "10.1000/abstract", "PubMed");
+    const withAbstract = {
+      ...record("123", "10.1000/abstract", "Europe PMC"),
+      abstract: [{ label: "METHODS", text: "Retrieved abstract text" }],
+      abstractSource: { provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://europepmc.org/article/MED/123" },
+    };
+    const merged = mergeStudiesByIdentity([withoutAbstract, withAbstract]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.abstract).toEqual([{ label: "METHODS", text: "Retrieved abstract text" }]);
+    expect(merged[0]?.abstractSource).toEqual(withAbstract.abstractSource);
+  });
+
+  it("does not invent abstract provenance for legacy records without source references", () => {
+    const legacy = { ...record("123"), abstract: [{ label: "", text: "Legacy abstract" }] };
+    const merged = mergeStudiesByIdentity([legacy]);
+    expect(merged[0]?.abstractSource).toBeUndefined();
+    expect(merged[0]?.sourceReferences).toBeUndefined();
+  });
+
   it("merges DOI URL variants case-insensitively", () => {
     const merged = mergeStudiesByIdentity([
       record("DOI:10.1000/ABC", "https://doi.org/10.1000/ABC", "Crossref"),
