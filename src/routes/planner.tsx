@@ -28,6 +28,7 @@ const MARKER = "MEDRESEARCH_PICO_V1:";
 export function Planner() {
   const [plan, setPlan] = useState<Plan>(empty);
   const [loaded, setLoaded] = useState(false);
+  const [authResolved, setAuthResolved] = useState(false);
   const [activeStorageKey, setActiveStorageKey] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -57,6 +58,7 @@ export function Planner() {
       activeUserId.current = uid;
       const version = ++projectLoadVersion.current;
       setLoaded(false);
+      setAuthResolved(true);
       setUserId(uid);
       if (changed) {
         setPlan(empty);
@@ -95,6 +97,7 @@ export function Planner() {
         activeUserId.current = null;
         projectLoadVersion.current += 1;
         setUserId(null);
+        setAuthResolved(false);
         setProjects([]);
         setSelectedId(null);
         setPlan(empty);
@@ -112,6 +115,7 @@ export function Planner() {
   }, []);
 
   useEffect(() => {
+    if (!authResolved) return;
     const scopedKey = `${KEY}.${userId ?? "anonymous"}`;
     setActiveStorageKey(null);
     try {
@@ -123,13 +127,13 @@ export function Planner() {
       } else setPlan(empty);
     } catch { setError("The local research draft could not be read. Your cloud projects are unchanged."); setPlan(empty); }
     setActiveStorageKey(scopedKey);
-  }, [userId]);
+  }, [userId, authResolved]);
 
   useEffect(() => {
-    if (!activeStorageKey) return;
+    if (!authResolved || !activeStorageKey) return;
     try { localStorage.setItem(activeStorageKey, JSON.stringify(plan)); }
     catch { setError("Could not save this local draft. Your cloud projects are unchanged."); }
-  }, [plan, activeStorageKey]);
+  }, [plan, activeStorageKey, authResolved]);
 
   const question = plan.p && plan.i && plan.o
     ? `In ${plan.p}, does ${plan.i}${plan.c ? ` compared with ${plan.c}` : ""} affect ${plan.o}?` : "";
