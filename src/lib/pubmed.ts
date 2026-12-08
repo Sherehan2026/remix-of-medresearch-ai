@@ -50,9 +50,17 @@ const SOURCE_RECORD_HOSTS: Record<SourceIdentifierType, readonly string[]> = {
   europepmc: ["europepmc.org", "www.europepmc.org"],
 };
 
+const SOURCE_IDENTIFIER_TYPES: Record<SourceProvider, readonly SourceIdentifierType[]> = {
+  PubMed: ["pmid"],
+  "Europe PMC": ["pmid", "pmcid", "europepmc", "doi"],
+  OpenAlex: ["pmid", "pmcid", "doi", "openalex"],
+  Crossref: ["doi"],
+};
+
 /** Return only HTTPS URLs whose host and record path match the supplied source identifier. */
 export function verifiedSourceRecordUrl(reference: SourceReference | undefined): string {
   if (!reference?.recordUrl || !reference.identifier.trim()) return "";
+  if (!SOURCE_IDENTIFIER_TYPES[reference.provider]?.includes(reference.identifierType)) return "";
   try {
     const url = new URL(reference.recordUrl);
     if (url.protocol !== "https:" || url.username || url.password || url.port) return "";
