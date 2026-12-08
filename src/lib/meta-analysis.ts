@@ -23,6 +23,9 @@ export function safeSourceUrl(value: string): string | null {
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password ? url.href : null; } catch { return null; }
 }
 const z95 = jstat.jStat.normal.inv(0.975, 0, 1);
+// Two-sided 97.5th percentiles for df=1..3; the workbench currently caps
+// pooling at four studies, so these are the only modified-HK degrees of freedom.
+const smallSampleTCritical = [Number.NaN, 12.7062047364, 4.3026527297, 3.1824463053] as const;
 const number = (value: string, name: string): number => {
   if (!value.trim()) throw new Error(`${name} is missing.`);
   const n = Number(value);
@@ -124,7 +127,7 @@ export function poolStudies(rows: VerifiedRow[], mode: DataMode, measure: Effect
     hkQ = weightedEffects.reduce((sum, e) => sum + e.weight * (e.y - pooled) ** 2, 0) / df;
     const adjustedQ = Math.max(1, hkQ);
     ciSe = Math.sqrt(adjustedQ / total);
-    ciCritical = jstat.jStat.studentt.inv(0.975, df);
+    ciCritical = smallSampleTCritical[df] ?? Number.NaN;
     if (!Number.isFinite(hkQ) || !Number.isFinite(ciSe) || ciSe <= 0 || !Number.isFinite(ciCritical) || ciCritical <= 0) {
       throw new Error("Modified Hartung–Knapp confidence interval is outside the supported numeric range.");
     }
