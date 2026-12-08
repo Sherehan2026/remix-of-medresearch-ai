@@ -110,13 +110,19 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
   return "";
 }
 
+/** Return a DOI resolver only for a syntactically valid, non-conflicted DOI. */
+export function verifiedStudyDoiUrl(study: Study | undefined): string {
+  if (!study || study.identityStatus === "unresolved") return "";
+  const doi = normalizedDoi(study.doi);
+  return isValidNormalizedDoi(doi) ? buildDoiResolverUrl(doi) : "";
+}
+
 /** Resolve the primary source link without promoting conflicted identities to verified records. */
 export function verifiedStudyPrimarySourceUrl(study: Study | undefined): string {
   if (!study) return "";
   if (study.identityStatus === "unresolved") return verifiedSourceRecordUrl(study.abstractSource);
   if (/^\d+$/.test(study.pmid)) return "https://pubmed.ncbi.nlm.nih.gov/" + study.pmid + "/";
-  if (study.doi && isValidNormalizedDoi(normalizedDoi(study.doi))) return buildDoiResolverUrl(study.doi);
-  return verifiedSourceRecordUrl(study.abstractSource);
+  return verifiedStudyDoiUrl(study) || verifiedSourceRecordUrl(study.abstractSource);
 }
 
 export function studyIdentifierLabel(study: Study): string {
