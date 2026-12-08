@@ -98,6 +98,14 @@ describe("Verified inverse-variance pooling", () => {
     expect(() => studyEffect(row("1", {}), "estimate", "MD")).toThrow("missing");
     expect(() => studyEffect(row("1", { estimate: "1", se: "0" }), "estimate", "MD")).toThrow();
   });
+  it("blocks reported mean-difference pooling across different measurement units", () => {
+    const rows = [
+      row("estimate-mm", { units: "mm", estimate: "2", se: "0.4" }),
+      row("estimate-cm", { units: "cm", estimate: "0.2", se: "0.04" }),
+    ];
+    expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("MD requires the same measurement units");
+    expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Reported effects use different units")).toThrow("MD requires the same measurement units");
+  });
   it("blocks mean-difference pooling when measurement units are missing", () => {
     const rows = [
       row("unit-1", { units: "", estimate: "1", se: "0.2" }),
