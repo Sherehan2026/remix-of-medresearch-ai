@@ -27,7 +27,8 @@ export function toRis(studies: Study[]): string {
         lines.push(`SP  - ${risValue(study.pages)}`);
       }
     }
-    if (study.doi) lines.push(`DO  - ${risValue(study.doi)}`);
+    // Never export a DOI from a record whose identity is explicitly unresolved.
+    if (study.doi && study.identityStatus !== "unresolved") lines.push(`DO  - ${risValue(study.doi)}`);
     if (/^\d+$/.test(study.pmid)) lines.push(`AN  - PMID: ${study.pmid}`);
     else if (study.pmid) lines.push(`ID  - ${risValue(study.pmid)}`);
     if (study.sourceUrl) lines.push(`UR  - ${risValue(study.sourceUrl)}`);
@@ -69,7 +70,7 @@ export function toBibTeX(studies: Study[]): string {
     if (study.volume) fields.push(["volume", study.volume]);
     if (study.issue) fields.push(["number", study.issue]);
     if (study.pages) fields.push(["pages", study.pages]);
-    if (study.doi) fields.push(["doi", study.doi]);
+    if (study.doi && study.identityStatus !== "unresolved") fields.push(["doi", study.doi]);
     if (study.sourceUrl) fields.push(["url", study.sourceUrl]);
     if (/^\d+$/.test(study.pmid)) {
       fields.push(["pmid", study.pmid]);
@@ -78,9 +79,10 @@ export function toBibTeX(studies: Study[]): string {
       const pmcid = rawPmcid.match(/(?:^|[/:])(PMC\d+)(?:\/|$)/i)?.[1]?.toUpperCase();
       if (pmcid) fields.push(["pmcid", pmcid]);
       else if (rawPmcid) fields.push(["note", "MedResearch source ID: " + study.pmid]);
-    } else if (study.pmid && !/^DOI:/i.test(study.pmid)) {
-      // Preserve non-PubMed source identity for importers that retain note fields.
-      fields.push(["note", "MedResearch source ID: " + study.pmid]);
+    } else if (study.pmid && (!/^DOI:/i.test(study.pmid) || study.identityStatus === "unresolved")) {
+      // Preserve unresolved provider identity as provenance, not as a verified DOI.
+      const prefix = study.identityStatus === "unresolved" ? "Unresolved source ID: " : "MedResearch source ID: ";
+      fields.push(["note", prefix + study.pmid]);
     }
     const body = fields.map(([key, value]) => `  ${key} = {${bibtexEscape(value)}}`).join(",\n");
     return `@article{${bibtexKey(study, index)},\n${body}\n}`;
