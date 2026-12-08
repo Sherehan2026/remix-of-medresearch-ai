@@ -11,7 +11,7 @@ export async function runPicoRefinement(apiKey: string, draft: string, signal: A
   // Credit exhaustion (402) is workspace-wide; authorization and model errors remain feature-specific.
   const [featureBlockResult, providerBlockResult] = await Promise.all([
     supabaseAdmin.from("ai_access_blocks").select("status").eq("feature", "pico").maybeSingle(),
-    supabaseAdmin.from("ai_access_blocks").select("status").eq("status", 402).maybeSingle(),
+    supabaseAdmin.from("ai_access_blocks").select("status").eq("status", 402).limit(1).maybeSingle(),
   ]);
   const readError = featureBlockResult.error ?? providerBlockResult.error;
   const block = providerBlockResult.data ?? featureBlockResult.data;
