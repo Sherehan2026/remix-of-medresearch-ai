@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evidenceInputSchema, matchesAuthoritativePubMedStudy, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
+import { evidenceInputSchema, hasVerifiableAbstract, matchesAuthoritativePubMedStudy, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
 import type { Study } from "@/lib/pubmed";
 
 function required<T>(value: T | undefined): T {
@@ -23,6 +23,14 @@ const studies: [EvidenceStudy, EvidenceStudy] = [
 function output() {
   return { studies: studies.map((s, i) => ({ pmid: s.pmid, ...Object.fromEntries(Object.keys(studyFields).map((key) => [key, null])), evidenceType: i ? "clinical" : "in-vitro", evidenceQuote: required(s.abstract[0]).text })), agreements: [], disagreements: [], limitations: [], clinicalImplications: [] };
 }
+describe("source abstract availability", () => {
+  it("requires at least one non-empty abstract paragraph from the retrieved source", () => {
+    expect(hasVerifiableAbstract({ abstract: [{ label: "Methods", text: "  Retrieved study text.  " }] })).toBe(true);
+    expect(hasVerifiableAbstract({ abstract: [{ label: "Methods", text: "   " }] })).toBe(false);
+    expect(hasVerifiableAbstract({ abstract: [] })).toBe(false);
+  });
+});
+
 describe("authoritative PubMed matching", () => {
   const source: Study = {
     pmid: "123", title: "A Clinical Study", authors: [], journal: "J Test", journalFull: "Journal of Testing",
