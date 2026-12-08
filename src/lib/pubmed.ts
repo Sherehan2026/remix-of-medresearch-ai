@@ -100,8 +100,8 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
       case "europepmc": {
         const [source, ...idParts] = identifier.split(":");
         const actual = path.match(/^\/article\/([^/]+)\/([^/]+)$/i);
-        return Boolean(actual && source && idParts.length && actual[1]?.toUpperCase() === source.toUpperCase()
-          && actual[2] === idParts.join(":")) ? url.toString() : "";
+        return actual && source && idParts.length > 0 && actual[1]?.toUpperCase() === source.toUpperCase()
+          && actual[2] === idParts.join(":") ? url.toString() : "";
       }
     }
   } catch {
