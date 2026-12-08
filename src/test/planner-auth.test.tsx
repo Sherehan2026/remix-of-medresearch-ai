@@ -8,6 +8,7 @@ const authMock = vi.hoisted(() => ({
   getUser: null as null | (() => Promise<{ data: { user: { id: string } | null }; error: null }>),
   projectRows: {} as Record<string, Array<{ id: string; title: string; description: string; query: string; created_at: string }>>,
   pendingOrders: {} as Record<string, Promise<{ data: Array<{ id: string; title: string; description: string; query: string; created_at: string }>; error: null }>>,
+  projectRequestUsers: [] as string[],
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -31,6 +32,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         select: () => query,
         eq: (_column: string, value: string) => { uid = value; return query; },
         order: () => {
+          authMock.projectRequestUsers.push(uid);
           const pending = authMock.pendingOrders[uid];
           return pending ?? Promise.resolve({ data: authMock.projectRows[uid] ?? [], error: null });
         },
@@ -47,6 +49,7 @@ afterEach(() => {
   authMock.getUser = null;
   authMock.projectRows = {};
   authMock.pendingOrders = {};
+  authMock.projectRequestUsers = [];
 });
 
 describe("Research Planner account isolation", () => {
@@ -99,7 +102,7 @@ describe("Research Planner account isolation", () => {
 
     render(<Planner />);
     act(() => authMock.listener?.("SIGNED_IN", { user: { id: "account-a" } }));
-    await waitFor(() => expect(screen.getByLabelText("Saved research projects")).toBeInTheDocument());
+    await waitFor(() => expect(authMock.projectRequestUsers).toContain("account-a"));
 
     act(() => authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } }));
     await waitFor(() => expect(screen.getByRole("option", { name: "Account B project" })).toBeInTheDocument());
