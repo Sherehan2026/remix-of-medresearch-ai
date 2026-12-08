@@ -13,8 +13,21 @@ describe("PICO planning boundaries", () => {
   it("keeps focused objectives to three", () => {
     expect(asPlanningSuggestion({ question: "Question?", objectives: ["A", "B", "C", "D"], clarifications: [] }).objectives).toEqual(["A", "B", "C"]);
   });
-  it("does not turn empty or refused output into a suggestion", () => {
+  it("accepts clarification-only output when the draft lacks enough PICO detail", () => {
+    const suggestion = asPlanningSuggestion({
+      question: "",
+      objectives: [],
+      clarifications: ["Which population should the question focus on?", "What outcome should be measured?"],
+    });
+    expect(suggestion.question).toBe("");
+    expect(suggestion.objectives).toEqual([]);
+    expect(suggestion.clarifications).toHaveLength(2);
+    expect(suggestion.evidence).toBe(false);
+  });
+  it("does not turn empty or structurally incomplete output into a suggestion", () => {
     expect(() => asPlanningSuggestion({ question: "", objectives: [], clarifications: [] })).toThrow();
+    expect(() => asPlanningSuggestion({ question: "", objectives: ["Assess outcomes."], clarifications: [] })).toThrow();
+    expect(() => asPlanningSuggestion({ question: "Question?", objectives: [""], clarifications: [] })).toThrow();
   });
   it("validates drafts before an AI request", () => {
     expect(draftSchema.safeParse({ draft: " " }).success).toBe(false);
