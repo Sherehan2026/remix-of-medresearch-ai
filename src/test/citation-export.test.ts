@@ -91,7 +91,7 @@ describe("citation export", () => {
   });
 
   it("keeps RIS fields on one line and ignores unverified stored source URLs", () => {
-    const ris = toRis([{ ...study, title: `First line\nTY  - BOOK`, sourceUrl: `https://example.org/a\nER  - `, doi: "" }]);
+    const ris = toRis([{ ...study, pmid: "unverified-id", title: `First line\nTY  - BOOK`, sourceUrl: `https://example.org/a\nER  - `, doi: "" }]);
     expect(ris).toContain("TI  - First line TY - BOOK");
     expect(ris).not.toContain("example.org");
     expect(ris).not.toContain("UR  -");
