@@ -11,7 +11,7 @@ function risValue(value: string): string {
 export function toRis(studies: Study[]): string {
   return studies.map((study) => {
     const lines = ["TY  - JOUR"];
-    for (const author of study.authors) if (clean(author)) lines.push(`AU  - ${risValue(author)}`);
+    for (const author of study.authors) if (clean(author)) lines.push(`AU  - ${risValue(exportAuthor(author))}`);
     if (study.title) lines.push(`TI  - ${risValue(study.title)}`);
     if (study.journalFull || study.journal) lines.push(`JO  - ${risValue(study.journalFull || study.journal)}`);
     if (study.year) lines.push(`PY  - ${risValue(study.year)}`);
@@ -64,7 +64,7 @@ export function toBibTeX(studies: Study[]): string {
   return studies.map((study, index) => {
     const fields: Array<[string, string]> = [];
     if (study.title) fields.push(["title", study.title]);
-    if (study.authors.length) fields.push(["author", study.authors.join(" and ")]);
+    if (study.authors.length) fields.push(["author", study.authors.map(exportAuthor).join(" and ")]);
     if (study.journalFull || study.journal) fields.push(["journal", study.journalFull || study.journal]);
     if (study.year) fields.push(["year", study.year]);
     if (study.volume) fields.push(["volume", study.volume]);
