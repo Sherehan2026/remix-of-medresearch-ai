@@ -13,7 +13,13 @@ EVERY agreement, disagreement, limitation and clinical implication needs sources
 export async function runEvidenceAnalysis(apiKey: string, studies: EvidenceStudy[], signal: AbortSignal) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   // Workspace credit/provider blocks apply to both AI features. Configuration/resource blocks are feature-specific.
-  const { data: block, error: readError } = await supabaseAdmin.from("ai_access_blocks").select("status").eq("feature", "evidence-analysis").maybeSingle();
+  // Configuration/model blocks are feature-specific; provider credit/access blocks apply workspace-wide.
+  const [featureBlockResult, providerBlockResult] = await Promise.all([
+    supabaseAdmin.from("ai_access_blocks").select("status").eq("feature", "evidence-analysis").maybeSingle(),
+    supabaseAdmin.from("ai_access_blocks").select("status").in("status", [402, 403]).order("status", { ascending: true }).limit(1).maybeSingle(),
+  ]);
+  const readError = featureBlockResult.error ?? providerBlockResult.error;
+  const block = providerBlockResult.data ?? featureBlockResult.data;
   if (readError) return { ok: false as const, status: 503, message: "AI availability could not be checked. The original study comparison is still available." };
   if (block) {
     const message = block.status === 402
