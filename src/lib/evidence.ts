@@ -30,12 +30,22 @@ export const evidenceInputSchema = z.object({
   if (studies.some((study) => study.identityStatus === "unresolved")) ctx.addIssue({ code: "custom", message: "Records with unresolved publication identity cannot be used as verified evidence." });
   for (const study of studies) {
     const pubmedReference = study.sourceReferences?.find((reference) => reference.provider === "PubMed" && reference.identifierType === "pmid" && /^\d+$/.test(reference.identifier));
-    if (!pubmedReference) ctx.addIssue({ code: "custom", message: "Evidence analysis requires an independently verifiable PubMed record identifier for every selected study." });
-    if (study.abstract.length > 0 && (study.abstractSource?.provider !== "PubMed" || study.abstractSource.identifierType !== "pmid" || !/^\d+$/.test(study.abstractSource.identifier))) {
+    if (!pubmedReference || pubmedReference.identifier !== study.pmid || !/^\d+$/.test(study.pmid)) {
+      ctx.addIssue({ code: "custom", message: "Each selected study must carry its own matching, independently verifiable PubMed identifier." });
+    }
+    if (study.abstract.length > 0 && (
+      study.abstractSource?.provider !== "PubMed"
+      || study.abstractSource.identifierType !== "pmid"
+      || !/^\d+$/.test(study.abstractSource.identifier)
+      || study.abstractSource.identifier !== pubmedReference?.identifier
+    )) {
       ctx.addIssue({ code: "custom", message: "Abstract text without PubMed source provenance cannot be used as verified evidence." });
     }
   }
-  if (new Set(studies.map((s) => s.pmid)).size !== studies.length) ctx.addIssue({ code: "custom", message: "Select distinct studies." });
+  if (new Set(studies.map((s) => s.pmid)).size !== studies.length
+    || new Set(studies.map((study) => study.sourceReferences.find((reference) => reference.provider === "PubMed" && reference.identifierType === "pmid")?.identifier)).size !== studies.length) {
+    ctx.addIssue({ code: "custom", message: "Select distinct, independently identified studies." });
+  }
   if (JSON.stringify(studies).length > 80000) ctx.addIssue({ code: "custom", message: "These abstracts are too long for one analysis. Select shorter records." });
 });
 
