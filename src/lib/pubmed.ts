@@ -134,7 +134,7 @@ export function countMissingPubMedDetails(expectedIds: readonly string[], studie
 
 export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): Promise<Study[]> {
   if (!ids.length) return [];
-  const res = await fetchWithTimeout(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`, { signal });
+  const res = await fetchWithTimeout(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`Could not load PubMed study details (HTTP ${res.status}).`);
   const doc = new DOMParser().parseFromString(await res.text(), "text/xml");
   const txt = (el: Element | null | undefined, sel: string) => el?.querySelector(sel)?.textContent?.trim() ?? "";
