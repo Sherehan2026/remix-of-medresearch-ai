@@ -108,7 +108,7 @@ export function countMissingPubMedDetails(expectedIds: readonly string[], studie
   return new Set(expectedIds).size - [...new Set(expectedIds)].filter((id) => returnedIds.has(id)).length;
 }
 
-async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
+export async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
   if (!ids.length) return [];
   const res = await fetchWithTimeout(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`);
   if (!res.ok) throw new Error(`Could not load PubMed study details (HTTP ${res.status}).`);
