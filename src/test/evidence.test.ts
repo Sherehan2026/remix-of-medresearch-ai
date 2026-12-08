@@ -60,7 +60,7 @@ describe("authoritative PubMed matching", () => {
   it("normalizes line breaks, tabs and repeated whitespace without changing the abstract words", () => {
     const formattedCandidate = {
       ...candidate,
-      abstract: [{ label: "", text: "  Background   text.\\n\\tMethods    text.  " }],
+      abstract: [{ label: "", text: "  Background   text.\n\tMethods    text.  " }],
     };
     expect(matchesAuthoritativePubMedStudy(formattedCandidate, source)).toBe(true);
   });
