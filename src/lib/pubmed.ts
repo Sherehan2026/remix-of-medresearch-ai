@@ -589,7 +589,10 @@ function mergeSourceReferences(...groups: Array<SourceReference[] | undefined>):
     if (!identifier) continue;
     const key = sourceReferenceKey(reference);
     const existing = unique.get(key);
-    const recordUrl = reference.recordUrl ?? existing?.recordUrl;
+    // Keep only provider URLs that independently validate against this exact
+    // identifier. A later malformed URL must never replace an earlier valid one.
+    const recordUrl = verifiedSourceRecordUrl(reference)
+      || (existing ? verifiedSourceRecordUrl(existing) : "");
     unique.set(key, {
       provider: reference.provider,
       identifierType: reference.identifierType,
@@ -601,13 +604,13 @@ function mergeSourceReferences(...groups: Array<SourceReference[] | undefined>):
 }
 
 function hasMatchingAbstractSource(study: Study): boolean {
-  return Boolean(
-    study.abstract.length > 0 &&
-    study.abstractSource &&
-    study.sourceReferences?.some((reference) =>
-      sourceReferenceKey(reference) === sourceReferenceKey(study.abstractSource!)
-    )
-  );
+  if (!study.abstract.length || !study.abstractSource) return false;
+  // Matching labels/IDs alone are not enough: the abstract's own record URL
+  // must resolve to the official provider record for the declared identifier.
+  if (!verifiedSourceRecordUrl(study.abstractSource)) return false;
+  return Boolean(study.sourceReferences?.some((reference) =>
+    sourceReferenceKey(reference) === sourceReferenceKey(study.abstractSource!)
+  ));
 }
 
 function normalizedDoi(doi: string): string {
