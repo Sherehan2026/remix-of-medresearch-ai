@@ -97,6 +97,24 @@ describe("citation export", () => {
     expect(ris.split("\n").every((line) => !/^TY - BOOK$|^ER - $/.test(line))).toBe(true);
   });
 
+  it("never exports an untrusted stored URL when no verifiable identifier exists", () => {
+    const unverified: Study = {
+      ...study,
+      pmid: "OPENALEX:unknown",
+      doi: "",
+      sourceUrl: "https://attacker.example/fake-record",
+      sourceReferences: [
+        { provider: "OpenAlex", identifierType: "openalex", identifier: "not-a-work-id", recordUrl: "https://attacker.example/fake-record" },
+      ],
+    };
+    const ris = toRis([unverified]);
+    const bib = toBibTeX([unverified]);
+    expect(ris).not.toContain("attacker.example");
+    expect(ris).not.toContain("UR  -");
+    expect(bib).not.toContain("attacker.example");
+    expect(bib).not.toContain("url =");
+  });
+
   it("returns an empty string for an empty library", () => {
     expect(toRis([])).toBe("");
     expect(toBibTeX([])).toBe("");
