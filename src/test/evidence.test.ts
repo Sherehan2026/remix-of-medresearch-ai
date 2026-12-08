@@ -37,32 +37,20 @@ describe("Evidence safeguards", () => {
       abstractSource: { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: String(i + 1) },
     })) }).success).toBe(true);
   });
-  it("rejects records that lack a PubMed provenance reference", () => {
-    const doiStudy = { ...studies[0], pmid: "DOI:10.1000/example", sourceReferences: [] };
-    expect(evidenceInputSchema.safeParse({ studies: [doiStudy, studies[1]] }).success).toBe(false);
-  });
-  it("rejects a PubMed reference that does not match the selected record identifier", () => {
-    const mismatched = {
+  it("does not treat client-supplied provenance labels as proof or a prerequisite", () => {
+    const withoutClaims = { ...studies[0], sourceReferences: [], abstractSource: undefined };
+    expect(evidenceInputSchema.safeParse({ studies: [withoutClaims, studies[1]] }).success).toBe(true);
+    const misleadingClaims = {
       ...studies[0],
-      sourceReferences: [
-        { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "999" },
-      ],
+      sourceReferences: [{ provider: "Crossref" as const, identifierType: "doi" as const, identifier: "10.1000/fake" }],
+      abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: "10.1000/fake" },
     };
-    expect(evidenceInputSchema.safeParse({ studies: [mismatched, studies[1]] }).success).toBe(false);
+    expect(evidenceInputSchema.safeParse({ studies: [misleadingClaims, studies[1]] }).success).toBe(true);
   });
-  it("rejects duplicate PubMed identifiers even when client record IDs differ", () => {
-    const duplicate = {
-      ...studies[1],
-      pmid: "DOI:10.1000/other",
-      sourceReferences: [
-        { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123" },
-      ],
-    };
-    expect(evidenceInputSchema.safeParse({ studies: [studies[0], duplicate] }).success).toBe(false);
-  });
-  it("rejects abstracts whose declared provenance is not PubMed", () => {
-    const unverified = { ...studies[0], abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: "10.1000/cell" } };
-    expect(evidenceInputSchema.safeParse({ studies: [unverified, studies[1]] }).success).toBe(false);
+  it("requires a numeric PMID lookup key and rejects duplicate record IDs", () => {
+    const doiStudy = { ...studies[0], pmid: "DOI:10.1000/example" };
+    expect(evidenceInputSchema.safeParse({ studies: [doiStudy, studies[1]] }).success).toBe(false);
+    expect(evidenceInputSchema.safeParse({ studies: [studies[0], studies[0]] }).success).toBe(false);
   });
   it("rejects unresolved publication identities from evidence analysis", () => {
     const unresolved = { ...studies[0], identityStatus: "unresolved" as const };
