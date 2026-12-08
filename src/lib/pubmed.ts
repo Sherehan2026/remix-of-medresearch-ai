@@ -821,6 +821,7 @@ export function vancouver(s: Study): string {
   if (s.volume) src += `;${s.volume}`;
   if (s.issue) src += `(${s.issue})`;
   if (s.pages) src += `:${s.pages}`;
-  const sourceId = /^\d+$/.test(s.pmid) ? ` PMID: ${s.pmid}.` : !s.doi && s.pmid ? ` Source ID: ${s.pmid}.` : "";
-  return `${au ? au + ". " : ""}${title}. ${src}.${s.doi ? ` doi:${s.doi}.` : ""}${sourceId}`;
+  const unresolved = s.identityStatus === "unresolved";
+  const sourceId = /^\d+$/.test(s.pmid) ? ` PMID: ${s.pmid}.` : s.pmid ? ` Source ID: ${s.pmid}.` : "";
+  return `${au ? au + ". " : ""}${title}. ${src}.${s.doi && !unresolved ? ` doi:${s.doi}.` : ""}${sourceId}`;
 }
