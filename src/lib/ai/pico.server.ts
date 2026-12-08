@@ -8,7 +8,7 @@ const instructions = `You are a medical research planning assistant, not an evid
 export async function runPicoRefinement(apiKey: string, draft: string, signal: AbortSignal) {
   // This privileged client is only used for the server-owned circuit breaker.
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: block, error: readError } = await supabaseAdmin.from("ai_access_blocks").select("status").or("feature.eq.pico,status.eq.402,status.eq.403").limit(1).maybeSingle();
+  const { data: block, error: readError } = await supabaseAdmin.from("ai_access_blocks").select("status").eq("feature", "pico").maybeSingle();
   if (readError) return { ok: false as const, status: 503, message: "AI access could not be checked. Your draft is unchanged." };
   if (block) {
     const message = block.status === 402
