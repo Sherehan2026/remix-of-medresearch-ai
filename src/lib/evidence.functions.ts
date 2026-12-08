@@ -18,7 +18,7 @@ export const analyzeEvidence = createServerFn({ method: "POST" })
     }
     let authoritative: Awaited<ReturnType<typeof fetchPubMedStudies>>;
     try {
-      authoritative = await fetchPubMedStudies(pubmedIds);
+      authoritative = await fetchPubMedStudies(pubmedIds, getRequest().signal);
     } catch {
       return { ok: false as const, status: 503, message: "PubMed could not independently verify the selected records. No evidence analysis was performed." };
     }
