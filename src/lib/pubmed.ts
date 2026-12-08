@@ -133,7 +133,10 @@ export async function fetchPubMedStudies(ids: string[]): Promise<Study[]> {
       abstract: Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((e) => ({ label: e.getAttribute("Label") ?? "", text: e.textContent?.trim() ?? "" })),
       pubTypes: Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).map((e) => e.textContent ?? ""),
       source: "PubMed" as const, sourceUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, metadataSources: ["PubMed"],
-      sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` }],
+      sourceReferences: [
+        { provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` },
+        ...(doi ? [{ provider: "PubMed" as const, identifierType: "doi" as const, identifier: doi, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` }] : []),
+      ],
       ...(Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).some((e) => Boolean(e.textContent?.trim()))
         ? { abstractSource: { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` } }
         : {}),
