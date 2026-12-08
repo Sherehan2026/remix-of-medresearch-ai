@@ -158,6 +158,11 @@ describe("citation export", () => {
     expect(citation).not.toContain("doi:10.1000/conflicted");
   });
 
+  it("formats structured family/given names as Vancouver family initials", () => {
+    const citation = vancouver({ ...study, authors: ["Smith, John A", "van der Waals, Jan Pieter"] });
+    expect(citation).toContain("Smith JA, van der Waals JP.");
+  });
+
   it("uses the first six authors followed by et al. in Vancouver citations", () => {
     const authors = ["Smith AB", "Jones CD", "Brown EF", "Taylor GH", "Wilson IJ", "Martin KL", "Davis MN"];
     const citation = vancouver({ ...study, authors });
