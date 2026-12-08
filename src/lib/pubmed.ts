@@ -500,6 +500,9 @@ function studyIdentityKeys(study: Study): string[] {
 }
 
 function mergeStudyMetadata(target: Study, incoming: Study): void {
+  // Validate provenance against each record before combining references; a
+  // different record must not retroactively legitimize an orphaned source tag.
+  if (!hasMatchingAbstractSource(target)) delete target.abstractSource;
   if (!target.doi && incoming.doi) target.doi = incoming.doi;
   if (!target.abstract.length && incoming.abstract.length) {
     target.abstract = incoming.abstract;
