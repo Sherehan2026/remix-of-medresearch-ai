@@ -178,6 +178,30 @@ describe("publication identity merging", () => {
     expect(merged[0]?.abstractSource).toEqual(withAbstract.abstractSource);
   });
 
+  it("rejects abstract provenance that is not present in the abstract record's source references", () => {
+    const mismatched = {
+      ...record("123", "10.1000/abstract", "Europe PMC"),
+      abstract: [{ label: "RESULTS", text: "Abstract from Europe PMC" }],
+      sourceReferences: [{ provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123" }],
+      abstractSource: { provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123" },
+    };
+    const merged = mergeStudiesByIdentity([mismatched]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.abstract).toEqual(mismatched.abstract);
+    expect(merged[0]?.abstractSource).toBeUndefined();
+  });
+
+  it("removes stale abstract provenance when a record has no retained abstract", () => {
+    const empty = {
+      ...record("123", "10.1000/abstract", "PubMed"),
+      abstractSource: { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123" },
+      sourceReferences: [{ provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123" }],
+    };
+    const merged = mergeStudiesByIdentity([empty]);
+    expect(merged[0]?.abstract).toEqual([]);
+    expect(merged[0]?.abstractSource).toBeUndefined();
+  });
+
   it("does not invent abstract provenance for legacy records without source references", () => {
     const legacy = { ...record("123"), abstract: [{ label: "", text: "Legacy abstract" }] };
     const merged = mergeStudiesByIdentity([legacy]);
