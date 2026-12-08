@@ -681,6 +681,19 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     for (const key of keys) if (!ambiguousAliases.has(key)) aliases.set(key, canonicalKey);
     for (const key of studyIdentityKeys(target)) if (!ambiguousAliases.has(key)) aliases.set(key, canonicalKey);
   }
+  // Final order-independent quarantine pass: a later metadata merge must
+  // never restore a DOI when any records for this PMID disagree on its value.
+  for (const study of merged.values()) {
+    if (!/^\d+$/.test(study.pmid)) continue;
+    const doiValues = conflictingDoisByPmid.get(study.pmid);
+    const doi = normalizedDoi(study.doi);
+    if (doiValues && doiValues.size > 1 && doiValues.has(doi)) {
+      study.doi = "";
+      if (study.sourceUrl && /^https?:\/\/doi\.org\//i.test(study.sourceUrl)) {
+        study.sourceUrl = "";
+      }
+    }
+  }
   return [...merged.values()];
 }
 
