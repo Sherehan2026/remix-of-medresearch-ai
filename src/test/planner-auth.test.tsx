@@ -52,7 +52,13 @@ afterEach(() => {
 describe("Research Planner account isolation", () => {
   it("ignores a stale initial account lookup and loads only the new account draft", async () => {
     let resolveInitial!: (value: { data: { user: { id: string } }; error: null }) => void;
-    authMock.getUser = () => new Promise((resolve) => { resolveInitial = resolve; });
+    let getUserCalls = 0;
+    authMock.getUser = () => {
+      getUserCalls += 1;
+      return getUserCalls === 1
+        ? new Promise((resolve) => { resolveInitial = resolve; })
+        : Promise.resolve({ data: { user: { id: "account-b" } }, error: null });
+    };
     localStorage.setItem("medresearch.plan.v1.account-a", JSON.stringify({
       p: "Account A population", i: "A intervention", c: "", o: "A outcome", objectives: ["A objective"],
     }));
@@ -78,7 +84,13 @@ describe("Research Planner account isolation", () => {
 
   it("does not show a previous account project list after switching while its request is pending", async () => {
     let resolveAccountA!: (value: { data: Array<{ id: string; title: string; description: string; query: string; created_at: string }>; error: null }) => void;
-    authMock.getUser = () => new Promise(() => {});
+    let getUserCalls = 0;
+    authMock.getUser = () => {
+      getUserCalls += 1;
+      return getUserCalls === 1
+        ? new Promise(() => {})
+        : Promise.resolve({ data: { user: { id: "account-b" } }, error: null });
+    };
     authMock.pendingOrders["account-a"] = new Promise((resolve) => { resolveAccountA = resolve; });
     authMock.projectRows["account-b"] = [{
       id: "project-b", title: "Account B project", description: "MEDRESEARCH_PICO_V1:{}",
