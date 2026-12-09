@@ -369,6 +369,22 @@ describe("Saved PubMed records", () => {
     expect(recovered.doi).toBe("not-a-doi");
   });
 
+  it("does not recover zero-valued PMID or PMCID identifiers from legacy URLs", () => {
+    const zeroPubmedRow = decodeStudy({
+      pmid: null, title: "Invalid zero PMID URL", authors: null, journal: null,
+      publication_year: null, abstract: null, notes: null,
+      url: "https://pubmed.ncbi.nlm.nih.gov/0/",
+    });
+    expect(zeroPubmedRow.pmid).toBe("");
+
+    const zeroPmcRow = decodeStudy({
+      pmid: null, title: "Invalid zero PMCID URL", authors: null, journal: null,
+      publication_year: null, abstract: null, notes: null,
+      url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC0/",
+    });
+    expect(zeroPmcRow.pmid).toBe("");
+  });
+
   it("recovers stable identifiers for legacy rows with a null PMID", () => {
     const doiRow = decodeStudy({
       pmid: null, title: "Legacy DOI row", authors: "Smith AB", journal: "Journal",
