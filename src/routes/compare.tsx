@@ -34,7 +34,7 @@ function Compare() {
   // saved-library update could retain selections if two accounts share a PMID.
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
         setSel([]);
         setAnalysis(null);
       }
