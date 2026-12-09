@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 describe("Crossref publication year validation", () => {
-  it("accepts only four-digit integer publication years", () => {
+  it("accepts only four-digit integer publication years and falls back to the next valid date", () => {
     expect(normalizeCrossrefPublicationYear(2024)).toBe("2024");
     expect(normalizeCrossrefPublicationYear(1000)).toBe("1000");
     expect(normalizeCrossrefPublicationYear(9999)).toBe("9999");
@@ -11,6 +11,9 @@ describe("Crossref publication year validation", () => {
     expect(normalizeCrossrefPublicationYear(20245)).toBe("");
     expect(normalizeCrossrefPublicationYear("2024")).toBe("");
     expect(normalizeCrossrefPublicationYear(null)).toBe("");
+    expect(normalizeCrossrefPublicationYear(0, 2024, 2023)).toBe("2024");
+    expect(normalizeCrossrefPublicationYear("2024", 999, 2022)).toBe("2022");
+    expect(normalizeCrossrefPublicationYear(null, "2024", 20245)).toBe("");
   });
 });
 
