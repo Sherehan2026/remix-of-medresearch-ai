@@ -765,7 +765,7 @@ describe("publication identity merging", () => {
       { ...record("654321", "10.1000/second"), sourceReferences: [reference("PMC7654321")] },
       record("PMCID:PMC7654321", "", "Europe PMC"),
     ]);
-    expect(merged.filter((study) => /^[1-9]\\d*$/.test(study.pmid))).toHaveLength(2);
+    expect(merged.filter((study) => /^[1-9]\d*$/.test(study.pmid))).toHaveLength(2);
     expect(merged.find((study) => study.pmid === "123456")?.metadataSources).not.toContain("Europe PMC");
     expect(merged.find((study) => study.pmid === "654321")?.metadataSources).not.toContain("Europe PMC");
   });
