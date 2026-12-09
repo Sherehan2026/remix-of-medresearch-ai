@@ -371,6 +371,13 @@ export function hasValidCrossrefWorkIdentity(record: Pick<CrossrefRecord, "DOI">
   return typeof record.DOI === "string" && isValidNormalizedDoi(normalizedDoi(record.DOI));
 }
 
+/** Crossref publication dates are accepted only as valid four-digit integer years. */
+export function normalizeCrossrefPublicationYear(value: unknown): string {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1000 && value <= 9999
+    ? String(value)
+    : "";
+}
+
 export type OpenAlexRecord = {
   id?: string;
   doi?: string;
@@ -492,7 +499,7 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
       return {
         pmid: "DOI:" + doi, title: String(r.title?.[0] ?? ""), authors,
         journal: String(r["container-title"]?.[0] ?? ""), journalFull: String(r["container-title"]?.[0] ?? ""),
-        year: String(dateParts[0] ?? ""), volume: String(r.volume ?? ""), issue: String(r.issue ?? ""),
+        year: normalizeCrossrefPublicationYear(dateParts[0]), volume: String(r.volume ?? ""), issue: String(r.issue ?? ""),
         pages: String(r.page ?? r["article-number"] ?? ""), doi,
         abstract: abstract ? [{ label: "", text: abstract }] : [],
         pubTypes: [String(r.type ?? "journal-article")], source: "Crossref" as const,
