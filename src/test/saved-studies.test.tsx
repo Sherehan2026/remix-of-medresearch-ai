@@ -173,6 +173,9 @@ describe("Saved PubMed records", () => {
   it("rejects malformed or missing stable identifiers before persistence", async () => {
     await expect(toggleSaved({ ...study, pmid: "" })).rejects.toThrow("valid stable source identifier");
     await expect(toggleSaved({ ...study, pmid: "https://untrusted.example/fake" })).rejects.toThrow("valid stable source identifier");
+    await expect(toggleSaved({ ...study, pmid: "0" })).rejects.toThrow("valid stable source identifier");
+    await expect(toggleSaved({ ...study, pmid: "PMCID:PMC0" })).rejects.toThrow("valid stable source identifier");
+    await expect(toggleSaved({ ...study, pmid: "OPENALEX:W0" })).rejects.toThrow("valid stable source identifier");
     expect(mockState.insertCallCount).toBe(0);
     expect(mockState.rows).toHaveLength(0);
   });
