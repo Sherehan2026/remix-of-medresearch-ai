@@ -369,21 +369,29 @@ export type OpenAlexRecord = {
 };
 
 export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
-  if (!r.title || !hasEuropePmcSourceIdentity(r)) return null;
-  const rawDoi = String(r.doi ?? "").replace(/^https?:\/\/doi\.org\//i, "");
+  const title = typeof r.title === "string" ? r.title.trim() : "";
+  if (!title || !hasEuropePmcSourceIdentity(r)) return null;
+  const safeField = (value: unknown): string => {
+    if (typeof value !== "string" && typeof value !== "number") return "";
+    const normalized = String(value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    return normalized.length > 120 ? "" : normalized;
+  };
+  const rawDoi = typeof r.doi === "string" ? r.doi.replace(/^https?:\/\/doi\.org\//i, "") : "";
   const doi = isValidNormalizedDoi(normalizedDoi(rawDoi)) ? normalizedDoi(rawDoi) : "";
   const pmid = typeof r.pmid === "string" && /^\d+$/.test(r.pmid.trim()) ? r.pmid.trim() : "";
   const pmcid = typeof r.pmcid === "string" && /^PMC\d+$/i.test(normalizedPmcid(r.pmcid)) ? normalizedPmcid(r.pmcid) : "";
-  const hasProviderRecordId = typeof r.source === "string" && Boolean(r.source.trim())
-    && typeof r.id === "string" && Boolean(r.id.trim());
-  const recordId = pmid ? pmid : pmcid ? "PMCID:" + pmcid : doi ? "DOI:" + doi : "EUROPEPMC:" + String(r.source).trim() + ":" + String(r.id).trim();
-  const recordUrl = pmid ? "https://europepmc.org/article/MED/" + pmid : pmcid ? "https://europepmc.org/article/PMC/" + pmcid : doi ? buildDoiResolverUrl(doi) : "https://europepmc.org/article/" + encodeURIComponent(String(r.source).trim()) + "/" + encodeURIComponent(String(r.id).trim());
+  const source = safeField(r.source);
+  const providerId = safeField(r.id);
+  const hasProviderRecordId = Boolean(source && providerId);
+  const recordId = pmid ? pmid : pmcid ? "PMCID:" + pmcid : doi ? "DOI:" + doi : "EUROPEPMC:" + source + ":" + providerId;
+  const providerRecordUrl = "https://europepmc.org/article/" + encodeURIComponent(source) + "/" + encodeURIComponent(providerId);
+  const recordUrl = pmid ? "https://europepmc.org/article/MED/" + pmid : pmcid ? "https://europepmc.org/article/PMC/" + pmcid : doi ? buildDoiResolverUrl(doi) : providerRecordUrl;
   const sourceReferences: SourceReference[] = [
     ...(hasProviderRecordId ? [{
       provider: "Europe PMC" as const,
       identifierType: "europepmc" as const,
-      identifier: String(r.source).trim() + ":" + String(r.id).trim(),
-      recordUrl: "https://europepmc.org/article/" + encodeURIComponent(String(r.source).trim()) + "/" + encodeURIComponent(String(r.id).trim()),
+      identifier: source + ":" + providerId,
+      recordUrl: providerRecordUrl,
     }] : []),
     ...(pmid ? [{
       provider: "Europe PMC" as const,
@@ -405,17 +413,29 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
     }] : []),
   ];
   const verifiedAbstractSource = sourceReferences.find((reference) => Boolean(verifiedSourceRecordUrl(reference)));
+  const authorString = typeof r.authorString === "string" ? r.authorString : "";
+  const rawYear = typeof r.firstPublicationDate === "string" || typeof r.firstPublicationDate === "number"
+    ? String(r.firstPublicationDate)
+    : safeField(r.journalInfo?.yearOfPublication);
+  const yearMatch = rawYear.match(/^(\d{4})(?:-|$)/);
+  const year = yearMatch && Number(yearMatch[1]) >= 1000 && Number(yearMatch[1]) <= 9999 ? yearMatch[1] : "";
+  const abstractText = typeof r.abstractText === "string"
+    ? r.abstractText.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
+    : "";
+  const pubTypes = Array.isArray(r.pubTypeList?.pubType)
+    ? r.pubTypeList.pubType.filter((value): value is string => typeof value === "string" && Boolean(value.trim())).map((value) => value.trim())
+    : [];
   return {
-    pmid: recordId, title: String(r.title), authors: String(r.authorString ?? "").split(", ").filter(Boolean),
-    journal: String(r.journalInfo?.journal?.medlineAbbreviation ?? r.journalTitle ?? ""),
-    journalFull: String(r.journalTitle ?? r.journalInfo?.journal?.title ?? ""),
-    year: String(r.firstPublicationDate ?? r.journalInfo?.yearOfPublication ?? "").slice(0, 4),
-    volume: String(r.journalInfo?.volume ?? ""), issue: String(r.journalInfo?.issue ?? ""),
-    pages: String(r.pageInfo ?? ""), doi,
-    abstract: r.abstractText ? [{ label: "", text: String(r.abstractText).replace(/<[^>]*>/g, " ") }] : [],
-    pubTypes: (r.pubTypeList?.pubType ?? []).map((p) => String(p)),
+    pmid: recordId, title, authors: authorString.split(",").map((author) => author.trim()).filter(Boolean),
+    journal: safeField(r.journalInfo?.journal?.medlineAbbreviation) || safeField(r.journalTitle),
+    journalFull: safeField(r.journalTitle) || safeField(r.journalInfo?.journal?.title),
+    year,
+    volume: safeField(r.journalInfo?.volume), issue: safeField(r.journalInfo?.issue),
+    pages: safeField(r.pageInfo), doi,
+    abstract: abstractText ? [{ label: "", text: abstractText }] : [],
+    pubTypes,
     source: "Europe PMC" as const, sourceUrl: recordUrl, metadataSources: ["Europe PMC"], sourceReferences,
-    ...(r.abstractText && verifiedAbstractSource ? { abstractSource: verifiedAbstractSource } : {}),
+    ...(abstractText && verifiedAbstractSource ? { abstractSource: verifiedAbstractSource } : {}),
   };
 }
 
