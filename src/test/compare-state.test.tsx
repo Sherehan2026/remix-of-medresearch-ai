@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ComponentType, ReactElement, ReactNode } from "react";
+import type { ComponentProps, ComponentType, ReactElement, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Route } from "@/routes/compare";
 import type { Study } from "@/lib/pubmed";
@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: { component: () => ReactElement }) => options,
-  Link: ({ children, to, ...props }: { children: ReactNode; to: string; [key: string]: unknown }) => <a href={to} {...props}>{children}</a>,
+  Link: ({ children, to, ...props }: ComponentProps<"a"> & { to: string }) => <a href={to} {...props}>{children}</a>,
 }));
 vi.mock("@/lib/library", () => ({ useSaved: () => state.saved }));
 vi.mock("@/integrations/supabase/client", () => ({
@@ -26,7 +26,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 vi.mock("@/lib/pubmed", () => ({ studyIdentifierLabel: (study: { pmid: string }) => study.pmid }));
 vi.mock("@/components/AppShell", () => ({ PageHeader: ({ title }: { title: string }) => <h1>{title}</h1> }));
-vi.mock("@/components/ui/button", () => ({ Button: ({ children, ...props }: { children: ReactNode; [key: string]: unknown }) => <button {...props}>{children}</button> }));
+vi.mock("@/components/ui/button", () => ({ Button: ({ children, ...props }: ComponentProps<"button">) => <button {...props}>{children}</button> }));
 vi.mock("@/components/EvidenceAnalysis", () => ({
   EvidenceAnalysis: ({ onAnalysis }: { onAnalysis: (value: never) => void }) => (
     <button onClick={() => onAnalysis({ kind: "ai-interpretation", publishedEvidence: false } as never)}>Set test analysis</button>
@@ -40,7 +40,7 @@ vi.mock("@/components/MetaAnalysisWorkbench", () => ({ MetaAnalysisWorkbench: ()
 const studies = [
   { pmid: "101", title: "Study One", year: "2024" },
   { pmid: "202", title: "Study Two", year: "2023" },
-] as Study[];
+] as unknown as Study[];
 
 function CompareComponent(): ReactElement {
   const Component = (Route as unknown as { component: ComponentType }).component;
