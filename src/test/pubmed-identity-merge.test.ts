@@ -17,6 +17,8 @@ describe("Crossref publication year validation", () => {
 describe("OpenAlex and Crossref source identity requirements", () => {
   it("accepts only canonical OpenAlex work identifiers", () => {
     expect(hasValidOpenAlexWorkIdentity({ id: "https://openalex.org/W1234567890" })).toBe(true);
+    expect(hasValidOpenAlexWorkIdentity({ id: "https://openalex.org/W0" })).toBe(false);
+    expect(hasValidOpenAlexWorkIdentity({ id: "https://openalex.org/W0001" })).toBe(false);
     expect(hasValidOpenAlexWorkIdentity({ id: "https://openalex.org/W1234567890/" })).toBe(false);
     expect(hasValidOpenAlexWorkIdentity({ id: "https://evil.example/W1234567890" })).toBe(false);
     expect(hasValidOpenAlexWorkIdentity({ id: "W1234567890" })).toBe(false);
