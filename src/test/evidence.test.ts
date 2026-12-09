@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evidenceInputSchema, hasVerifiableAbstract, matchesAuthoritativePubMedStudy, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
+import { evidenceInputSchema, hasVerifiableAbstract, matchesAuthoritativePubMedStudy, retainAvailableComparisonSelections, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
 import type { Study } from "@/lib/pubmed";
 
 function required<T>(value: T | undefined): T {
@@ -114,6 +114,9 @@ describe("Evidence safeguards", () => {
   it("rejects unresolved publication identities from evidence analysis", () => {
     const unresolved = { ...studies[0], identityStatus: "unresolved" as const };
     expect(evidenceInputSchema.safeParse({ studies: [unresolved, studies[1]] }).success).toBe(false);
+  });
+  it("removes selections for studies no longer in the current saved library", () => {
+    expect(retainAvailableComparisonSelections(["101", "202", "303"], ["202", "404"])).toEqual(["202"]);
   });
   it("does not replace existing selections when a fifth study is selected", () => {
     expect(toggleComparisonSelection(["1", "2", "3", "4"], "5")).toEqual(["1", "2", "3", "4"]);
