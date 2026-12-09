@@ -719,7 +719,7 @@ describe("publication identity merging", () => {
       record("123", doi),
       record("DOI:" + doi, doi),
     ]);
-    expect(merged).toHaveLength(2);
+    expect(merged).toHaveLength(1);
     expect(merged.find((study) => study.pmid === "123")?.metadataSources).toEqual(
       expect.arrayContaining(["PubMed", "Crossref"]),
     );
