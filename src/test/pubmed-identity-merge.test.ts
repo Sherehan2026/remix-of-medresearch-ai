@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 describe("OpenAlex and Crossref source identity requirements", () => {
   it("accepts only canonical OpenAlex work identifiers", () => {
@@ -16,6 +16,69 @@ describe("OpenAlex and Crossref source identity requirements", () => {
     expect(hasValidCrossrefWorkIdentity({ DOI: "not-a-doi" })).toBe(false);
     expect(hasValidCrossrefWorkIdentity({ DOI: "" })).toBe(false);
     expect(hasValidCrossrefWorkIdentity({})).toBe(false);
+  });
+});
+
+describe("OpenAlex full record mapping", () => {
+  it("maps a canonical work and preserves only validated secondary identifiers", () => {
+    const study = mapOpenAlexRecord({
+      id: "https://openalex.org/W1234567890",
+      title: "Example OpenAlex study",
+      doi: "https://doi.org/10.1000/example",
+      ids: {
+        pmid: "https://pubmed.ncbi.nlm.nih.gov/12345/",
+        pmcid: "PMC67890",
+      },
+      publication_year: 2024,
+      authorships: [{ author: { display_name: "Example Author" } }],
+      abstract_inverted_index: { Retrieved: [0], abstract: [1], text: [2] },
+      type: "article",
+    });
+
+    expect(study).not.toBeNull();
+    expect(study?.pmid).toBe("12345");
+    expect(study?.doi).toBe("10.1000/example");
+    expect(study?.abstract).toEqual([{ label: "", text: "Retrieved abstract text" }]);
+    expect(study?.sourceReferences).toEqual(expect.arrayContaining([
+      expect.objectContaining({ identifierType: "openalex", identifier: "https://openalex.org/W1234567890" }),
+      expect.objectContaining({ identifierType: "pmid", identifier: "12345" }),
+      expect.objectContaining({ identifierType: "pmcid", identifier: "PMC67890" }),
+      expect.objectContaining({ identifierType: "doi", identifier: "10.1000/example" }),
+    ]));
+    expect(study?.abstractSource).toEqual(expect.objectContaining({
+      provider: "OpenAlex",
+      identifierType: "openalex",
+      identifier: "https://openalex.org/W1234567890",
+    }));
+  });
+
+  it("does not promote malformed secondary identifiers into PMID, PMCID, or DOI identities", () => {
+    const study = mapOpenAlexRecord({
+      id: "https://openalex.org/W1234567890",
+      title: "OpenAlex-only study",
+      doi: "not-a-doi",
+      ids: { pmid: "12x45", pmcid: "PMCabc" },
+    });
+
+    expect(study).not.toBeNull();
+    expect(study?.pmid).toBe("OPENALEX:W1234567890");
+    expect(study?.doi).toBe("");
+    expect(study?.sourceReferences).toEqual([
+      expect.objectContaining({
+        provider: "OpenAlex",
+        identifierType: "openalex",
+        identifier: "https://openalex.org/W1234567890",
+        recordUrl: "https://openalex.org/W1234567890",
+      }),
+    ]);
+    expect(study?.abstractSource).toBeUndefined();
+  });
+
+  it("rejects a record without a canonical OpenAlex work identity", () => {
+    expect(mapOpenAlexRecord({
+      id: "https://attacker.example/W1234567890",
+      title: "Untrusted record",
+    })).toBeNull();
   });
 });
 
