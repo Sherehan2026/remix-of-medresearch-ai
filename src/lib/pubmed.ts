@@ -307,6 +307,10 @@ export async function fetchEuropePmcWithRetry(
   throw new Error("Europe PMC search failed after retries.");
 }
 
+export function hasEuropePmcSourceIdentity(record: Pick<EuropePmcRecord, "pmid" | "doi" | "pmcid" | "source" | "id">): boolean {
+  return Boolean(record.pmid || record.doi || record.pmcid || (record.source && record.id));
+}
+
 type EuropePmcRecord = {
   title?: string;
   pmid?: string;
@@ -358,7 +362,7 @@ async function searchEuropePmc(term: string, start: number, max: number) {
   const data = (await res.json()) as { resultList?: { result?: EuropePmcRecord[] }; hitCount?: number };
   const rawRecords: EuropePmcRecord[] = data.resultList?.result ?? [];
   const studies: Study[] = rawRecords
-    .filter((r) => r.title && (r.pmid || r.doi || r.pmcid || r.id))
+    .filter((r) => r.title && hasEuropePmcSourceIdentity(r))
     .map((r) => {
       const doi = String(r.doi ?? "").replace(/^https?:\/\/doi\.org\//i, "");
       const recordId = r.pmid ? String(r.pmid) : r.pmcid ? "PMCID:" + String(r.pmcid) : doi ? "DOI:" + doi.toLowerCase() : "EUROPEPMC:" + String(r.source ?? "EXT") + ":" + String(r.id);
