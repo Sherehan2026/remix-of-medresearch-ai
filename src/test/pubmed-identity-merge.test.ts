@@ -84,10 +84,10 @@ describe("OpenAlex full record mapping", () => {
       id: "https://openalex.org/W1234567890",
       title: "  Verified title  ",
       publication_year: 20245,
-      primary_location: { source: { display_name: { name: "Not a journal string" }, host_organization_name: "  Verified journal  " } },
-      biblio: { volume: { value: "bad" }, issue: ["bad"], first_page: 12 },
-      type: { label: "Not a publication type" },
-      authorships: [{ author: { display_name: "  Example Author  " } }, { author: { display_name: 123 } }],
+      primary_location: { source: { display_name: { name: "Not a journal string" } as unknown as string, host_organization_name: "  Verified journal  " } },
+      biblio: { volume: { value: "bad" } as unknown as string, issue: ["bad"] as unknown as string, first_page: 12 as unknown as string },
+      type: { label: "Not a publication type" } as unknown as string,
+      authorships: [{ author: { display_name: "  Example Author  " } }, { author: { display_name: 123 as unknown as string } }],
     });
     expect(study).not.toBeNull();
     expect(study?.title).toBe("Verified title");
