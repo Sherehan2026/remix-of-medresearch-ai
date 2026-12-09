@@ -68,6 +68,19 @@ function isStudyRecord(value: unknown): value is Study {
   if (record["sourceReferences"] !== undefined
     && (!Array.isArray(record["sourceReferences"]) || !record["sourceReferences"].every(isSourceReference))) return false;
   if (record["abstractSource"] !== undefined && !isSourceReference(record["abstractSource"])) return false;
+  if (record["abstractSource"] !== undefined) {
+    const abstractSource = record["abstractSource"] as Record<string, unknown>;
+    const hasMatchingSourceReference = Array.isArray(record["sourceReferences"])
+      && record["sourceReferences"].some((item) => {
+        if (!item || typeof item !== "object") return false;
+        const reference = item as Record<string, unknown>;
+        return reference["provider"] === abstractSource["provider"]
+          && reference["identifierType"] === abstractSource["identifierType"]
+          && reference["identifier"] === abstractSource["identifier"]
+          && reference["recordUrl"] === abstractSource["recordUrl"];
+      });
+    if (!hasMatchingSourceReference) return false;
+  }
   if (record["identityStatus"] !== undefined && record["identityStatus"] !== "unresolved") return false;
   return true;
 }
