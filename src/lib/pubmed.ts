@@ -444,9 +444,9 @@ async function searchCrossref(term: string, start: number, max: number) {
         pages: String(r.page ?? r["article-number"] ?? ""), doi,
         abstract: abstract ? [{ label: "", text: abstract }] : [],
         pubTypes: [String(r.type ?? "journal-article")], source: "Crossref" as const,
-        sourceUrl: String(r.URL ?? (buildDoiResolverUrl(doi))), metadataSources: ["Crossref"],
-        sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: doi, recordUrl: String(r.URL ?? buildDoiResolverUrl(doi)) }],
-        ...(abstract ? { abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: doi, recordUrl: String(r.URL ?? buildDoiResolverUrl(doi)) } } : {}),
+        sourceUrl: buildDoiResolverUrl(doi), metadataSources: ["Crossref"],
+        sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: doi, recordUrl: buildDoiResolverUrl(doi) }],
+        ...(abstract ? { abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: doi, recordUrl: buildDoiResolverUrl(doi) } } : {}),
       };
     });
   return { total: Number(data?.message?.["total-results"] ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
