@@ -370,10 +370,10 @@ type OpenAlexRecord = {
 
 export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
   if (!r.title || !hasEuropePmcSourceIdentity(r)) return null;
-  const rawDoi = String(r.doi ?? "").replace(/^https?:\\/\\/doi\\.org\\//i, "");
+  const rawDoi = String(r.doi ?? "").replace(/^https?:\/\/doi\.org\//i, "");
   const doi = isValidNormalizedDoi(normalizedDoi(rawDoi)) ? normalizedDoi(rawDoi) : "";
-  const pmid = typeof r.pmid === "string" && /^\\d+$/.test(r.pmid.trim()) ? r.pmid.trim() : "";
-  const pmcid = typeof r.pmcid === "string" && /^PMC\\d+$/i.test(normalizedPmcid(r.pmcid)) ? normalizedPmcid(r.pmcid) : "";
+  const pmid = typeof r.pmid === "string" && /^\d+$/.test(r.pmid.trim()) ? r.pmid.trim() : "";
+  const pmcid = typeof r.pmcid === "string" && /^PMC\d+$/i.test(normalizedPmcid(r.pmcid)) ? normalizedPmcid(r.pmcid) : "";
   const hasProviderRecordId = typeof r.source === "string" && Boolean(r.source.trim())
     && typeof r.id === "string" && Boolean(r.id.trim());
   const recordId = pmid ? pmid : pmcid ? "PMCID:" + pmcid : doi ? "DOI:" + doi : "EUROPEPMC:" + String(r.source).trim() + ":" + String(r.id).trim();
