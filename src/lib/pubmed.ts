@@ -342,6 +342,14 @@ type CrossrefRecord = {
   type?: string;
   URL?: string;
 };
+export function hasValidOpenAlexWorkIdentity(record: Pick<OpenAlexRecord, "id">): boolean {
+  return typeof record.id === "string" && /^https:\/\/openalex\.org\/W\d+$/i.test(record.id);
+}
+
+export function hasValidCrossrefWorkIdentity(record: Pick<CrossrefRecord, "DOI">): boolean {
+  return typeof record.DOI === "string" && isValidNormalizedDoi(normalizedDoi(record.DOI));
+}
+
 type OpenAlexRecord = {
   id?: string;
   doi?: string;
@@ -423,7 +431,7 @@ async function searchCrossref(term: string, start: number, max: number) {
   const data = (await res.json()) as { message?: { items?: CrossrefRecord[]; "total-results"?: number } };
   const rawRecords: CrossrefRecord[] = data.message?.items ?? [];
   const studies: Study[] = rawRecords
-    .filter((r) => r.DOI && Array.isArray(r.title) && r.title[0])
+    .filter((r) => hasValidCrossrefWorkIdentity(r) && Array.isArray(r.title) && r.title[0])
     .map((r) => {
       const doi = String(r.DOI).toLowerCase();
       const authors = (r.author ?? []).map((a) => a.family && a.given ? `${a.family}, ${a.given}` : String(a.family ?? a.given ?? "")).filter(Boolean);
@@ -452,7 +460,7 @@ async function searchOpenAlex(term: string, start: number, max: number) {
   const data = (await res.json()) as { results?: OpenAlexRecord[]; meta?: { count?: number } };
   const rawRecords: OpenAlexRecord[] = data.results ?? [];
   const studies: Study[] = rawRecords
-    .filter((r) => r.title && (r.ids?.pmid || r.ids?.pmcid || r.doi || r.id))
+    .filter((r) => r.title && hasValidOpenAlexWorkIdentity(r))
     .map((r) => {
       const authors = (r.authorships ?? []).map((a) => a.author?.display_name).filter((name): name is string => typeof name === "string" && name.length > 0);
       const inverted = r.abstract_inverted_index;
