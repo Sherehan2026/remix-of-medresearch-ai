@@ -170,6 +170,13 @@ describe("Saved PubMed records", () => {
     expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
   });
 
+  it("rejects unresolved identity records at the persistence boundary", async () => {
+    await expect(toggleSaved({ ...study, pmid: "OPENALEX:W123456789", identityStatus: "unresolved" }))
+      .rejects.toThrow("cannot be saved as a verified study");
+    expect(mockState.insertCallCount).toBe(0);
+    expect(mockState.rows).toHaveLength(0);
+  });
+
   it("saves and unsaves the exact study in the authenticated Supabase library", async () => {
     render(<><StudyCard s={study} /><SavedReadback /></>);
     await waitFor(() => expect(screen.getByTestId("saved-pmids")).toBeInTheDocument());
