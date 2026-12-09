@@ -1061,7 +1061,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       matches = matches.filter((match) => !conflictingMatches.has(match));
     }
 
-    let canonicalKey = matches[0] ?? incoming.pmid;
+    let canonicalKey = matches[0] ?? keys[0] ?? incoming.pmid;
     let target = matches.length ? merged.get(canonicalKey) : undefined;
 
     for (const duplicateKey of matches.slice(1)) {
@@ -1074,7 +1074,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     }
 
     if (target) mergeStudyMetadata(target, incoming);
-    else { target = incoming; canonicalKey = incoming.pmid; }
+    else { target = incoming; canonicalKey = keys[0] ?? incoming.pmid; }
     const resolvedTarget: Study = target ?? incoming;
 
     // Metadata merging must not re-introduce a DOI that was quarantined above.
