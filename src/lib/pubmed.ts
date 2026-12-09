@@ -463,6 +463,35 @@ async function searchCrossref(term: string, start: number, max: number) {
   return { total: Number(data?.message?.["total-results"] ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
 }
 
+/**
+ * Reconstruct an OpenAlex abstract only when every token position is present
+ * exactly once. Gaps or collisions make the original word order unverifiable,
+ * so return an empty string rather than silently shifting or overwriting words.
+ */
+export function reconstructOpenAlexAbstract(
+  inverted: Record<string, number[]> | undefined,
+): string {
+  if (!inverted || typeof inverted !== "object" || Array.isArray(inverted)) return "";
+  const tokens = new Map<number, string>();
+  let maxPosition = -1;
+  for (const [word, positions] of Object.entries(inverted)) {
+    if (!word.trim() || !Array.isArray(positions) || positions.length === 0) return "";
+    for (const position of positions) {
+      if (!Number.isSafeInteger(position) || position < 0 || position > 100_000 || tokens.has(position)) return "";
+      tokens.set(position, word);
+      maxPosition = Math.max(maxPosition, position);
+    }
+  }
+  if (maxPosition < 0 || tokens.size !== maxPosition + 1) return "";
+  const words: string[] = [];
+  for (let position = 0; position <= maxPosition; position++) {
+    const word = tokens.get(position);
+    if (word === undefined) return "";
+    words.push(word);
+  }
+  return words.join(" ");
+}
+
 export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
   const openAlexId = typeof r.id === "string" ? r.id.trim() : "";
   if (!r.title || !hasValidOpenAlexWorkIdentity({ id: openAlexId })) return null;
@@ -479,18 +508,7 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
 
   const authors = (r.authorships ?? []).map((a) => a.author?.display_name)
     .filter((name): name is string => typeof name === "string" && name.length > 0);
-  const inverted = r.abstract_inverted_index;
-  let abstractText = "";
-  if (inverted && typeof inverted === "object") {
-    const words: string[] = [];
-    for (const [word, positions] of Object.entries(inverted) as [string, number[]][]) {
-      if (!Array.isArray(positions)) continue;
-      for (const position of positions) {
-        if (Number.isInteger(position) && position >= 0) words[position] = word;
-      }
-    }
-    abstractText = words.filter(Boolean).join(" ");
-  }
+  const abstractText = reconstructOpenAlexAbstract(r.abstract_inverted_index);
   const journal = String(r.primary_location?.source?.display_name ?? r.primary_location?.source?.host_organization_name ?? "");
   const sourceReferences: SourceReference[] = [
     { provider: "OpenAlex", identifierType: "openalex", identifier: openAlexId, recordUrl: openAlexId },
