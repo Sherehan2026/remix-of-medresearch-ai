@@ -3,8 +3,9 @@ import { fetchPubMedStudies, searchStudies } from "@/lib/pubmed";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
 
-
+describe("unified literature search cancellation", () => {
   it("stops the unified search when its caller aborts an in-flight provider request", async () => {
     const controller = new AbortController();
     const providerSignals: AbortSignal[] = [];
@@ -44,7 +45,6 @@ afterEach(() => {
     await expect(searchStudies("malaria", 0, 10, controller.signal)).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();
   });
-
 });
 
 describe("PubMed detail request cancellation", () => {
