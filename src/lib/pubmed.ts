@@ -494,8 +494,14 @@ export function reconstructOpenAlexAbstract(
 
 export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
   const openAlexId = typeof r.id === "string" ? r.id.trim() : "";
-  if (!r.title || !hasValidOpenAlexWorkIdentity({ id: openAlexId })) return null;
+  const title = typeof r.title === "string" ? r.title.trim() : "";
+  if (!title || !hasValidOpenAlexWorkIdentity({ id: openAlexId })) return null;
 
+  const safeText = (value: unknown): string => {
+    if (typeof value !== "string" && typeof value !== "number") return "";
+    const normalized = String(value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    return normalized.length > 120 ? "" : normalized;
+  };
   const rawPmidValue = typeof r.ids?.pmid === "string" ? r.ids.pmid.trim() : "";
   const rawPmid = /^\d+$/.test(rawPmidValue)
     ? rawPmidValue
@@ -506,10 +512,19 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
   const doi = isValidNormalizedDoi(rawDoi) ? rawDoi : "";
   const pmid = rawPmid || (pmcid ? "PMCID:" + pmcid : doi ? "DOI:" + doi : "OPENALEX:" + openAlexId.split("/").pop());
 
-  const authors = (r.authorships ?? []).map((a) => a.author?.display_name)
-    .filter((name): name is string => typeof name === "string" && name.length > 0);
+  const authors = (Array.isArray(r.authorships) ? r.authorships : [])
+    .map((a) => a && typeof a === "object" ? a.author?.display_name : undefined)
+    .filter((name): name is string => typeof name === "string" && Boolean(name.trim()));
   const abstractText = reconstructOpenAlexAbstract(r.abstract_inverted_index);
-  const journal = String(r.primary_location?.source?.display_name ?? r.primary_location?.source?.host_organization_name ?? "");
+  const journal = safeText(r.primary_location?.source?.display_name)
+    || safeText(r.primary_location?.source?.host_organization_name);
+  const rawYear = r.publication_year;
+  const year = typeof rawYear === "number" && Number.isInteger(rawYear) && rawYear >= 1000 && rawYear <= 9999
+    ? String(rawYear) : "";
+  const volume = safeText(r.biblio?.volume);
+  const issue = safeText(r.biblio?.issue);
+  const pages = safeText(r.biblio?.first_page);
+  const pubType = safeText(r.type) || "Article";
   const sourceReferences: SourceReference[] = [
     { provider: "OpenAlex", identifierType: "openalex", identifier: openAlexId, recordUrl: openAlexId },
     ...(rawPmid ? [{ provider: "OpenAlex" as const, identifierType: "pmid" as const, identifier: rawPmid, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" }] : []),
@@ -518,11 +533,10 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
   ];
   const openAlexReference = sourceReferences[0];
   return {
-    pmid, title: String(r.title), authors, journal, journalFull: journal,
-    year: String(r.publication_year ?? ""), volume: String(r.biblio?.volume ?? ""),
-    issue: String(r.biblio?.issue ?? ""), pages: String(r.biblio?.first_page ?? ""),
+    pmid, title, authors, journal, journalFull: journal,
+    year, volume, issue, pages,
     doi, abstract: abstractText ? [{ label: "", text: abstractText }] : [],
-    pubTypes: [String(r.type ?? "Article")],
+    pubTypes: [pubType],
     source: "OpenAlex" as const,
     sourceUrl: rawPmid ? "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" : doi ? buildDoiResolverUrl(doi) : openAlexId,
     metadataSources: ["OpenAlex"], sourceReferences,
