@@ -44,10 +44,10 @@ type SavedStudyRow = { pmid: string | null; title: string; authors: string | nul
 
 function isStableStudyIdentifier(value: string): boolean {
   const id = value.trim();
-  return /^\\d+$/.test(id)
-    || /^PMCID:PMC\\d+$/i.test(id)
-    || /^DOI:10\\.\\d{4,9}\\/\\S+$/i.test(id)
-    || /^OPENALEX:W\\d+$/i.test(id)
+  return /^\d+$/.test(id)
+    || /^PMCID:PMC\d+$/i.test(id)
+    || /^DOI:10\.\d{4,9}\/\S+$/i.test(id)
+    || /^OPENALEX:W\d+$/i.test(id)
     || /^EUROPEPMC:[A-Z0-9_-]+:[A-Z0-9._:-]+$/i.test(id);
 }
 
