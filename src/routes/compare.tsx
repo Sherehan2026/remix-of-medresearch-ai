@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSaved } from "@/lib/library";
 import { studyIdentifierLabel } from "@/lib/pubmed";
 import { PageHeader } from "@/components/AppShell";
@@ -28,6 +28,15 @@ function Compare() {
   const [sel, setSel] = useState<string[]>([]);
   const [step, setStep] = useState<"characteristics" | "data" | "eligibility" | "results">("characteristics");
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
+
+  // Keep comparison selections scoped to the current saved library. This also
+  // prevents stale selections from a previous account surviving an auth change.
+  useEffect(() => {
+    const savedIds = new Set(saved.map((study) => study.pmid));
+    setSel((current) => current.filter((id) => savedIds.has(id)));
+    setAnalysis(null);
+  }, [saved]);
+
   const chosen = saved.filter((s) => sel.includes(s.pmid) && s.identityStatus !== "unresolved");
   const toggle = (id: string) => { setSel((c) => toggleComparisonSelection(c, id)); setAnalysis(null); };
   return (
