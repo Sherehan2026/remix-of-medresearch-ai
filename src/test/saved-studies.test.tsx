@@ -55,20 +55,20 @@ describe("Saved PubMed records", () => {
   });
 
   it("keeps account changes synchronized while the saved route is unmounted", async () => {
-    mockState.rows = [{ pmid: "first-account-study", title: "First account", authors: "A", journal: "J", publication_year: "2020", abstract: null, notes: null, user_id: "test-user" }];
+    mockState.rows = [{ pmid: "11111111", title: "First account", authors: "A", journal: "J", publication_year: "2020", abstract: null, notes: null, user_id: "test-user" }];
     const firstMount = render(<SavedReadback />);
     // Earlier tests may have already loaded the module-level cache. Simulate
     // the auth event that invalidates it and starts a fresh account load.
     act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "test-user" } }); });
-    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("first-account-study"));
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("11111111"));
     firstMount.unmount();
     expect(mockState.authActiveCount).toBe(1);
     mockState.authUserId = "second-user";
-    mockState.rows = [{ pmid: "second-account-study", title: "Second account", authors: "B", journal: "J", publication_year: "2021", abstract: null, notes: null, user_id: "second-user" }];
+    mockState.rows = [{ pmid: "22222222", title: "Second account", authors: "B", journal: "J", publication_year: "2021", abstract: null, notes: null, user_id: "second-user" }];
     act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "second-user" } }); });
     render(<SavedReadback />);
-    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("second-account-study"));
-    expect(screen.getByTestId("saved-pmids")).not.toHaveTextContent("first-account-study");
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("22222222"));
+    expect(screen.getByTestId("saved-pmids")).not.toHaveTextContent("11111111");
   });
 
   it("ignores a pending library response after sign-out", async () => {
@@ -95,15 +95,15 @@ describe("Saved PubMed records", () => {
     act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "test-user" } }); });
     await waitFor(() => expect(mockState.orderCallCount).toBeGreaterThan(0));
     mockState.authUserId = "second-user";
-    mockState.rows = [{ pmid: "second-user-study", title: "Second account", authors: "B", journal: "J", publication_year: "2021", abstract: null, notes: null, user_id: "second-user" }];
+    mockState.rows = [{ pmid: "22222222", title: "Second account", authors: "B", journal: "J", publication_year: "2021", abstract: null, notes: null, user_id: "second-user" }];
     act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "second-user" } }); });
-    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("second-user-study"));
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("22222222"));
     await act(async () => {
-      resolveFirstOrder({ data: [{ pmid: "first-user-study", title: "First account", authors: "A", journal: "J", publication_year: "2020", abstract: null, notes: null, user_id: "test-user" }], error: null });
+      resolveFirstOrder({ data: [{ pmid: "11111111", title: "First account", authors: "A", journal: "J", publication_year: "2020", abstract: null, notes: null, user_id: "test-user" }], error: null });
       await Promise.resolve();
     });
-    expect(screen.getByTestId("saved-pmids")).toHaveTextContent("second-user-study");
-    expect(screen.getByTestId("saved-pmids")).not.toHaveTextContent("first-user-study");
+    expect(screen.getByTestId("saved-pmids")).toHaveTextContent("22222222");
+    expect(screen.getByTestId("saved-pmids")).not.toHaveTextContent("11111111");
   });
 
   it("does not write a completed save into the next account cache", async () => {
@@ -113,52 +113,52 @@ describe("Saved PubMed records", () => {
     await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));
     let savePromise!: Promise<void>;
     await act(async () => {
-      savePromise = toggleSaved({ ...study, pmid: "account-a-study" });
+      savePromise = toggleSaved({ ...study, pmid: "44444444" });
       await Promise.resolve();
       await Promise.resolve();
     });
     await waitFor(() => expect(mockState.insertCallCount).toBe(1));
     mockState.authUserId = "second-user";
-    mockState.rows = [{ pmid: "second-user-study", title: "Second account", authors: "B", journal: "J", publication_year: "2021", abstract: null, notes: null, user_id: "second-user" }];
+    mockState.rows = [{ pmid: "22222222", title: "Second account", authors: "B", journal: "J", publication_year: "2021", abstract: null, notes: null, user_id: "second-user" }];
     act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "second-user" } }); });
-    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("second-user-study"));
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("22222222"));
     await act(async () => {
       resolveInsert({ error: null });
       await savePromise;
     });
-    expect(mockState.rows).toContainEqual(expect.objectContaining({ pmid: "account-a-study", user_id: "test-user" }));
-    expect(screen.getByTestId("saved-pmids")).toHaveTextContent("second-user-study");
-    expect(screen.getByTestId("saved-pmids")).not.toHaveTextContent("account-a-study");
+    expect(mockState.rows).toContainEqual(expect.objectContaining({ pmid: "44444444", user_id: "test-user" }));
+    expect(screen.getByTestId("saved-pmids")).toHaveTextContent("22222222");
+    expect(screen.getByTestId("saved-pmids")).not.toHaveTextContent("44444444");
   });
 
   it("does not let a delayed removal for one account change the next account cache", async () => {
     let resolveDelete!: (value: { error: null }) => void;
     mockState.rows = [
-      { pmid: "same-study-id", title: "Account A copy", authors: "A", journal: "J", publication_year: "2020", abstract: null, notes: null, user_id: "test-user" },
-      { pmid: "same-study-id", title: "Account B copy", authors: "B", journal: "J", publication_year: "2021", abstract: null, notes: null, user_id: "second-user" },
+      { pmid: "33333333", title: "Account A copy", authors: "A", journal: "J", publication_year: "2020", abstract: null, notes: null, user_id: "test-user" },
+      { pmid: "33333333", title: "Account B copy", authors: "B", journal: "J", publication_year: "2021", abstract: null, notes: null, user_id: "second-user" },
     ];
     mockState.nextDeletePromise = new Promise((resolve) => { resolveDelete = resolve; });
     render(<SavedReadback />);
     await waitFor(() => expect(mockState.authListener).toBeTypeOf("function"));
     act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "test-user" } }); });
-    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("same-study-id"));
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("33333333"));
     let removePromise!: Promise<void>;
     await act(async () => {
-      removePromise = removeSaved("same-study-id");
+      removePromise = removeSaved("33333333");
       await Promise.resolve();
       await Promise.resolve();
     });
     await waitFor(() => expect(mockState.deleteCallCount).toBe(1));
     mockState.authUserId = "second-user";
     act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "second-user" } }); });
-    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("same-study-id"));
+    await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("33333333"));
     await act(async () => {
       resolveDelete({ error: null });
       await removePromise;
     });
-    expect(mockState.rows).toContainEqual(expect.objectContaining({ pmid: "same-study-id", user_id: "second-user" }));
-    expect(mockState.rows).not.toContainEqual(expect.objectContaining({ pmid: "same-study-id", user_id: "test-user" }));
-    expect(screen.getByTestId("saved-pmids")).toHaveTextContent("same-study-id");
+    expect(mockState.rows).toContainEqual(expect.objectContaining({ pmid: "33333333", user_id: "second-user" }));
+    expect(mockState.rows).not.toContainEqual(expect.objectContaining({ pmid: "33333333", user_id: "test-user" }));
+    expect(screen.getByTestId("saved-pmids")).toHaveTextContent("33333333");
   });
 
   it("settles the saved-library state immediately after sign-out", async () => {
@@ -331,6 +331,25 @@ describe("Saved PubMed records", () => {
     });
     expect(recovered.pmid).toBe("123456");
     expect(recovered.title).toBe("Trusted database identity");
+  });
+
+  it("rejects an unsupported database identifier and recovers a valid DOI from its URL", () => {
+    const recovered = decodeStudy({
+      pmid: "https://untrusted.example/fake-record", title: "Legacy DOI row", authors: "Smith AB",
+      journal: "Journal", publication_year: "2022", abstract: null, notes: null,
+      url: "https://doi.org/10.1000/legacy-valid",
+    });
+    expect(recovered.pmid).toBe("DOI:10.1000/legacy-valid");
+    expect(recovered.doi).toBe("10.1000/legacy-valid");
+  });
+
+  it("does not recover a malformed DOI as a stable saved identifier", () => {
+    const recovered = decodeStudy({
+      pmid: null, title: "Malformed DOI row", authors: null, journal: null,
+      publication_year: null, abstract: null, notes: null, url: "https://doi.org/not-a-doi",
+    });
+    expect(recovered.pmid).toBe("");
+    expect(recovered.doi).toBe("not-a-doi");
   });
 
   it("recovers stable identifiers for legacy rows with a null PMID", () => {
