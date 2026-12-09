@@ -600,25 +600,28 @@ export function applyCrossrefWorkMetadata(
 }
 
 async function enrichFromCrossref(studies: Study[]) {
-  const doiCandidates = studies.filter((s) => s.doi);
+  const doiCandidates = studies.filter((study) => isValidNormalizedDoi(normalizedDoi(study.doi)));
   const candidates = doiCandidates.slice(0, 10);
   let success = 0;
   await Promise.all(candidates.map(async (study) => {
     try {
-      const res = await fetchWithTimeout(`${CROSSREF}/${encodeURIComponent(study.doi)}`, { headers: { Accept: "application/json" } });
+      const before = [study.volume, study.issue, study.pages, study.journal, study.journalFull, study.year];
+      const res = await fetchWithTimeout(`${CROSSREF}/${encodeURIComponent(normalizedDoi(study.doi))}`, { headers: { Accept: "application/json" } });
       if (!res.ok) return;
       const work = (await res.json())?.message;
-      if (!work || !Array.isArray(work.title) || !work.title[0]) return;
-      if (applyCrossrefWorkMetadata(study, {
+      if (!work || !Array.isArray(work.title) || typeof work.title[0] !== "string") return;
+      if (!applyCrossrefWorkMetadata(study, {
         DOI: work.DOI,
-        title: String(work.title[0]),
+        title: work.title[0],
         volume: work.volume,
         issue: work.issue,
         page: work.page,
         "article-number": work["article-number"],
         "container-title": work["container-title"],
         published: work.published,
-      })) success++;
+      })) return;
+      const after = [study.volume, study.issue, study.pages, study.journal, study.journalFull, study.year];
+      if (after.some((value, index) => value !== before[index])) success++;
     } catch { /* Crossref is enrichment only; preserve source records if it is unavailable. */ }
   }));
   return { success, attempted: candidates.length, totalCandidates: doiCandidates.length };
