@@ -32,6 +32,15 @@ describe("Europe PMC source identity requirements", () => {
     expect(hasEuropePmcSourceIdentity({ id: "123" })).toBe(false);
     expect(hasEuropePmcSourceIdentity({})).toBe(false);
   });
+  it("rejects malformed provider identifiers instead of accepting any non-empty value", () => {
+    expect(hasEuropePmcSourceIdentity({ pmid: "abc" })).toBe(false);
+    expect(hasEuropePmcSourceIdentity({ pmcid: "PMCabc" })).toBe(false);
+    expect(hasEuropePmcSourceIdentity({ doi: "not-a-doi" })).toBe(false);
+    expect(hasEuropePmcSourceIdentity({ source: " ", id: "123" })).toBe(false);
+    expect(hasEuropePmcSourceIdentity({ source: "MED", id: " " })).toBe(false);
+  });
+
+
 });
 
 function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "PubMed"): Study {
