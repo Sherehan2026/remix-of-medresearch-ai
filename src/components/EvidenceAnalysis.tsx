@@ -24,7 +24,6 @@ export function EvidenceAnalysis({ studies, onAnalysis }: { studies: Study[]; on
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [blocked, setBlocked] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const signature = JSON.stringify(studies.map(toEvidenceStudy));
   const signatureRef = useRef(signature);
@@ -34,9 +33,9 @@ export function EvidenceAnalysis({ studies, onAnalysis }: { studies: Study[]; on
   useEffect(() => {
     controller.current?.abort(); controller.current = null;
     setLoading(false); setAnalysis(null); callback.current(null);
-    setError((previous) => blocked ? previous : "");
+    setError("");
     return () => { controller.current?.abort(); };
-  }, [signature, blocked]);
+  }, [signature]);
 
   async function submit() {
     const parsed = evidenceInputSchema.safeParse({ studies: studies.map(toEvidenceStudy) });
@@ -50,12 +49,12 @@ export function EvidenceAnalysis({ studies, onAnalysis }: { studies: Study[]; on
       const result = await analyze({ data: parsed.data, signal: abort.signal });
       if (!isCurrentEvidenceRequest(requestSignature, signatureRef.current, abort.signal.aborted)) return;
       if (result.ok) { setAnalysis(result.analysis); callback.current(result.analysis); }
-      else { setError(result.message); setBlocked([401, 402, 403, 404].includes(result.status)); }
+      else { setError(result.message); }
     } catch (cause) { if (isCurrentEvidenceRequest(requestSignature, signatureRef.current, abort.signal.aborted)) setError(cause instanceof Error ? cause.message : "AI analysis is unavailable. Original study data remain available."); }
     finally { if (controller.current === abort) { controller.current = null; setLoading(false); } }
   }
   return <section className="mt-6 border-t pt-5" aria-labelledby="evidence-ai-title">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="evidence-ai-title" className="flex items-center gap-2 text-xl font-semibold"><Sparkles className="h-5 w-5 text-accent" /> AI Evidence Analysis</h2><div className="flex gap-2"><Button onClick={submit} disabled={studies.length < 2 || loading || blocked}>{loading ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <Sparkles />}{loading ? "Analyzing…" : "Analyze selected studies"}</Button>{loading && <Button variant="outline" onClick={() => { controller.current?.abort(); controller.current = null; setLoading(false); setError("Analysis stopped. Saved studies are unchanged."); }}><Square />Stop</Button>}</div></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="evidence-ai-title" className="flex items-center gap-2 text-xl font-semibold"><Sparkles className="h-5 w-5 text-accent" /> AI Evidence Analysis</h2><div className="flex gap-2"><Button onClick={submit} disabled={studies.length < 2 || loading}>{loading ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <Sparkles />}{loading ? "Analyzing…" : "Analyze selected studies"}</Button>{loading && <Button variant="outline" onClick={() => { controller.current?.abort(); controller.current = null; setLoading(false); setError("Analysis stopped. Saved studies are unchanged."); }}><Square />Stop</Button>}</div></div>
     <p className="mt-2 text-sm text-muted-foreground">AI-assisted abstract extraction and interpretation · not new evidence or clinical advice. Verify excerpts and interpretations against the original publication. No automatic numerical pooling.</p>
     <p className="mt-1 text-xs text-muted-foreground">A matching quotation confirms that the cited words occur in the retrieved abstract; it does not independently prove that an AI-generated interpretation is logically established by those words. Treat interpretations as hypotheses for human review.</p>
     {studies.length < 2 && <p className="mt-3 text-sm text-muted-foreground">Select 2–4 saved studies for AI analysis.</p>}
