@@ -7,6 +7,7 @@ import type { Study } from "@/lib/pubmed";
 const state = vi.hoisted(() => ({
   saved: [] as Array<{ pmid: string; title: string; year: string; identityStatus?: "unresolved" }>,
   authListener: null as null | ((event: string) => void),
+  unsubscribed: false,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -19,7 +20,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     auth: {
       onAuthStateChange: (callback: (event: string) => void) => {
         state.authListener = callback;
-        return { data: { subscription: { unsubscribe: vi.fn() } } };
+        return { data: { subscription: { unsubscribe: () => { state.unsubscribed = true; } } } };
       },
     },
   },
@@ -51,9 +52,20 @@ afterEach(() => {
   cleanup();
   state.saved = [];
   state.authListener = null;
+  state.unsubscribed = false;
 });
 
 describe("Compare page account-scoped state", () => {
+  it("unsubscribes from auth changes when the page unmounts", () => {
+    state.saved = [...studies];
+    const view = render(<CompareComponent />);
+    expect(state.unsubscribed).toBe(false);
+
+    view.unmount();
+
+    expect(state.unsubscribed).toBe(true);
+  });
+
   it("clears selected studies and AI analysis when the account signs out", () => {
     state.saved = [...studies];
     render(<CompareComponent />);
