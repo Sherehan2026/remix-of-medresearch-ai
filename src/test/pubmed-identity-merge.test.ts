@@ -137,6 +137,16 @@ describe("OpenAlex full record mapping", () => {
     expect(study?.abstractSource).toBeUndefined();
   });
 
+  it("does not extract a zero PMID from an OpenAlex PubMed URL", () => {
+    const study = mapOpenAlexRecord({
+      id: "https://openalex.org/W1234567890",
+      title: "OpenAlex record with invalid PMID URL",
+      ids: { pmid: "https://pubmed.ncbi.nlm.nih.gov/0/" },
+    });
+    expect(study?.pmid).toBe("OPENALEX:W1234567890");
+    expect(study?.sourceReferences?.some((reference) => reference.identifierType === "pmid")).toBe(false);
+  });
+
   it("rejects a record without a canonical OpenAlex work identity", () => {
     expect(mapOpenAlexRecord({
       id: "https://attacker.example/W1234567890",
