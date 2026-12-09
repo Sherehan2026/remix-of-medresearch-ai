@@ -753,6 +753,23 @@ describe("publication identity merging", () => {
     expect(merged[0]?.metadataSources).toEqual(expect.arrayContaining(["PubMed", "Europe PMC"]));
   });
 
+  it("does not use an unverified PMCID source reference as an identity alias", () => {
+    const merged = mergeStudiesByIdentity([
+      {
+        ...record("123456"),
+        sourceReferences: [{
+          provider: "OpenAlex" as const,
+          identifierType: "pmcid" as const,
+          identifier: "PMC7654321",
+          recordUrl: "https://example.com/article/PMC/PMC7654321",
+        }],
+      },
+      record("PMCID:PMC7654321", "", "Europe PMC"),
+    ]);
+    expect(merged).toHaveLength(2);
+    expect(merged.find((study) => study.pmid === "123456")?.metadataSources).not.toContain("Europe PMC");
+  });
+
   it("does not merge distinct verified PMIDs that share a PMCID alias", () => {
     const reference = (pmcid: string) => ({
       provider: "OpenAlex" as const,
