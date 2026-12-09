@@ -42,7 +42,7 @@ function SearchPage() {
       // Cancellation is a lifecycle event, not a failed search; permanent HTTP
       // errors should not be repeated. Retry one transient/network failure only.
       if (error instanceof Error && error.name === "AbortError") return false;
-      const status = error instanceof Error ? Number(error.message.match(/HTTP (\\d{3})/)?.[1]) : 0;
+      const status = error instanceof Error ? Number(error.message.match(/HTTP (\d{3})/)?.[1]) : 0;
       if (status && ![408, 429, 500, 502, 503, 504].includes(status)) return false;
       return failureCount < 1;
     },
