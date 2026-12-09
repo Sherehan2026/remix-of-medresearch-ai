@@ -828,7 +828,7 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   if (!target.pages && incoming.pages) target.pages = incoming.pages;
   if (!target.sourceUrl && incoming.sourceUrl) target.sourceUrl = incoming.sourceUrl;
   target.metadataSources = [...new Set([...(target.metadataSources ?? [target.source ?? "Unknown"]), ...(incoming.metadataSources ?? [incoming.source ?? "Unknown"])])];
-  if (!/^\d+$/.test(target.pmid) && /^\d+$/.test(incoming.pmid)) target.pmid = incoming.pmid;
+  if (!/^\d+$/.test(target.pmid) && /^[1-9]\d*$/.test(incoming.pmid)) target.pmid = incoming.pmid;
 }
 
 /** Merges records connected by any verified PMID, DOI or PMCID alias, including bridge records. */
@@ -841,7 +841,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   const ambiguousAliases = new Set<string>();
   const secondaryAliasesByPmid = new Map<string, Map<string, Set<string>>>();
   for (const record of records) {
-    if (!/^\d+$/.test(record.pmid)) continue;
+    if (!/^[1-9]\d*$/.test(record.pmid)) continue;
     const byPrefix = secondaryAliasesByPmid.get(record.pmid) ?? new Map<string, Set<string>>();
     for (const key of studyIdentityKeys(record)) {
       const prefix = key.startsWith("doi:") ? "doi:" : key.startsWith("pmcid:") ? "pmcid:" : "";
@@ -854,7 +854,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   }
   const conflictingDoisByPmid = new Map<string, Set<string>>();
   for (const record of records) {
-    if (!/^\d+$/.test(record.pmid)) continue;
+    if (!/^[1-9]\d*$/.test(record.pmid)) continue;
     const doi = normalizedDoi(record.doi);
     if (!isValidNormalizedDoi(doi)) continue;
     const values = conflictingDoisByPmid.get(record.pmid) ?? new Set<string>();
@@ -866,7 +866,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     const id = record.pmid.trim();
     if (!/^PMCID:/i.test(id)) continue;
     const pmcid = normalizedPmcid(id.slice(6));
-    if (!/^PMC\d+$/i.test(pmcid)) continue;
+    if (!/^PMC[1-9]\d*$/i.test(pmcid)) continue;
     const doi = normalizedDoi(record.doi);
     if (!isValidNormalizedDoi(doi)) continue;
     const values = conflictingDoisByPmcid.get(pmcid) ?? new Set<string>();
@@ -878,7 +878,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   // never act as a bridge between those publications or survive as a DOI-only record.
   const pmidsByDoi = new Map<string, Set<string>>();
   for (const record of records) {
-    if (!/^\d+$/.test(record.pmid)) continue;
+    if (!/^[1-9]\d*$/.test(record.pmid)) continue;
     const doi = normalizedDoi(record.doi);
     if (!isValidNormalizedDoi(doi)) continue;
     const pmids = pmidsByDoi.get(doi) ?? new Set<string>();
@@ -932,11 +932,11 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   // attached only when their aliases resolve unambiguously, making results
   // independent of source response order.
   const orderedRecords = [...recordsToMerge].sort((a, b) =>
-    Number(!/^\d+$/.test(a.pmid)) - Number(!/^\d+$/.test(b.pmid))
+    Number(!/^[1-9]\d*$/.test(a.pmid)) - Number(!/^[1-9]\d*$/.test(b.pmid))
   );
   for (const incoming of orderedRecords) {
     const keys = studyIdentityKeys(incoming);
-    const incomingPmid = /^\d+$/.test(incoming.pmid) ? incoming.pmid : "";
+    const incomingPmid = /^[1-9]\d*$/.test(incoming.pmid) ? incoming.pmid : "";
     // A DOI/PMCID-only bridge whose every identity key is already known
     // to conflict cannot safely be retained as a separate publication.
     const doiOnlyIdentifier = /^DOI:/i.test(incoming.pmid)
