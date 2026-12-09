@@ -712,6 +712,29 @@ describe("publication identity merging", () => {
     expect(prefixedDoiField).toHaveLength(1);
   });
 
+  it("does not let zero-valued identifiers poison valid DOI alias resolution", () => {
+    const doi = "10.1000/shared-valid";
+    const merged = mergeStudiesByIdentity([
+      record("0", doi),
+      record("123", doi),
+      record("DOI:" + doi, doi),
+    ]);
+    expect(merged).toHaveLength(2);
+    expect(merged.find((study) => study.pmid === "123")?.metadataSources).toEqual(
+      expect.arrayContaining(["PubMed", "Crossref"]),
+    );
+  });
+
+  it("does not treat PMC0 as a verified PMCID during DOI conflict checks", () => {
+    const merged = mergeStudiesByIdentity([
+      record("PMCID:PMC0", "10.1000/first"),
+      record("PMCID:PMC0", "10.1000/second"),
+      record("DOI:10.1000/first", "10.1000/first"),
+      record("DOI:10.1000/second", "10.1000/second"),
+    ]);
+    expect(merged).toHaveLength(2);
+  });
+
   it("does not use zero-valued PMID or PMCID values as identity aliases", () => {
     const merged = mergeStudiesByIdentity([
       record("0"),
