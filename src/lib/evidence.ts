@@ -76,6 +76,11 @@ export function toggleComparisonSelection(current: string[], pmid: string): stri
   return current.length < 4 ? [...current, pmid] : current;
 }
 
+export function retainAvailableComparisonSelections(current: string[], availableIds: Iterable<string>): string[] {
+  const available = new Set(availableIds);
+  return current.filter((id) => available.has(id));
+}
+
 const sourceSchema = z.object({ pmid: z.string(), quote: z.string() }).strict();
 const interpretationSchema = z.object({ text: z.string(), sources: z.array(sourceSchema) }).strict();
 export const evidenceAnalysisSchema = z.object({
