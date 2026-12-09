@@ -811,11 +811,11 @@ function studyIdentityKeys(study: Study): string[] {
   // trusting malformed or merely well-shaped metadata fields.
   for (const reference of study.sourceReferences ?? []) {
     if (!verifiedSourceRecordUrl(reference)) continue;
-    if (reference.identifierType === "pmid" && /^[1-9]\\d*$/.test(reference.identifier.trim())) {
+    if (reference.identifierType === "pmid" && /^[1-9]\d*$/.test(reference.identifier.trim())) {
       keys.push("pmid:" + reference.identifier.trim());
     } else if (reference.identifierType === "pmcid") {
       const pmcid = normalizedPmcid(reference.identifier);
-      if (/^PMC[1-9]\\d*$/.test(pmcid)) keys.push("pmcid:" + pmcid);
+      if (/^PMC[1-9]\d*$/.test(pmcid)) keys.push("pmcid:" + pmcid);
     } else if (reference.identifierType === "doi") {
       const referenceDoi = normalizedDoi(reference.identifier);
       if (isValidNormalizedDoi(referenceDoi)) keys.push("doi:" + referenceDoi);
@@ -921,7 +921,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   // a DOI shared by distinct publications. Do not let it bridge those records.
   const pmidsByPmcid = new Map<string, Set<string>>();
   for (const record of records) {
-    if (!/^[1-9]\\d*$/.test(record.pmid)) continue;
+    if (!/^[1-9]\d*$/.test(record.pmid)) continue;
     for (const key of studyIdentityKeys(record)) {
       if (!key.startsWith("pmcid:")) continue;
       const pmcid = key.slice("pmcid:".length);
