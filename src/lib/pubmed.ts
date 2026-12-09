@@ -316,7 +316,7 @@ export function hasEuropePmcSourceIdentity(record: Pick<EuropePmcRecord, "pmid" 
   return hasValidPmid || hasValidPmcid || hasValidDoi || hasProviderRecordId;
 }
 
-type EuropePmcRecord = {
+export type EuropePmcRecord = {
   title?: string;
   pmid?: string;
   doi?: string;
@@ -368,64 +368,65 @@ type OpenAlexRecord = {
   type?: string;
 };
 
+export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
+  if (!r.title || !hasEuropePmcSourceIdentity(r)) return null;
+  const rawDoi = String(r.doi ?? "").replace(/^https?:\\/\\/doi\\.org\\//i, "");
+  const doi = isValidNormalizedDoi(normalizedDoi(rawDoi)) ? normalizedDoi(rawDoi) : "";
+  const pmid = typeof r.pmid === "string" && /^\\d+$/.test(r.pmid.trim()) ? r.pmid.trim() : "";
+  const pmcid = typeof r.pmcid === "string" && /^PMC\\d+$/i.test(normalizedPmcid(r.pmcid)) ? normalizedPmcid(r.pmcid) : "";
+  const hasProviderRecordId = typeof r.source === "string" && Boolean(r.source.trim())
+    && typeof r.id === "string" && Boolean(r.id.trim());
+  const recordId = pmid ? pmid : pmcid ? "PMCID:" + pmcid : doi ? "DOI:" + doi : "EUROPEPMC:" + String(r.source).trim() + ":" + String(r.id).trim();
+  const recordUrl = pmid ? "https://europepmc.org/article/MED/" + pmid : pmcid ? "https://europepmc.org/article/PMC/" + pmcid : doi ? buildDoiResolverUrl(doi) : "https://europepmc.org/article/" + encodeURIComponent(String(r.source).trim()) + "/" + encodeURIComponent(String(r.id).trim());
+  const sourceReferences: SourceReference[] = [
+    ...(hasProviderRecordId ? [{
+      provider: "Europe PMC" as const,
+      identifierType: "europepmc" as const,
+      identifier: String(r.source).trim() + ":" + String(r.id).trim(),
+      recordUrl: "https://europepmc.org/article/" + encodeURIComponent(String(r.source).trim()) + "/" + encodeURIComponent(String(r.id).trim()),
+    }] : []),
+    ...(pmid ? [{
+      provider: "Europe PMC" as const,
+      identifierType: "pmid" as const,
+      identifier: pmid,
+      recordUrl: "https://europepmc.org/article/MED/" + encodeURIComponent(pmid),
+    }] : []),
+    ...(pmcid ? [{
+      provider: "Europe PMC" as const,
+      identifierType: "pmcid" as const,
+      identifier: pmcid,
+      recordUrl: "https://europepmc.org/article/PMC/" + encodeURIComponent(pmcid),
+    }] : []),
+    ...(doi ? [{
+      provider: "Europe PMC" as const,
+      identifierType: "doi" as const,
+      identifier: doi,
+      recordUrl: buildDoiResolverUrl(doi),
+    }] : []),
+  ];
+  const verifiedAbstractSource = sourceReferences.find((reference) => Boolean(verifiedSourceRecordUrl(reference)));
+  return {
+    pmid: recordId, title: String(r.title), authors: String(r.authorString ?? "").split(", ").filter(Boolean),
+    journal: String(r.journalInfo?.journal?.medlineAbbreviation ?? r.journalTitle ?? ""),
+    journalFull: String(r.journalTitle ?? r.journalInfo?.journal?.title ?? ""),
+    year: String(r.firstPublicationDate ?? r.journalInfo?.yearOfPublication ?? "").slice(0, 4),
+    volume: String(r.journalInfo?.volume ?? ""), issue: String(r.journalInfo?.issue ?? ""),
+    pages: String(r.pageInfo ?? ""), doi,
+    abstract: r.abstractText ? [{ label: "", text: String(r.abstractText).replace(/<[^>]*>/g, " ") }] : [],
+    pubTypes: (r.pubTypeList?.pubType ?? []).map((p) => String(p)),
+    source: "Europe PMC" as const, sourceUrl: recordUrl, metadataSources: ["Europe PMC"], sourceReferences,
+    ...(r.abstractText && verifiedAbstractSource ? { abstractSource: verifiedAbstractSource } : {}),
+  };
+}
+
 async function searchEuropePmc(term: string, start: number, max: number) {
   const q = new URLSearchParams({ query: plainSearchTerm(term), format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
   const res = await fetchEuropePmcWithRetry(`${EUROPE_PMC}/search?${q}`);
   if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
   const data = (await res.json()) as { resultList?: { result?: EuropePmcRecord[] }; hitCount?: number };
   const rawRecords: EuropePmcRecord[] = data.resultList?.result ?? [];
-  const studies: Study[] = rawRecords
-    .filter((r) => r.title && hasEuropePmcSourceIdentity(r))
-    .map((r) => {
-      const rawDoi = String(r.doi ?? "").replace(/^https?:\/\/doi\.org\//i, "");
-      const doi = isValidNormalizedDoi(normalizedDoi(rawDoi)) ? normalizedDoi(rawDoi) : "";
-      const pmid = typeof r.pmid === "string" && /^\d+$/.test(r.pmid.trim()) ? r.pmid.trim() : "";
-      const pmcid = typeof r.pmcid === "string" && /^PMC\d+$/i.test(normalizedPmcid(r.pmcid)) ? normalizedPmcid(r.pmcid) : "";
-      const hasProviderRecordId = typeof r.source === "string" && Boolean(r.source.trim())
-        && typeof r.id === "string" && Boolean(r.id.trim());
-      const recordId = pmid ? pmid : pmcid ? "PMCID:" + pmcid : doi ? "DOI:" + doi : "EUROPEPMC:" + String(r.source).trim() + ":" + String(r.id).trim();
-      const recordUrl = pmid ? "https://europepmc.org/article/MED/" + pmid : pmcid ? "https://europepmc.org/article/PMC/" + pmcid : doi ? buildDoiResolverUrl(doi) : "https://europepmc.org/article/" + encodeURIComponent(String(r.source).trim()) + "/" + encodeURIComponent(String(r.id).trim());
-      const sourceReferences: SourceReference[] = [
-        ...(hasProviderRecordId ? [{
-          provider: "Europe PMC" as const,
-          identifierType: "europepmc" as const,
-          identifier: String(r.source).trim() + ":" + String(r.id).trim(),
-          recordUrl: "https://europepmc.org/article/" + encodeURIComponent(String(r.source).trim()) + "/" + encodeURIComponent(String(r.id).trim()),
-        }] : []),
-        ...(pmid ? [{
-          provider: "Europe PMC" as const,
-          identifierType: "pmid" as const,
-          identifier: pmid,
-          recordUrl: "https://europepmc.org/article/MED/" + encodeURIComponent(pmid),
-        }] : []),
-        ...(pmcid ? [{
-          provider: "Europe PMC" as const,
-          identifierType: "pmcid" as const,
-          identifier: pmcid,
-          recordUrl: "https://europepmc.org/article/PMC/" + encodeURIComponent(pmcid),
-        }] : []),
-        ...(doi ? [{
-          provider: "Europe PMC" as const,
-          identifierType: "doi" as const,
-          identifier: doi,
-          recordUrl: buildDoiResolverUrl(doi),
-        }] : []),
-      ];
-      const verifiedAbstractSource = sourceReferences.find((reference) => Boolean(verifiedSourceRecordUrl(reference)));
-      return {
-      pmid: recordId, title: String(r.title), authors: String(r.authorString ?? "").split(", ").filter(Boolean),
-      journal: String(r.journalInfo?.journal?.medlineAbbreviation ?? r.journalTitle ?? ""),
-      journalFull: String(r.journalTitle ?? r.journalInfo?.journal?.title ?? ""),
-      year: String(r.firstPublicationDate ?? r.journalInfo?.yearOfPublication ?? "").slice(0, 4),
-      volume: String(r.journalInfo?.volume ?? ""), issue: String(r.journalInfo?.issue ?? ""),
-      pages: String(r.pageInfo ?? ""), doi,
-      abstract: r.abstractText ? [{ label: "", text: String(r.abstractText).replace(/<[^>]*>/g, " ") }] : [],
-      pubTypes: (r.pubTypeList?.pubType ?? []).map((p) => String(p)),
-      source: "Europe PMC" as const, sourceUrl: recordUrl, metadataSources: ["Europe PMC"],
-      sourceReferences,
-      ...(r.abstractText && verifiedAbstractSource ? { abstractSource: verifiedAbstractSource } : {}),
-    };
-    });
+  const mapped = rawRecords.map(mapEuropePmcRecord);
+  const studies = mapped.filter((study): study is Study => study !== null);
   return { total: Number(data?.hitCount ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
 }
 
