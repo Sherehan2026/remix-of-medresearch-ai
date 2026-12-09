@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ComponentProps, ComponentType, ReactElement, ReactNode } from "react";
+import type { ComponentProps, ComponentType, ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Route } from "@/routes/compare";
 import type { Study } from "@/lib/pubmed";
