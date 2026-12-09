@@ -74,7 +74,7 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
     const identifier = reference.identifier.trim();
     switch (reference.identifierType) {
       case "pmid": {
-        if (!/^\d+$/.test(identifier)) return "";
+        if (!/^[1-9]\d*$/.test(identifier)) return "";
         const expectedPath = reference.provider === "Europe PMC"
           ? "/article/MED/" + identifier
           : "/" + identifier;
@@ -82,7 +82,7 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
       }
       case "pmcid": {
         const expectedId = normalizedPmcid(identifier);
-        return /^PMC\d+$/i.test(expectedId) && path.toLowerCase() === ("/article/pmc/" + expectedId).toLowerCase()
+        return /^PMC[1-9]\d*$/i.test(expectedId) && path.toLowerCase() === ("/article/pmc/" + expectedId).toLowerCase()
           ? url.toString()
           : "";
       }
@@ -146,7 +146,7 @@ export function verifiedStudyDoiUrl(study: Study | undefined): string {
 export function verifiedStudyPrimarySourceUrl(study: Study | undefined): string {
   if (!study) return "";
   if (study.identityStatus === "unresolved") return verifiedSourceRecordUrl(study.abstractSource);
-  if (/^\d+$/.test(study.pmid)) {
+  if (/^[1-9]\d*$/.test(study.pmid)) {
     const pmidReference = study.sourceReferences?.find((reference) =>
       reference.identifierType === "pmid" && reference.identifier === study.pmid
     );
@@ -156,7 +156,7 @@ export function verifiedStudyPrimarySourceUrl(study: Study | undefined): string 
 }
 
 export function studyIdentifierLabel(study: Study): string {
-  return /^\d+$/.test(study.pmid) ? `PMID ${study.pmid}` : study.pmid;
+  return /^[1-9]\d*$/.test(study.pmid) ? `PMID ${study.pmid}` : study.pmid;
 }
 
 export type SearchResult = {
@@ -233,8 +233,8 @@ async function esearch(term: string, start: number, max: number, signal?: AbortS
 
 /** Retains only PubMed detail records whose PMID was requested in the current fetch. */
 export function filterRequestedPubMedStudies(expectedIds: readonly string[], studies: readonly Study[]): Study[] {
-  const requested = new Set(expectedIds.filter((id) => /^\d+$/.test(id)));
-  return studies.filter((study) => /^\d+$/.test(study.pmid) && requested.has(study.pmid));
+  const requested = new Set(expectedIds.filter((id) => /^[1-9]\d*$/.test(id)));
+  return studies.filter((study) => /^[1-9]\d*$/.test(study.pmid) && requested.has(study.pmid));
 }
 
 /** Counts requested PubMed IDs whose individual records were absent from the XML response. */
@@ -249,7 +249,7 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
   if (!res.ok) throw new Error(`Could not load PubMed study details (HTTP ${res.status}).`);
   const doc = new DOMParser().parseFromString(await res.text(), "text/xml");
   const txt = (el: Element | null | undefined, sel: string) => el?.querySelector(sel)?.textContent?.trim() ?? "";
-  const requestedIds = new Set(ids.filter((id) => /^\d+$/.test(id)));
+  const requestedIds = new Set(ids.filter((id) => /^[1-9]\d*$/.test(id)));
   const parsedStudies = Array.from(doc.querySelectorAll("PubmedArticle")).map((a) => {
     const art = a.querySelector("Article");
     const pd = art?.querySelector("JournalIssue PubDate");
@@ -280,7 +280,7 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
   });
   // EFetch should return only requested PMIDs. Treat any unrelated response
   // record as out-of-scope rather than allowing it into cross-provider dedup.
-  return parsedStudies.filter((study) => /^\d+$/.test(study.pmid) && requestedIds.has(study.pmid));
+  return parsedStudies.filter((study) => /^[1-9]\d*$/.test(study.pmid) && requestedIds.has(study.pmid));
 }
 
 export type EuropePmcRetryOptions = {
@@ -324,8 +324,8 @@ export async function fetchEuropePmcWithRetry(
 }
 
 export function hasEuropePmcSourceIdentity(record: Pick<EuropePmcRecord, "pmid" | "doi" | "pmcid" | "source" | "id">): boolean {
-  const hasValidPmid = typeof record.pmid === "string" && /^\d+$/.test(record.pmid.trim());
-  const hasValidPmcid = typeof record.pmcid === "string" && /^PMC\d+$/i.test(normalizedPmcid(record.pmcid));
+  const hasValidPmid = typeof record.pmid === "string" && /^[1-9]\d*$/.test(record.pmid.trim());
+  const hasValidPmcid = typeof record.pmcid === "string" && /^PMC[1-9]\d*$/i.test(normalizedPmcid(record.pmcid));
   const hasValidDoi = typeof record.doi === "string" && isValidNormalizedDoi(normalizedDoi(record.doi));
   const hasProviderRecordId = typeof record.source === "string" && Boolean(record.source.trim())
     && typeof record.id === "string" && Boolean(record.id.trim());
@@ -394,8 +394,8 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
   };
   const rawDoi = typeof r.doi === "string" ? r.doi.replace(/^https?:\/\/doi\.org\//i, "") : "";
   const doi = isValidNormalizedDoi(normalizedDoi(rawDoi)) ? normalizedDoi(rawDoi) : "";
-  const pmid = typeof r.pmid === "string" && /^\d+$/.test(r.pmid.trim()) ? r.pmid.trim() : "";
-  const pmcid = typeof r.pmcid === "string" && /^PMC\d+$/i.test(normalizedPmcid(r.pmcid)) ? normalizedPmcid(r.pmcid) : "";
+  const pmid = typeof r.pmid === "string" && /^[1-9]\d*$/.test(r.pmid.trim()) ? r.pmid.trim() : "";
+  const pmcid = typeof r.pmcid === "string" && /^PMC[1-9]\d*$/i.test(normalizedPmcid(r.pmcid)) ? normalizedPmcid(r.pmcid) : "";
   const source = safeField(r.source);
   const providerId = safeField(r.id);
   const hasProviderRecordId = Boolean(source && providerId);
@@ -544,11 +544,11 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
     return normalized.length > 120 ? "" : normalized;
   };
   const rawPmidValue = typeof r.ids?.pmid === "string" ? r.ids.pmid.trim() : "";
-  const rawPmid = /^\d+$/.test(rawPmidValue)
+  const rawPmid = /^[1-9]\d*$/.test(rawPmidValue)
     ? rawPmidValue
     : rawPmidValue.match(/^https?:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/(\d+)\/?$/i)?.[1] ?? "";
   const rawPmcid = typeof r.ids?.pmcid === "string" ? normalizedPmcid(r.ids.pmcid) : "";
-  const pmcid = /^PMC\d+$/i.test(rawPmcid) ? rawPmcid : "";
+  const pmcid = /^PMC[1-9]\d*$/i.test(rawPmcid) ? rawPmcid : "";
   const rawDoi = typeof r.doi === "string" ? normalizedDoi(r.doi) : "";
   const doi = isValidNormalizedDoi(rawDoi) ? rawDoi : "";
   const pmid = rawPmid || (pmcid ? "PMCID:" + pmcid : doi ? "DOI:" + doi : "OPENALEX:" + openAlexId.split("/").pop());
@@ -1286,6 +1286,6 @@ export function vancouver(s: Study): string {
   if (s.issue) src += `(${s.issue})`;
   if (s.pages) src += `:${s.pages}`;
   const unresolved = s.identityStatus === "unresolved";
-  const sourceId = /^\d+$/.test(s.pmid) ? ` PMID: ${s.pmid}.` : s.pmid ? ` Source ID: ${s.pmid}.` : "";
+  const sourceId = /^[1-9]\d*$/.test(s.pmid) ? ` PMID: ${s.pmid}.` : s.pmid ? ` Source ID: ${s.pmid}.` : "";
   return `${au ? au + ". " : ""}${title}. ${src}.${s.doi && !unresolved ? ` doi:${s.doi}.` : ""}${sourceId}`;
 }
