@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import type { Study } from "./pubmed";
+import { verifiedSourceRecordUrl, type Study } from "./pubmed";
 
 const listeners = new Set<() => void>();
 let cache: Study[] = [];
@@ -69,6 +69,8 @@ function isStudyRecord(value: unknown): value is Study {
   if (record["sourceReferences"] !== undefined
     && (!Array.isArray(record["sourceReferences"]) || !record["sourceReferences"].every(isSourceReference))) return false;
   if (record["abstractSource"] !== undefined && !isSourceReference(record["abstractSource"])) return false;
+  if (record["abstractSource"] !== undefined
+    && !verifiedSourceRecordUrl(record["abstractSource"] as Study["abstractSource"])) return false;
   if (record["abstractSource"] !== undefined
     && !(record["abstract"] as Array<{ text: string }>).some((part) => part.text.trim().length > 0)) return false;
   if (record["abstractSource"] !== undefined) {
