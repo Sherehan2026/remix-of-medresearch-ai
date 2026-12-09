@@ -339,6 +339,33 @@ describe("safe Crossref metadata application", () => {
     expect(study.journal).toBe("");
     expect(study.journalFull).toBe("");
     expect(study.year).toBe("");
+    expect(study.metadataSources).not.toContain("Crossref");
+  });
+
+  it("does not claim Crossref provenance when all matching metadata already exists", () => {
+    const study: Study = {
+      ...record("123", "10.1000/ABC"),
+      title: "A Reliable Clinical Study",
+      volume: "12",
+      issue: "3",
+      pages: "45-52",
+      journal: "Verified Journal",
+      journalFull: "Verified Journal",
+      year: "2022",
+    };
+    expect(applyCrossrefWorkMetadata(study, {
+      DOI: "10.1000/ABC",
+      title: "A Reliable Clinical Study",
+      volume: "99",
+      issue: "8",
+      page: "1-9",
+      "container-title": ["Other Journal"],
+      published: { "date-parts": [[2024]] },
+    })).toBe(true);
+    expect(study.volume).toBe("12");
+    expect(study.journal).toBe("Verified Journal");
+    expect(study.year).toBe("2022");
+    expect(study.metadataSources).not.toContain("Crossref");
   });
 
   it("accepts bounded text metadata and only a four-digit publication year", () => {
