@@ -38,7 +38,14 @@ function SearchPage() {
     queryFn: ({ signal }) => searchPubMed(q, 0, SEARCH_WINDOW, signal),
     enabled: q.trim().length > 0,
     staleTime: 5 * 60_000,
-    retry: 1,
+    retry: (failureCount, error) => {
+      // Cancellation is a lifecycle event, not a failed search; permanent HTTP
+      // errors should not be repeated. Retry one transient/network failure only.
+      if (error instanceof Error && error.name === "AbortError") return false;
+      const status = error instanceof Error ? Number(error.message.match(/HTTP (\\d{3})/)?.[1]) : 0;
+      if (status && ![408, 429, 500, 502, 503, 504].includes(status)) return false;
+      return failureCount < 1;
+    },
   });
   const go = (term: string, p = 1) => {
     if (!term.trim()) return;
