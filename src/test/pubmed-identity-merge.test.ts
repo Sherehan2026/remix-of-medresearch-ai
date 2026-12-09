@@ -1,3 +1,6 @@
+import { describe, expect, it } from "vitest";
+import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+
 describe("Europe PMC source identity requirements", () => {
   it("accepts records with a PMID, PMCID, or DOI even without the generic source/id pair", () => {
     expect(hasEuropePmcSourceIdentity({ pmid: "123" })).toBe(true);
@@ -12,9 +15,6 @@ describe("Europe PMC source identity requirements", () => {
     expect(hasEuropePmcSourceIdentity({})).toBe(false);
   });
 });
-
-import { describe, expect, it } from "vitest";
-import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "PubMed"): Study {
   return {
