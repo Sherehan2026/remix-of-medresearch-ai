@@ -222,6 +222,9 @@ export function useSaved() {
   );
 }
 export async function toggleSaved(study: Study) {
+  if (study.identityStatus === "unresolved") {
+    throw new Error("This source record has an unresolved identity conflict and cannot be saved as a verified study.");
+  }
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (!auth.user) throw new Error("Sign in to save references to your account.");
