@@ -320,6 +320,45 @@ describe("safe Crossref metadata application", () => {
     })).toBe(true);
     expect(study.pages).toBe("e12345");
   });
+
+  it("ignores malformed Crossref field types and invalid publication years", () => {
+    const study = record("123", "10.1000/ABC");
+    study.title = "A Reliable Clinical Study";
+    expect(applyCrossrefWorkMetadata(study, {
+      DOI: "10.1000/ABC",
+      title: "A Reliable Clinical Study",
+      volume: { value: "spoofed" },
+      issue: ["not", "a", "string"],
+      page: { range: "1-9" },
+      "container-title": [{ title: "Untrusted Journal" }],
+      published: { "date-parts": [[20245, 13, 40]] },
+    })).toBe(true);
+    expect(study.volume).toBe("");
+    expect(study.issue).toBe("");
+    expect(study.pages).toBe("");
+    expect(study.journal).toBe("");
+    expect(study.journalFull).toBe("");
+    expect(study.year).toBe("");
+  });
+
+  it("accepts bounded text metadata and only a four-digit publication year", () => {
+    const study = record("123", "10.1000/ABC");
+    study.title = "A Reliable Clinical Study";
+    expect(applyCrossrefWorkMetadata(study, {
+      DOI: "10.1000/ABC",
+      title: "A Reliable Clinical Study",
+      volume: " 12 ",
+      issue: 3,
+      page: " 45-52 ",
+      "container-title": [" Journal <i>of</i> Medicine "],
+      published: { "date-parts": [[2024, 5, 1]] },
+    })).toBe(true);
+    expect(study.volume).toBe("12");
+    expect(study.issue).toBe("3");
+    expect(study.pages).toBe("45-52");
+    expect(study.journalFull).toBe("Journal of Medicine");
+    expect(study.year).toBe("2024");
+  });
 });
 
 describe("PubMed detail completeness", () => {
