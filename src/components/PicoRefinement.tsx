@@ -12,7 +12,6 @@ export function PicoRefinement({ question, onUseObjectives }: { question: string
   const [submittedDraft, setSubmittedDraft] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [blocked, setBlocked] = useState(false);
   const [copied, setCopied] = useState(false);
   const [adopted, setAdopted] = useState(false);
   const controller = useRef<AbortController | null>(null);
@@ -29,7 +28,7 @@ export function PicoRefinement({ question, onUseObjectives }: { question: string
       const result = await refine({ data: parsed.data, signal: abort.signal });
       if (abort.signal.aborted) return;
       if (result.ok) setSuggestion(result.suggestion);
-      else { setError(result.message); setBlocked(result.status === 402 || result.status === 403 || result.status === 404); }
+      else { setError(result.message); }
     } catch (cause) {
       if (!abort.signal.aborted) setError(cause instanceof Error ? cause.message : "AI suggestions are unavailable. Your draft is unchanged.");
     } finally {
@@ -49,7 +48,7 @@ export function PicoRefinement({ question, onUseObjectives }: { question: string
           className="w-full resize-y rounded-md border bg-background p-3 text-sm outline-none focus:ring-2 focus:ring-ring disabled:opacity-60" />
         <p className="text-xs text-muted-foreground">Do not include patient names, identifiers, or other confidential information. Your draft is sent to AI for refinement.</p>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={loading || blocked || !draft.trim()}>{loading ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <Sparkles />} {loading ? "Refining…" : "Suggest question & objectives"}</Button>
+          <Button type="submit" disabled={loading || !draft.trim()}>{loading ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <Sparkles />} {loading ? "Refining…" : "Suggest question & objectives"}</Button>
           {question && <Button type="button" variant="outline" disabled={loading} onClick={() => { setDraft(question); setSuggestion(null); setError(""); }}>Use my PICO outline</Button>}
           {loading && <Button type="button" variant="outline" onClick={() => { controller.current?.abort(); setLoading(false); setError("Suggestion stopped. Your draft is unchanged."); }}><Square /> Stop</Button>}
         </div>
