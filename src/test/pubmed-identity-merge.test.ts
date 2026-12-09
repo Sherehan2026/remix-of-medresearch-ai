@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+
+describe("Crossref publication year validation", () => {
+  it("accepts only four-digit integer publication years", () => {
+    expect(normalizeCrossrefPublicationYear(2024)).toBe("2024");
+    expect(normalizeCrossrefPublicationYear(1000)).toBe("1000");
+    expect(normalizeCrossrefPublicationYear(9999)).toBe("9999");
+    expect(normalizeCrossrefPublicationYear(0)).toBe("");
+    expect(normalizeCrossrefPublicationYear(999)).toBe("");
+    expect(normalizeCrossrefPublicationYear(20245)).toBe("");
+    expect(normalizeCrossrefPublicationYear("2024")).toBe("");
+    expect(normalizeCrossrefPublicationYear(null)).toBe("");
+  });
+});
 
 describe("OpenAlex and Crossref source identity requirements", () => {
   it("accepts only canonical OpenAlex work identifiers", () => {
