@@ -1,8 +1,50 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchPubMedStudies } from "@/lib/pubmed";
+import { fetchPubMedStudies, searchStudies } from "@/lib/pubmed";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+
+
+  it("stops the unified search when its caller aborts an in-flight provider request", async () => {
+    const controller = new AbortController();
+    const providerSignals: AbortSignal[] = [];
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = String(input);
+      if (url.includes("esearch.fcgi")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          esearchresult: { idlist: [], count: "0" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+
+      const signal = init?.signal;
+      if (signal) providerSignals.push(signal);
+      return new Promise<Response>((_resolve, reject) => {
+        const onAbort = () => reject(signal?.reason ?? new DOMException("Request cancelled", "AbortError"));
+        if (signal?.aborted) onAbort();
+        else signal?.addEventListener("abort", onAbort, { once: true });
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const pendingSearch = searchStudies("malaria", 0, 10, controller.signal);
+    await vi.waitFor(() => expect(providerSignals.length).toBe(3));
+    controller.abort(new DOMException("Request cancelled", "AbortError"));
+
+    await expect(pendingSearch).rejects.toThrow();
+    expect(providerSignals).toHaveLength(3);
+    expect(providerSignals.every((signal) => signal.aborted)).toBe(true);
+  });
+
+  it("does not start any provider request when the unified search is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort(new DOMException("Request cancelled", "AbortError"));
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(searchStudies("malaria", 0, 10, controller.signal)).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
 });
 
 describe("PubMed detail request cancellation", () => {
