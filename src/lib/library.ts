@@ -106,10 +106,16 @@ function recoverStableIdentifier(pmid: string | null | undefined, doi: string, s
   if (/^10\.\d{4,9}\/\S+$/i.test(normalizedDoi)) return "DOI:" + normalizedDoi;
   try {
     const url = new URL(sourceUrl);
-    const pubmedMatch = url.pathname.match(/^\/(\d+)\/?$/);
-    if (url.hostname.toLowerCase() === "pubmed.ncbi.nlm.nih.gov" && pubmedMatch) return pubmedMatch[1] ?? "";
-    const pmcMatch = url.pathname.match(/\/(PMC\d+)\/?$/i);
-    if (["ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov", "pmc.ncbi.nlm.nih.gov"].includes(url.hostname.toLowerCase()) && pmcMatch) return "PMCID:" + (pmcMatch[1] ?? "").toUpperCase();
+    const pubmedMatch = url.pathname.match(/^\/([1-9]\d*)\/?$/);
+    if (url.hostname.toLowerCase() === "pubmed.ncbi.nlm.nih.gov" && pubmedMatch) {
+      const candidate = pubmedMatch[1] ?? "";
+      return isStableStudyIdentifier(candidate) ? candidate : "";
+    }
+    const pmcMatch = url.pathname.match(/\/(PMC[1-9]\d*)\/?$/i);
+    if (["ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov", "pmc.ncbi.nlm.nih.gov"].includes(url.hostname.toLowerCase()) && pmcMatch) {
+      const candidate = "PMCID:" + (pmcMatch[1] ?? "").toUpperCase();
+      return isStableStudyIdentifier(candidate) ? candidate : "";
+    }
   } catch { /* Invalid or relative URLs cannot establish an identifier. */ }
   return "";
 }
