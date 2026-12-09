@@ -355,7 +355,7 @@ export function hasValidCrossrefWorkIdentity(record: Pick<CrossrefRecord, "DOI">
   return typeof record.DOI === "string" && isValidNormalizedDoi(normalizedDoi(record.DOI));
 }
 
-type OpenAlexRecord = {
+export type OpenAlexRecord = {
   id?: string;
   doi?: string;
   title?: string;
@@ -463,6 +463,55 @@ async function searchCrossref(term: string, start: number, max: number) {
   return { total: Number(data?.message?.["total-results"] ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
 }
 
+export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
+  const openAlexId = typeof r.id === "string" ? r.id.trim() : "";
+  if (!r.title || !hasValidOpenAlexWorkIdentity({ id: openAlexId })) return null;
+
+  const rawPmidValue = typeof r.ids?.pmid === "string" ? r.ids.pmid.trim() : "";
+  const rawPmid = /^\\d+$/.test(rawPmidValue)
+    ? rawPmidValue
+    : rawPmidValue.match(/^https?:\\/\\/pubmed\\.ncbi\\.nlm\\.nih\\.gov\\/(\\d+)\\/?$/i)?.[1] ?? "";
+  const rawPmcid = typeof r.ids?.pmcid === "string" ? normalizedPmcid(r.ids.pmcid) : "";
+  const pmcid = /^PMC\\d+$/i.test(rawPmcid) ? rawPmcid : "";
+  const rawDoi = typeof r.doi === "string" ? normalizedDoi(r.doi) : "";
+  const doi = isValidNormalizedDoi(rawDoi) ? rawDoi : "";
+  const pmid = rawPmid || (pmcid ? "PMCID:" + pmcid : doi ? "DOI:" + doi : "OPENALEX:" + openAlexId.split("/").pop());
+
+  const authors = (r.authorships ?? []).map((a) => a.author?.display_name)
+    .filter((name): name is string => typeof name === "string" && name.length > 0);
+  const inverted = r.abstract_inverted_index;
+  let abstractText = "";
+  if (inverted && typeof inverted === "object") {
+    const words: string[] = [];
+    for (const [word, positions] of Object.entries(inverted) as [string, number[]][]) {
+      if (!Array.isArray(positions)) continue;
+      for (const position of positions) {
+        if (Number.isInteger(position) && position >= 0) words[position] = word;
+      }
+    }
+    abstractText = words.filter(Boolean).join(" ");
+  }
+  const journal = String(r.primary_location?.source?.display_name ?? r.primary_location?.source?.host_organization_name ?? "");
+  const sourceReferences: SourceReference[] = [
+    { provider: "OpenAlex", identifierType: "openalex", identifier: openAlexId, recordUrl: openAlexId },
+    ...(rawPmid ? [{ provider: "OpenAlex" as const, identifierType: "pmid" as const, identifier: rawPmid, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" }] : []),
+    ...(pmcid ? [{ provider: "OpenAlex" as const, identifierType: "pmcid" as const, identifier: pmcid, recordUrl: "https://europepmc.org/article/PMC/" + pmcid }] : []),
+    ...(doi ? [{ provider: "OpenAlex" as const, identifierType: "doi" as const, identifier: doi, recordUrl: buildDoiResolverUrl(doi) }] : []),
+  ];
+  const openAlexReference = sourceReferences[0];
+  return {
+    pmid, title: String(r.title), authors, journal, journalFull: journal,
+    year: String(r.publication_year ?? ""), volume: String(r.biblio?.volume ?? ""),
+    issue: String(r.biblio?.issue ?? ""), pages: String(r.biblio?.first_page ?? ""),
+    doi, abstract: abstractText ? [{ label: "", text: abstractText }] : [],
+    pubTypes: [String(r.type ?? "Article")],
+    source: "OpenAlex" as const,
+    sourceUrl: rawPmid ? "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" : doi ? buildDoiResolverUrl(doi) : openAlexId,
+    metadataSources: ["OpenAlex"], sourceReferences,
+    ...(abstractText ? { abstractSource: openAlexReference } : {}),
+  };
+}
+
 async function searchOpenAlex(term: string, start: number, max: number) {
   const q = new URLSearchParams({ search: plainSearchTerm(term), per_page: String(Math.min(max, 25)), page: String(Math.floor(start / Math.min(max, 25)) + 1),
     select: "id,doi,title,publication_year,authorships,primary_location,ids,biblio,abstract_inverted_index,type" });
@@ -470,40 +519,8 @@ async function searchOpenAlex(term: string, start: number, max: number) {
   if (!res.ok) throw new Error(`OpenAlex search failed (HTTP ${res.status}).`);
   const data = (await res.json()) as { results?: OpenAlexRecord[]; meta?: { count?: number } };
   const rawRecords: OpenAlexRecord[] = data.results ?? [];
-  const studies: Study[] = rawRecords
-    .filter((r) => r.title && hasValidOpenAlexWorkIdentity(r))
-    .map((r) => {
-      const authors = (r.authorships ?? []).map((a) => a.author?.display_name).filter((name): name is string => typeof name === "string" && name.length > 0);
-      const inverted = r.abstract_inverted_index;
-      let abstractText = "";
-      if (inverted && typeof inverted === "object") {
-        const words: string[] = [];
-        for (const [word, positions] of Object.entries(inverted) as [string, number[]][]) {
-          for (const position of positions) words[position] = word;
-        }
-        abstractText = words.filter(Boolean).join(" ");
-      }
-      const rawPmid = r.ids?.pmid ? String(r.ids.pmid).replace(/^https?:\/\/pubmed\.ncbi\.nlm\.nih\.gov\//, "").replace(/\/$/, "") : "";
-      const doi = String(r.doi ?? "").replace(/^https?:\/\/doi\.org\//i, "");
-      const pmid = rawPmid || (r.ids?.pmcid ? "PMCID:" + String(r.ids.pmcid) : doi ? "DOI:" + doi.toLowerCase() : "OPENALEX:" + String(r.id).split("/").pop());
-      const journal = String(r.primary_location?.source?.display_name ?? r.primary_location?.source?.host_organization_name ?? "");
-      const openAlexId = String(r.id ?? "");
-      const sourceReferences: SourceReference[] = [
-        ...(openAlexId ? [{ provider: "OpenAlex" as const, identifierType: "openalex" as const, identifier: openAlexId, recordUrl: openAlexId }] : []),
-        ...(rawPmid ? [{ provider: "OpenAlex" as const, identifierType: "pmid" as const, identifier: rawPmid, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" }] : []),
-        ...(r.ids?.pmcid ? [{ provider: "OpenAlex" as const, identifierType: "pmcid" as const, identifier: String(r.ids.pmcid), recordUrl: "https://europepmc.org/article/PMC/" + String(r.ids.pmcid) }] : []),
-        ...(doi ? [{ provider: "OpenAlex" as const, identifierType: "doi" as const, identifier: doi, recordUrl: buildDoiResolverUrl(doi) }] : []),
-      ];
-      return {
-        pmid, title: String(r.title ?? ""), authors, journal, journalFull: journal,
-        year: String(r.publication_year ?? ""), volume: String(r.biblio?.volume ?? ""),
-        issue: String(r.biblio?.issue ?? ""), pages: String(r.biblio?.first_page ?? ""),
-        doi, abstract: abstractText ? [{ label: "", text: abstractText }] : [], pubTypes: [String(r.type ?? "Article")],
-        source: "OpenAlex" as const, sourceUrl: rawPmid ? "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" : doi ? buildDoiResolverUrl(doi) : openAlexId, metadataSources: ["OpenAlex"],
-        sourceReferences,
-        ...(abstractText && sourceReferences[0] ? { abstractSource: sourceReferences[0] } : {}),
-      };
-    });
+  const mapped = rawRecords.map(mapOpenAlexRecord);
+  const studies = mapped.filter((study): study is Study => study !== null);
   return { total: Number(data?.meta?.count ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
 }
 
