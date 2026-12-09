@@ -732,8 +732,16 @@ describe("publication identity merging", () => {
 
   it("quarantines conflicting DOI aliases attached to the same PMID", () => {
     const samePmidDifferentDoi = [
-      { ...record("123", "10.1000/first", "PubMed"), sourceUrl: "https://doi.org/10.1000/first" },
-      { ...record("123", "10.1000/second", "Europe PMC"), sourceUrl: "https://europepmc.org/article/MED/123" },
+      {
+        ...record("123", "10.1000/first", "PubMed"),
+        sourceUrl: "https://doi.org/10.1000/first",
+        sourceReferences: [{ provider: "PubMed" as const, identifierType: "doi" as const, identifier: "10.1000/first", recordUrl: "https://doi.org/10.1000/first" }],
+      },
+      {
+        ...record("123", "10.1000/second", "Europe PMC"),
+        sourceUrl: "https://europepmc.org/article/MED/123",
+        sourceReferences: [{ provider: "Europe PMC" as const, identifierType: "doi" as const, identifier: "10.1000/second", recordUrl: "https://doi.org/10.1000/second" }],
+      },
       { ...record("DOI:10.1000/first", "10.1000/first", "Crossref"), sourceUrl: "https://api.crossref.org/works/10.1000/first" },
       { ...record("DOI:10.1000/second", "10.1000/second", "OpenAlex"), sourceUrl: "https://openalex.org/works/W123" },
     ];
@@ -748,6 +756,8 @@ describe("publication identity merging", () => {
       expect(verified, "verified records for " + order).toHaveLength(1);
       expect(verified[0]?.pmid).toBe("123");
       expect(verified[0]?.doi).toBe("");
+      expect(verified[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi")).toBe(false);
+      expect(verified[0]?.sourceUrl).not.toMatch(/^https?:\\/\\/doi\\.org\\//i);
       expect(unresolved, "unresolved provider records for " + order).toHaveLength(2);
       expect(unresolved.map((study) => study.source).sort()).toEqual(["Crossref", "OpenAlex"]);
       expect(unresolved.every((study) => Boolean(study.doi))).toBe(true);
@@ -827,14 +837,20 @@ describe("publication identity merging", () => {
 
   it("quarantines conflicting DOI aliases attached to the same PMCID", () => {
     const records = [
-      record("PMCID:PMC7654321", "10.1000/first", "Europe PMC"),
-      record("PMCID:PMC7654321", "10.1000/second", "OpenAlex"),
+      {
+        ...record("PMCID:PMC7654321", "10.1000/first", "Europe PMC"),
+        sourceReferences: [{ provider: "Europe PMC" as const, identifierType: "doi" as const, identifier: "10.1000/first", recordUrl: "https://doi.org/10.1000/first" }],
+      },
+      {
+        ...record("PMCID:PMC7654321", "10.1000/second", "OpenAlex"),
+        sourceReferences: [{ provider: "OpenAlex" as const, identifierType: "doi" as const, identifier: "10.1000/second", recordUrl: "https://doi.org/10.1000/second" }],
+      },
     ];
     const merged = mergeStudiesByIdentity(records);
     expect(merged).toHaveLength(1);
     expect(merged[0]?.pmid).toBe("PMCID:PMC7654321");
     expect(merged[0]?.doi).toBe("");
-    expect(merged[0]?.sourceReferences).toEqual([]);
+    expect(merged[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi")).toBe(false);
   });
 
   it("does not let conflicting PMCID DOI aliases bridge a DOI-only record", () => {
