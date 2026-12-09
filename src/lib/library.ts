@@ -101,8 +101,9 @@ function isStudyRecord(value: unknown): value is Study {
 }
 
 function recoverStableIdentifier(pmid: string | null | undefined, doi: string, sourceUrl: string): string {
-  if (pmid?.trim()) return pmid.trim();
-  if (doi.trim()) return "DOI:" + doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
+  if (pmid?.trim() && isStableStudyIdentifier(pmid)) return pmid.trim();
+  const normalizedDoi = doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "").replace(/^doi:/i, "");
+  if (/^10\.\d{4,9}\/\S+$/i.test(normalizedDoi)) return "DOI:" + normalizedDoi;
   try {
     const url = new URL(sourceUrl);
     const pubmedMatch = url.pathname.match(/^\/(\d+)\/?$/);
