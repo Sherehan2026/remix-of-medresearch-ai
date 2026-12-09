@@ -583,13 +583,19 @@ export function applyCrossrefWorkMetadata(
   const volume = safeField(work.volume);
   const issue = safeField(work.issue);
   const pages = safeField(work.page) || safeField(work["article-number"]);
-  study.volume ||= volume;
-  study.issue ||= issue;
-  study.pages ||= pages;
-  study.journalFull ||= journal;
-  study.journal ||= study.journalFull;
-  study.year ||= year;
-  study.metadataSources = [...new Set([...(study.metadataSources ?? [study.source ?? "Unknown"]), "Crossref"])];
+  let enriched = false;
+  if (!study.volume && volume) { study.volume = volume; enriched = true; }
+  if (!study.issue && issue) { study.issue = issue; enriched = true; }
+  if (!study.pages && pages) { study.pages = pages; enriched = true; }
+  if (!study.journalFull && journal) { study.journalFull = journal; enriched = true; }
+  if (!study.journal && study.journalFull) {
+    study.journal = study.journalFull;
+    if (journal) enriched = true;
+  }
+  if (!study.year && year) { study.year = year; enriched = true; }
+  if (enriched) {
+    study.metadataSources = [...new Set([...(study.metadataSources ?? [study.source ?? "Unknown"]), "Crossref"])];
+  }
   return true;
 }
 
