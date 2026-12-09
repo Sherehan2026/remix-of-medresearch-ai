@@ -717,7 +717,7 @@ describe("publication identity merging", () => {
     const merged = mergeStudiesByIdentity([
       record("0", doi),
       record("123", doi),
-      record("DOI:" + doi, doi),
+      record("DOI:" + doi, doi, "Crossref"),
     ]);
     expect(merged).toHaveLength(1);
     expect(merged.find((study) => study.pmid === "123")?.metadataSources).toEqual(
