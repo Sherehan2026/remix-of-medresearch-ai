@@ -97,7 +97,7 @@ describe("OpenAlex full record mapping", () => {
     expect(study?.issue).toBe("");
     expect(study?.pages).toBe("12");
     expect(study?.pubTypes).toEqual(["Article"]);
-    expect(study?.authors).toEqual(["  Example Author  "]);
+    expect(study?.authors).toEqual(["Example Author"]);
   });
 
   it("accepts only four-digit integer publication years from OpenAlex", () => {
@@ -390,6 +390,17 @@ describe("safe Crossref metadata application", () => {
 
     expect(applied).toBe(false);
     expect(JSON.stringify(study)).toBe(before);
+  });
+
+  it("rejects out-of-range Crossref publication years", () => {
+    const study = record("123", "10.1000/ABC");
+    study.title = "A Reliable Clinical Study";
+    expect(applyCrossrefWorkMetadata(study, {
+      DOI: "10.1000/ABC",
+      title: "A Reliable Clinical Study",
+      published: { "date-parts": [[999, 1, 1]] },
+    })).toBe(true);
+    expect(study.year).toBe("");
   });
 
   it("uses article number when page range is absent", () => {
