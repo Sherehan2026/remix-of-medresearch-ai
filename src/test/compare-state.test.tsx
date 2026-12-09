@@ -69,6 +69,21 @@ describe("Compare page account-scoped state", () => {
     expect(screen.getByLabelText(/Study One/)).not.toBeChecked();
   });
 
+  it("clears prior-account selections and analysis when another account signs in", () => {
+    state.saved = [...studies];
+    render(<CompareComponent />);
+
+    fireEvent.click(screen.getByLabelText(/Study One/));
+    fireEvent.click(screen.getByRole("button", { name: "Set test analysis" }));
+    expect(screen.getByText("analysis-present")).toBeInTheDocument();
+
+    act(() => state.authListener?.("SIGNED_IN"));
+
+    expect(screen.getByText("analysis-cleared")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Study One/)).not.toBeChecked();
+    expect(screen.getByLabelText(/Study Two/)).not.toBeChecked();
+  });
+
   it("clears stale selection and analysis when a saved study is removed", () => {
     state.saved = [...studies];
     const view = render(<CompareComponent />);
