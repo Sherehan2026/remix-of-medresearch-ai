@@ -35,7 +35,7 @@ function SearchPage() {
   useEffect(() => { setInput(q); }, [q]);
   const { data, isFetching, error, refetch } = useQuery({
     queryKey: ["literature-search", q],
-    queryFn: () => searchPubMed(q, 0, SEARCH_WINDOW),
+    queryFn: ({ signal }) => searchPubMed(q, 0, SEARCH_WINDOW, signal),
     enabled: q.trim().length > 0,
     staleTime: 5 * 60_000,
     retry: 1,
