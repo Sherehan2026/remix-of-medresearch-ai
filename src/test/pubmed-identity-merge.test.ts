@@ -174,6 +174,52 @@ describe("Europe PMC full record mapping", () => {
     expect(mapEuropePmcRecord({ title: "Bad record", pmid: "abc", pmcid: "PMCx", doi: "not-doi" })).toBeNull();
   });
 
+  it("rejects malformed Europe PMC bibliographic types and invalid publication dates", () => {
+    const study = mapEuropePmcRecord({
+      title: "  Verified Europe PMC title  ",
+      pmid: "12345",
+      authorString: "Author One, Author Two",
+      journalTitle: { name: "Invalid journal object" } as unknown as string,
+      journalInfo: {
+        journal: { medlineAbbreviation: ["bad"] as unknown as string, title: "Valid journal title" },
+        yearOfPublication: 2024,
+        volume: { value: "bad" } as unknown as string,
+        issue: ["bad"] as unknown as string,
+      },
+      firstPublicationDate: "20245-13-40",
+      pageInfo: { first: "1" } as unknown as string,
+      abstractText: { text: "not raw abstract text" } as unknown as string,
+      pubTypeList: { pubType: ["Research Article", 123 as unknown as string] },
+    });
+    expect(study).not.toBeNull();
+    expect(study?.title).toBe("Verified Europe PMC title");
+    expect(study?.journal).toBe("Valid journal title");
+    expect(study?.journalFull).toBe("Valid journal title");
+    expect(study?.year).toBe("");
+    expect(study?.volume).toBe("");
+    expect(study?.issue).toBe("");
+    expect(study?.pages).toBe("");
+    expect(study?.abstract).toEqual([]);
+    expect(study?.pubTypes).toEqual(["Research Article"]);
+    expect(study?.authors).toEqual(["Author One", "Author Two"]);
+  });
+
+  it("accepts valid Europe PMC publication dates and removes unsafe HTML markup", () => {
+    const study = mapEuropePmcRecord({
+      title: "Verified title",
+      pmid: "12345",
+      firstPublicationDate: "2024-05-19",
+      abstractText: "<p>Verified <b>abstract</b> text.</p>",
+      journalInfo: { journal: { title: "Journal" }, volume: "12", issue: "3" },
+      pageInfo: "45-52",
+    });
+    expect(study?.year).toBe("2024");
+    expect(study?.abstract).toEqual([{ label: "", text: "Verified abstract text." }]);
+    expect(study?.volume).toBe("12");
+    expect(study?.issue).toBe("3");
+    expect(study?.pages).toBe("45-52");
+  });
+
   it("does not create a DOI reference for a malformed DOI when another identifier is valid", () => {
     const study = mapEuropePmcRecord({
       title: "PMID-backed study",
