@@ -785,8 +785,11 @@ function isValidNormalizedDoi(value: string): boolean {
 function studyIdentityKeys(study: Study): string[] {
   const keys: string[] = [];
   const id = study.pmid.trim();
-  if (/^\d+$/.test(id)) keys.push("pmid:" + id);
-  else if (/^PMCID:/i.test(id)) keys.push("pmcid:" + normalizedPmcid(id.slice(6)));
+  if (/^[1-9]\d*$/.test(id)) keys.push("pmid:" + id);
+  else if (/^PMCID:/i.test(id)) {
+    const pmcid = normalizedPmcid(id.slice(6));
+    if (/^PMC[1-9]\d*$/.test(pmcid)) keys.push("pmcid:" + pmcid);
+  }
   else if (/^DOI:/i.test(id)) {
     const doi = normalizedDoi(id.slice(4));
     if (isValidNormalizedDoi(doi)) keys.push("doi:" + doi);
