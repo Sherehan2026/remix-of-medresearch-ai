@@ -737,6 +737,39 @@ describe("publication identity merging", () => {
     expect(prefixedDoiField).toHaveLength(1);
   });
 
+  it("uses independently verified PMCID source references as identity aliases", () => {
+    const pmcidReference = {
+      provider: "OpenAlex" as const,
+      identifierType: "pmcid" as const,
+      identifier: "PMC7654321",
+      recordUrl: "https://europepmc.org/article/PMC/PMC7654321",
+    };
+    const merged = mergeStudiesByIdentity([
+      { ...record("123456"), sourceReferences: [pmcidReference] },
+      record("PMCID:PMC7654321", "", "Europe PMC"),
+    ]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.pmid).toBe("123456");
+    expect(merged[0]?.metadataSources).toEqual(expect.arrayContaining(["PubMed", "Europe PMC"]));
+  });
+
+  it("does not merge distinct verified PMIDs that share a PMCID alias", () => {
+    const reference = (pmcid: string) => ({
+      provider: "OpenAlex" as const,
+      identifierType: "pmcid" as const,
+      identifier: pmcid,
+      recordUrl: "https://europepmc.org/article/PMC/" + pmcid,
+    });
+    const merged = mergeStudiesByIdentity([
+      { ...record("123456", "10.1000/first"), sourceReferences: [reference("PMC7654321")] },
+      { ...record("654321", "10.1000/second"), sourceReferences: [reference("PMC7654321")] },
+      record("PMCID:PMC7654321", "", "Europe PMC"),
+    ]);
+    expect(merged.filter((study) => /^[1-9]\\d*$/.test(study.pmid))).toHaveLength(2);
+    expect(merged.find((study) => study.pmid === "123456")?.metadataSources).not.toContain("Europe PMC");
+    expect(merged.find((study) => study.pmid === "654321")?.metadataSources).not.toContain("Europe PMC");
+  });
+
   it("does not let zero-valued identifiers poison valid DOI alias resolution", () => {
     const doi = "10.1000/shared-valid";
     const merged = mergeStudiesByIdentity([
