@@ -1089,8 +1089,15 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     if (doiValues && doiValues.size > 1) {
       // More than one DOI was attributed to this verified PMID. None can be
       // selected as authoritative from this input set, even if the current
-      // value happens to match one of the candidates.
+      // value happens to match one of the candidates. Quarantine the matching
+      // DOI provenance too, so the record cannot expose contradictory links.
       study.doi = "";
+      study.sourceReferences = (study.sourceReferences ?? []).filter((reference) =>
+        reference.identifierType !== "doi" || !doiValues.has(normalizedDoi(reference.identifier))
+      );
+      if (study.abstractSource?.identifierType === "doi" && doiValues.has(normalizedDoi(study.abstractSource.identifier))) {
+        delete study.abstractSource;
+      }
       if (study.sourceUrl && /^https?:\/\/doi\.org\//i.test(study.sourceUrl)) {
         study.sourceUrl = "";
       }
@@ -1103,6 +1110,12 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     const doiValues = conflictingDoisByPmcid.get(pmcid);
     if (doiValues && doiValues.size > 1) {
       study.doi = "";
+      study.sourceReferences = (study.sourceReferences ?? []).filter((reference) =>
+        reference.identifierType !== "doi" || !doiValues.has(normalizedDoi(reference.identifier))
+      );
+      if (study.abstractSource?.identifierType === "doi" && doiValues.has(normalizedDoi(study.abstractSource.identifier))) {
+        delete study.abstractSource;
+      }
       if (study.sourceUrl && /^https?:\/\/doi\.org\//i.test(study.sourceUrl)) {
         study.sourceUrl = "";
       }
