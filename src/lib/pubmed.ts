@@ -462,7 +462,7 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
 
 async function searchEuropePmc(term: string, start: number, max: number, signal?: AbortSignal) {
   const q = new URLSearchParams({ query: plainSearchTerm(term), format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
-  const res = await fetchEuropePmcWithRetry(`${EUROPE_PMC}/search?${q}`, { signal });
+  const res = await fetchEuropePmcWithRetry(`${EUROPE_PMC}/search?${q}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
   const data = (await res.json()) as { resultList?: { result?: EuropePmcRecord[] }; hitCount?: number };
   const rawRecords: EuropePmcRecord[] = data.resultList?.result ?? [];
