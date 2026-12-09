@@ -1,5 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+
+describe("OpenAlex and Crossref source identity requirements", () => {
+  it("accepts only canonical OpenAlex work identifiers", () => {
+    expect(hasValidOpenAlexWorkIdentity({ id: "https://openalex.org/W1234567890" })).toBe(true);
+    expect(hasValidOpenAlexWorkIdentity({ id: "https://openalex.org/W1234567890/" })).toBe(false);
+    expect(hasValidOpenAlexWorkIdentity({ id: "https://evil.example/W1234567890" })).toBe(false);
+    expect(hasValidOpenAlexWorkIdentity({ id: "W1234567890" })).toBe(false);
+    expect(hasValidOpenAlexWorkIdentity({})).toBe(false);
+  });
+
+  it("accepts Crossref works only with a syntactically valid DOI", () => {
+    expect(hasValidCrossrefWorkIdentity({ DOI: "10.1000/example" })).toBe(true);
+    expect(hasValidCrossrefWorkIdentity({ DOI: "https://doi.org/10.1000/example" })).toBe(true);
+    expect(hasValidCrossrefWorkIdentity({ DOI: "not-a-doi" })).toBe(false);
+    expect(hasValidCrossrefWorkIdentity({ DOI: "" })).toBe(false);
+    expect(hasValidCrossrefWorkIdentity({})).toBe(false);
+  });
+});
 
 describe("Europe PMC source identity requirements", () => {
   it("accepts records with a PMID, PMCID, or DOI even without the generic source/id pair", () => {
