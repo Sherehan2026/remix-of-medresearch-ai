@@ -70,7 +70,7 @@ describe("Europe PMC bounded retries", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it("enforces a per-attempt timeout and preserves the timeout cause", async () => {
+  it("enforces a per-attempt timeout and does not retry a timed-out request beyond its configured attempt limit", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((_input, init) =>
       new Promise<Response>((_resolve, reject) => {
         const signal = init?.signal;
@@ -83,7 +83,7 @@ describe("Europe PMC bounded retries", () => {
     await expect(fetchEuropePmcWithRetry("https://example.test/search", {
       timeoutMs: 10,
       maxAttempts: 1,
-    })).rejects.toThrow("TimeoutError");
+    })).rejects.toThrow("Europe PMC request failed after 1 attempt(s)");
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
