@@ -53,8 +53,9 @@ function isStudyRecord(value: unknown): value is Study {
     item && typeof item === "object" && typeof item.label === "string" && typeof item.text === "string")) return false;
   if (record["source"] !== undefined && !["PubMed", "Europe PMC", "OpenAlex", "Crossref"].includes(String(record["source"]))) return false;
   if (record["sourceUrl"] !== undefined && typeof record["sourceUrl"] !== "string") return false;
-  if (record["metadataSources"] !== undefined && (!Array.isArray(record["metadataSources"]) || !record["metadataSources"].every((item) => typeof item === "string"))) return false;
   const providers = ["PubMed", "Europe PMC", "OpenAlex", "Crossref"];
+  if (record["metadataSources"] !== undefined
+    && (!Array.isArray(record["metadataSources"]) || !record["metadataSources"].every((item) => providers.includes(String(item))))) return false;
   const identifierTypes = ["pmid", "pmcid", "doi", "openalex", "europepmc"];
   const isSourceReference = (item: unknown): boolean => {
     if (!item || typeof item !== "object") return false;
@@ -68,6 +69,8 @@ function isStudyRecord(value: unknown): value is Study {
   if (record["sourceReferences"] !== undefined
     && (!Array.isArray(record["sourceReferences"]) || !record["sourceReferences"].every(isSourceReference))) return false;
   if (record["abstractSource"] !== undefined && !isSourceReference(record["abstractSource"])) return false;
+  if (record["abstractSource"] !== undefined
+    && !(record["abstract"] as Array<{ text: string }>).some((part) => part.text.trim().length > 0)) return false;
   if (record["abstractSource"] !== undefined) {
     const abstractSource = record["abstractSource"] as Record<string, unknown>;
     const hasMatchingSourceReference = Array.isArray(record["sourceReferences"])
