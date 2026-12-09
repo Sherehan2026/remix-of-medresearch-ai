@@ -828,7 +828,7 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   if (!target.pages && incoming.pages) target.pages = incoming.pages;
   if (!target.sourceUrl && incoming.sourceUrl) target.sourceUrl = incoming.sourceUrl;
   target.metadataSources = [...new Set([...(target.metadataSources ?? [target.source ?? "Unknown"]), ...(incoming.metadataSources ?? [incoming.source ?? "Unknown"])])];
-  if (!/^\d+$/.test(target.pmid) && /^[1-9]\d*$/.test(incoming.pmid)) target.pmid = incoming.pmid;
+  if (!/^[1-9]\d*$/.test(target.pmid) && /^[1-9]\d*$/.test(incoming.pmid)) target.pmid = incoming.pmid;
 }
 
 /** Merges records connected by any verified PMID, DOI or PMCID alias, including bridge records. */
@@ -1033,7 +1033,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
 
     const matchedPmids = new Set(matches
       .map((match) => merged.get(match)?.pmid ?? "")
-      .filter((pmid) => /^\d+$/.test(pmid)));
+      .filter((pmid) => /^[1-9]\d*$/.test(pmid)));
     if (incomingPmid) matchedPmids.add(incomingPmid);
 
     // Never collapse two already-verified PMID identities through a DOI,
@@ -1045,7 +1045,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     } else if (incomingPmid) {
       for (const match of matches) {
         const existing = merged.get(match);
-        if (existing && /^\d+$/.test(existing.pmid) && existing.pmid !== incomingPmid) {
+        if (existing && /^[1-9]\d*$/.test(existing.pmid) && existing.pmid !== incomingPmid) {
           conflictingMatches.add(match);
         }
       }
@@ -1080,7 +1080,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     // Metadata merging must not re-introduce a DOI that was quarantined above.
     // Keep the publication record, but expose no resolver link for an ambiguous DOI.
     const targetDoiKey = normalizedDoi(resolvedTarget.doi);
-    const targetPmidDois = /^\d+$/.test(resolvedTarget.pmid)
+    const targetPmidDois = /^[1-9]\d*$/.test(resolvedTarget.pmid)
       ? conflictingDoisByPmid.get(resolvedTarget.pmid)
       : undefined;
     if (
@@ -1097,7 +1097,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       }
     }
 
-    if (/^\d+$/.test(resolvedTarget.pmid)) canonicalKey = resolvedTarget.pmid;
+    if (/^[1-9]\d*$/.test(resolvedTarget.pmid)) canonicalKey = resolvedTarget.pmid;
     for (const [alias, value] of aliases) if (matches.includes(value)) aliases.set(alias, canonicalKey);
     for (const [key, value] of merged) {
       if (value === resolvedTarget && key !== canonicalKey) merged.delete(key);
@@ -1109,7 +1109,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   // Final order-independent quarantine pass: a later metadata merge must
   // never restore a DOI when any records for this PMID disagree on its value.
   for (const study of merged.values()) {
-    if (!/^\d+$/.test(study.pmid)) continue;
+    if (!/^[1-9]\d*$/.test(study.pmid)) continue;
     const doiValues = conflictingDoisByPmid.get(study.pmid);
     if (doiValues && doiValues.size > 1) {
       // More than one DOI was attributed to this verified PMID. None can be
