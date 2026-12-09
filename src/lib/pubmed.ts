@@ -372,10 +372,11 @@ export function hasValidCrossrefWorkIdentity(record: Pick<CrossrefRecord, "DOI">
 }
 
 /** Crossref publication dates are accepted only as valid four-digit integer years. */
-export function normalizeCrossrefPublicationYear(value: unknown): string {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1000 && value <= 9999
-    ? String(value)
-    : "";
+export function normalizeCrossrefPublicationYear(...candidates: unknown[]): string {
+  const validYear = candidates.find((value) =>
+    typeof value === "number" && Number.isInteger(value) && value >= 1000 && value <= 9999
+  );
+  return typeof validYear === "number" ? String(validYear) : "";
 }
 
 export type OpenAlexRecord = {
@@ -494,12 +495,15 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
     .map((r) => {
       const doi = String(r.DOI).toLowerCase();
       const authors = (r.author ?? []).map((a) => a.family && a.given ? `${a.family}, ${a.given}` : String(a.family ?? a.given ?? "")).filter(Boolean);
-      const dateParts = r.published?.["date-parts"]?.[0] ?? r["published-print"]?.["date-parts"]?.[0] ?? r["published-online"]?.["date-parts"]?.[0] ?? [];
       const abstract = String(r.abstract ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
       return {
         pmid: "DOI:" + doi, title: String(r.title?.[0] ?? ""), authors,
         journal: String(r["container-title"]?.[0] ?? ""), journalFull: String(r["container-title"]?.[0] ?? ""),
-        year: normalizeCrossrefPublicationYear(dateParts[0]), volume: String(r.volume ?? ""), issue: String(r.issue ?? ""),
+        year: normalizeCrossrefPublicationYear(
+          r.published?.["date-parts"]?.[0]?.[0],
+          r["published-print"]?.["date-parts"]?.[0]?.[0],
+          r["published-online"]?.["date-parts"]?.[0]?.[0],
+        ), volume: String(r.volume ?? ""), issue: String(r.issue ?? ""),
         pages: String(r.page ?? r["article-number"] ?? ""), doi,
         abstract: abstract ? [{ label: "", text: abstract }] : [],
         pubTypes: [String(r.type ?? "journal-article")], source: "Crossref" as const,
