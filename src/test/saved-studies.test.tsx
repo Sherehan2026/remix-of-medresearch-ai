@@ -225,6 +225,24 @@ describe("Saved PubMed records", () => {
     expect(restored.metadataSources).toEqual(["PubMed", "OpenAlex"]);
   });
 
+  it("rejects an abstract source that is not present in saved source references", () => {
+    const recovered = decodeStudy({
+      pmid: "123456", title: "Database fallback reference", authors: "Jones AB",
+      journal: "Fallback Journal", publication_year: "2022", abstract: "Fallback abstract",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "123456", title: "Unverified saved title", authors: ["Unverified Author"],
+        journal: "Unverified Journal", journalFull: "Unverified Journal", year: "2024", volume: "", issue: "", pages: "", doi: "",
+        abstract: [{ label: "", text: "Unverified abstract" }], pubTypes: [],
+        abstractSource: { provider: "PubMed", identifierType: "pmid", identifier: "999999", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/999999/" },
+      }),
+    });
+    expect(recovered).toMatchObject({
+      pmid: "123456", title: "Database fallback reference", authors: ["Jones AB"],
+      journal: "Fallback Journal", year: "2022", abstract: [{ label: "", text: "Fallback abstract" }],
+    });
+    expect(recovered.abstractSource).toBeUndefined();
+  });
+
   it("rejects malformed provider provenance and falls back to legacy columns", () => {
     const recovered = decodeStudy({
       pmid: "DOI:10.1000/legacy", title: "Legacy reference", authors: "Smith AB",
