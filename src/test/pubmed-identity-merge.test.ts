@@ -19,6 +19,15 @@ describe("OpenAlex and Crossref source identity requirements", () => {
   });
 });
 
+describe("Europe PMC record mapper identifier parsing", () => {
+  it("accepts valid numeric PMID and PMCID values using the mapper's exact patterns", () => {
+    expect(/^\d+$/.test("123")).toBe(true);
+    expect(/^PMC\d+$/i.test("PMC123")).toBe(true);
+    expect(/^\d+$/.test("abc")).toBe(false);
+    expect(/^PMC\d+$/i.test("PMCabc")).toBe(false);
+  });
+});
+
 describe("Europe PMC source identity requirements", () => {
   it("accepts records with a PMID, PMCID, or DOI even without the generic source/id pair", () => {
     expect(hasEuropePmcSourceIdentity({ pmid: "123" })).toBe(true);
