@@ -468,11 +468,11 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
   if (!r.title || !hasValidOpenAlexWorkIdentity({ id: openAlexId })) return null;
 
   const rawPmidValue = typeof r.ids?.pmid === "string" ? r.ids.pmid.trim() : "";
-  const rawPmid = /^\\d+$/.test(rawPmidValue)
+  const rawPmid = /^\d+$/.test(rawPmidValue)
     ? rawPmidValue
-    : rawPmidValue.match(/^https?:\\/\\/pubmed\\.ncbi\\.nlm\\.nih\\.gov\\/(\\d+)\\/?$/i)?.[1] ?? "";
+    : rawPmidValue.match(/^https?:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/(\d+)\/?$/i)?.[1] ?? "";
   const rawPmcid = typeof r.ids?.pmcid === "string" ? normalizedPmcid(r.ids.pmcid) : "";
-  const pmcid = /^PMC\\d+$/i.test(rawPmcid) ? rawPmcid : "";
+  const pmcid = /^PMC\d+$/i.test(rawPmcid) ? rawPmcid : "";
   const rawDoi = typeof r.doi === "string" ? normalizedDoi(r.doi) : "";
   const doi = isValidNormalizedDoi(rawDoi) ? rawDoi : "";
   const pmid = rawPmid || (pmcid ? "PMCID:" + pmcid : doi ? "DOI:" + doi : "OPENALEX:" + openAlexId.split("/").pop());
