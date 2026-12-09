@@ -1329,7 +1329,7 @@ export function vancouver(s: Study): string {
   if (s.volume) src += `;${s.volume}`;
   if (s.issue) src += `(${s.issue})`;
   if (s.pages) src += `:${s.pages}`;
-  const unresolved = s.identityStatus === "unresolved";
   const sourceId = /^[1-9]\d*$/.test(s.pmid) ? ` PMID: ${s.pmid}.` : s.pmid ? ` Source ID: ${s.pmid}.` : "";
-  return `${au ? au + ". " : ""}${title}. ${src}.${s.doi && !unresolved ? ` doi:${s.doi}.` : ""}${sourceId}`;
+  const verifiedDoi = verifiedStudyDoiUrl(s) ? ` doi:${normalizedDoi(s.doi)}.` : "";
+  return `${au ? au + ". " : ""}${title}. ${src}.${verifiedDoi}${sourceId}`;
 }
