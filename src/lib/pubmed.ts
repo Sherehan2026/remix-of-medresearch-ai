@@ -187,6 +187,19 @@ const OPENALEX = "https://api.openalex.org/works";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw signal.reason ?? new DOMException("Request cancelled", "AbortError");
+}
+
+function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  throwIfAborted(signal);
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, ms);
+    const onAbort = () => { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); reject(signal?.reason ?? new DOMException("Request cancelled", "AbortError")); };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const signal = init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
@@ -210,9 +223,9 @@ export function broaderQueries(term: string): string[] {
   return out;
 }
 
-async function esearch(term: string, start: number, max: number) {
+async function esearch(term: string, start: number, max: number, signal?: AbortSignal) {
   const q = new URLSearchParams({ db: "pubmed", term, retmode: "json", retstart: String(start), retmax: String(max), sort: "relevance" });
-  const res = await fetchWithTimeout(`${BASE}/esearch.fcgi?${q}&${TOOL}`);
+  const res = await fetchWithTimeout(`${BASE}/esearch.fcgi?${q}&${TOOL}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`PubMed search failed (HTTP ${res.status}).`);
   const data = await res.json();
   return { ids: (data?.esearchresult?.idlist ?? []) as string[], total: Number(data?.esearchresult?.count ?? 0) };
@@ -273,6 +286,7 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
 export type EuropePmcRetryOptions = {
   timeoutMs?: number;
   maxAttempts?: number;
+  signal?: AbortSignal;
 };
 
 export async function fetchEuropePmcWithRetry(
@@ -287,20 +301,22 @@ export async function fetchEuropePmcWithRetry(
   let lastError: unknown;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      const response = await fetchWithTimeout(url, {}, timeoutMs);
+      throwIfAborted(options.signal);
+      const response = await fetchWithTimeout(url, options.signal ? { signal: options.signal } : {}, timeoutMs);
       if (!retryable.has(response.status) || attempt === maxAttempts - 1) return response;
       const retryAfter = Number(response.headers.get("Retry-After"));
       const delayMs = Number.isFinite(retryAfter) && retryAfter > 0
         ? Math.min(retryAfter * 1000, 1_000)
         : 500;
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      await abortableDelay(delayMs, options.signal);
     } catch (error) {
+      if (options.signal?.aborted) throw options.signal.reason ?? error;
       lastError = error;
       if (attempt === maxAttempts - 1) {
         const detail = error instanceof Error ? error.message : String(error);
         throw new Error(`Europe PMC request failed after ${maxAttempts} attempt(s): ${detail}`);
       }
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await abortableDelay(500, options.signal);
     }
   }
   if (lastError) throw lastError;
@@ -444,9 +460,9 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
   };
 }
 
-async function searchEuropePmc(term: string, start: number, max: number) {
+async function searchEuropePmc(term: string, start: number, max: number, signal?: AbortSignal) {
   const q = new URLSearchParams({ query: plainSearchTerm(term), format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
-  const res = await fetchEuropePmcWithRetry(`${EUROPE_PMC}/search?${q}`);
+  const res = await fetchEuropePmcWithRetry(`${EUROPE_PMC}/search?${q}`, { signal });
   if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
   const data = (await res.json()) as { resultList?: { result?: EuropePmcRecord[] }; hitCount?: number };
   const rawRecords: EuropePmcRecord[] = data.resultList?.result ?? [];
@@ -455,14 +471,14 @@ async function searchEuropePmc(term: string, start: number, max: number) {
   return { total: Number(data?.hitCount ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
 }
 
-async function searchCrossref(term: string, start: number, max: number) {
+async function searchCrossref(term: string, start: number, max: number, signal?: AbortSignal) {
   const q = new URLSearchParams({
     "query.bibliographic": plainSearchTerm(term),
     rows: String(Math.min(max, 50)),
     offset: String(start),
     select: "DOI,title,author,container-title,published,published-print,published-online,volume,issue,page,article-number,abstract,type,URL",
   });
-  const res = await fetchWithTimeout(`${CROSSREF}?${q}`, { headers: { Accept: "application/json" } });
+  const res = await fetchWithTimeout(`${CROSSREF}?${q}`, { headers: { Accept: "application/json" }, ...(signal ? { signal } : {}) });
   if (!res.ok) throw new Error(`Crossref search failed (HTTP ${res.status}).`);
   const data = (await res.json()) as { message?: { items?: CrossrefRecord[]; "total-results"?: number } };
   const rawRecords: CrossrefRecord[] = data.message?.items ?? [];
@@ -569,10 +585,10 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
   };
 }
 
-async function searchOpenAlex(term: string, start: number, max: number) {
+async function searchOpenAlex(term: string, start: number, max: number, signal?: AbortSignal) {
   const q = new URLSearchParams({ search: plainSearchTerm(term), per_page: String(Math.min(max, 25)), page: String(Math.floor(start / Math.min(max, 25)) + 1),
     select: "id,doi,title,publication_year,authorships,primary_location,ids,biblio,abstract_inverted_index,type" });
-  const res = await fetchWithTimeout(`${OPENALEX}?${q}`, { headers: { Accept: "application/json" } });
+  const res = await fetchWithTimeout(`${OPENALEX}?${q}`, { headers: { Accept: "application/json" }, ...(signal ? { signal } : {}) });
   if (!res.ok) throw new Error(`OpenAlex search failed (HTTP ${res.status}).`);
   const data = (await res.json()) as { results?: OpenAlexRecord[]; meta?: { count?: number } };
   const rawRecords: OpenAlexRecord[] = data.results ?? [];
@@ -638,14 +654,15 @@ export function applyCrossrefWorkMetadata(
   return true;
 }
 
-async function enrichFromCrossref(studies: Study[]) {
+async function enrichFromCrossref(studies: Study[], signal?: AbortSignal) {
   const doiCandidates = studies.filter((study) => isValidNormalizedDoi(normalizedDoi(study.doi)));
   const candidates = doiCandidates.slice(0, 10);
   let success = 0;
   await Promise.all(candidates.map(async (study) => {
     try {
       const before = [study.volume, study.issue, study.pages, study.journal, study.journalFull, study.year];
-      const res = await fetchWithTimeout(`${CROSSREF}/${encodeURIComponent(normalizedDoi(study.doi))}`, { headers: { Accept: "application/json" } });
+      throwIfAborted(signal);
+      const res = await fetchWithTimeout(`${CROSSREF}/${encodeURIComponent(normalizedDoi(study.doi))}`, { headers: { Accept: "application/json" }, ...(signal ? { signal } : {}) });
       if (!res.ok) return;
       const work = (await res.json())?.message;
       if (!work || !Array.isArray(work.title) || typeof work.title[0] !== "string") return;
@@ -661,7 +678,10 @@ async function enrichFromCrossref(studies: Study[]) {
       })) return;
       const after = [study.volume, study.issue, study.pages, study.journal, study.journalFull, study.year];
       if (after.some((value, index) => value !== before[index])) success++;
-    } catch { /* Crossref is enrichment only; preserve source records if it is unavailable. */ }
+    } catch (error) {
+      if (signal?.aborted) throw signal.reason ?? error;
+      /* Crossref is enrichment only; preserve source records if it is unavailable. */
+    }
   }));
   return { success, attempted: candidates.length, totalCandidates: doiCandidates.length };
 }
@@ -1129,7 +1149,8 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   return [...merged.values()];
 }
 
-export async function searchStudies(term: string, start = 0, max = 10): Promise<SearchResult> {
+export async function searchStudies(term: string, start = 0, max = 10, signal?: AbortSignal): Promise<SearchResult> {
+  throwIfAborted(signal);
   const pageSize = Math.max(1, Math.min(MAX_UNIFIED_SEARCH_WINDOW, Math.floor(max) || 10));
   const page = Math.floor(Math.max(0, start) / pageSize) + 1;
   const windowLimit = MAX_UNIFIED_SEARCH_WINDOW;
@@ -1139,20 +1160,22 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
   try {
     // Every provider starts at its first result. Pages are sliced only after
     // cross-provider identity merging, so a record cannot drift between pages.
-    pubmed = await esearch(term, 0, windowLimit);
+    pubmed = await esearch(term, 0, windowLimit, signal);
     if (pubmed.total === 0) {
       for (const alt of broaderQueries(term)) {
-        await new Promise((resolve) => setTimeout(resolve, 400));
+        await abortableDelay(400, signal);
         try {
-          const broader = await esearch(alt, 0, windowLimit);
+          const broader = await esearch(alt, 0, windowLimit, signal);
           if (broader.total > 0) { pubmed = broader; used = alt; break; }
-        } catch {
+        } catch (error) {
+          if (signal?.aborted) throw signal.reason ?? error;
           // A failed optional broadening attempt must not overwrite a successful exact zero-result response.
           break;
         }
       }
     }
-  } catch {
+  } catch (error) {
+    if (signal?.aborted) throw signal.reason ?? error;
     pubmed = { ids: [], total: 0 };
     pubmedError = "PubMed search request failed.";
   }
@@ -1161,11 +1184,12 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
   let openAlexError: string | undefined;
   let crossrefSearchError: string | undefined;
   const [pubmedStudies, europeResult, openAlexResult, crossrefResult] = await Promise.all([
-    fetchPubMedStudies(pubmed.ids).catch((error) => { pubmedError = error instanceof Error ? error.message : "PubMed details request failed."; return [] as Study[]; }),
-    searchEuropePmc(term, 0, windowLimit).catch((error) => { europePmcError = error instanceof Error ? error.message : "Europe PMC request failed."; return null; }),
-    searchOpenAlex(term, 0, windowLimit).catch((error) => { openAlexError = error instanceof Error ? error.message : "OpenAlex request failed."; return null; }),
-    searchCrossref(term, 0, windowLimit).catch((error) => { crossrefSearchError = error instanceof Error ? error.message : "Crossref request failed."; return null; }),
+    fetchPubMedStudies(pubmed.ids, signal).catch((error) => { if (signal?.aborted) throw signal.reason ?? error; pubmedError = error instanceof Error ? error.message : "PubMed details request failed."; return [] as Study[]; }),
+    searchEuropePmc(term, 0, windowLimit, signal).catch((error) => { if (signal?.aborted) throw signal.reason ?? error; europePmcError = error instanceof Error ? error.message : "Europe PMC request failed."; return null; }),
+    searchOpenAlex(term, 0, windowLimit, signal).catch((error) => { if (signal?.aborted) throw signal.reason ?? error; openAlexError = error instanceof Error ? error.message : "OpenAlex request failed."; return null; }),
+    searchCrossref(term, 0, windowLimit, signal).catch((error) => { if (signal?.aborted) throw signal.reason ?? error; crossrefSearchError = error instanceof Error ? error.message : "Crossref request failed."; return null; }),
   ]);
+  throwIfAborted(signal);
   const missingPubMedDetails = countMissingPubMedDetails(pubmed.ids, pubmedStudies);
   if (missingPubMedDetails > 0 && !pubmedError) {
     pubmedError = `PubMed returned details for ${pubmedStudies.length} of ${new Set(pubmed.ids).size} requested records; ${missingPubMedDetails} record(s) were unavailable.`;
@@ -1191,7 +1215,8 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
     sourceWindowMayHaveMore,
   );
   const studies = pageResult.studies;
-  const crossref = await enrichFromCrossref(studies);
+  const crossref = await enrichFromCrossref(studies, signal);
+  throwIfAborted(signal);
   return {
     total: pageResult.uniqueCount,
     uniqueCount: pageResult.uniqueCount,
