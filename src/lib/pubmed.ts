@@ -418,7 +418,10 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
     ? String(r.firstPublicationDate)
     : safeField(r.journalInfo?.yearOfPublication);
   const yearMatch = rawYear.match(/^(\d{4})(?:-|$)/);
-  const year = yearMatch && Number(yearMatch[1]) >= 1000 && Number(yearMatch[1]) <= 9999 ? yearMatch[1] : "";
+  const yearCandidate = yearMatch?.[1] ?? "";
+  const year = yearCandidate && Number(yearCandidate) >= 1000 && Number(yearCandidate) <= 9999
+    ? yearCandidate
+    : "";
   const abstractText = typeof r.abstractText === "string"
     ? r.abstractText.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
     : "";
