@@ -9,6 +9,7 @@ const study: Study = {
   journal: "J Test", journalFull: "Journal of Tests", year: "2024", volume: "12", issue: "3",
   pages: "45-52", doi: "10.1000/example", abstract: [], pubTypes: [],
   sourceUrl: "https://doi.org/10.1000/example",
+  sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: "10.1000/example", recordUrl: "https://doi.org/10.1000/example" }],
 };
 
 describe("citation export", () => {
@@ -166,6 +167,35 @@ describe("citation export", () => {
     expect(bib).toContain("pmcid = {PMC7654321}");
     expect(bib).toContain("doi = {10.1000/example}");
     expect(bib).toContain("url = {https://doi.org/10.1000/example}");
+  });
+
+  it("exports DOI only when the DOI matches a provider-verified record in RIS, BibTeX and Vancouver", () => {
+    const unverified: Study = {
+      ...study,
+      doi: "10.9999/unverified",
+      sourceUrl: "https://attacker.example/record",
+      source: undefined,
+      metadataSources: [],
+      sourceReferences: [],
+    };
+    expect(toRis([unverified])).not.toContain("DO  -");
+    expect(toBibTeX([unverified])).not.toContain("doi =");
+    expect(vancouver(unverified)).not.toContain("doi:");
+
+    const mismatched: Study = {
+      ...study,
+      doi: "10.1000/claimed",
+      source: undefined,
+      metadataSources: [],
+      sourceUrl: "",
+      sourceReferences: [{
+        provider: "Crossref", identifierType: "doi", identifier: "10.1000/different",
+        recordUrl: "https://doi.org/10.1000/different",
+      }],
+    };
+    expect(toRis([mismatched])).not.toContain("DO  -");
+    expect(toBibTeX([mismatched])).not.toContain("doi =");
+    expect(vancouver(mismatched)).not.toContain("doi:");
   });
 
   it("does not export an unverified DOI from unresolved identity records", () => {
