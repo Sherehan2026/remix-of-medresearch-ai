@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 describe("OpenAlex and Crossref source identity requirements", () => {
   it("accepts only canonical OpenAlex work identifiers", () => {
@@ -16,6 +16,33 @@ describe("OpenAlex and Crossref source identity requirements", () => {
     expect(hasValidCrossrefWorkIdentity({ DOI: "not-a-doi" })).toBe(false);
     expect(hasValidCrossrefWorkIdentity({ DOI: "" })).toBe(false);
     expect(hasValidCrossrefWorkIdentity({})).toBe(false);
+  });
+});
+
+describe("OpenAlex abstract reconstruction integrity", () => {
+  it("reconstructs words in their exact indexed order", () => {
+    expect(reconstructOpenAlexAbstract({ second: [1], first: [0], third: [2] })).toBe("first second third");
+  });
+
+  it("rejects missing positions instead of compressing the abstract", () => {
+    expect(reconstructOpenAlexAbstract({ first: [0], third: [2] })).toBe("");
+  });
+
+  it("rejects duplicate positions instead of overwriting a word", () => {
+    expect(reconstructOpenAlexAbstract({ first: [0], conflicting: [0, 1] })).toBe("");
+  });
+
+  it("rejects malformed, negative, unsafe, and excessively large positions", () => {
+    expect(reconstructOpenAlexAbstract({ word: [-1] })).toBe("");
+    expect(reconstructOpenAlexAbstract({ word: [1.5] })).toBe("");
+    expect(reconstructOpenAlexAbstract({ word: [Number.MAX_SAFE_INTEGER + 1] })).toBe("");
+    expect(reconstructOpenAlexAbstract({ word: [100001] })).toBe("");
+  });
+
+  it("rejects empty or malformed token entries", () => {
+    expect(reconstructOpenAlexAbstract({ word: [] })).toBe("");
+    expect(reconstructOpenAlexAbstract({ "": [0] })).toBe("");
+    expect(reconstructOpenAlexAbstract(undefined)).toBe("");
   });
 });
 
