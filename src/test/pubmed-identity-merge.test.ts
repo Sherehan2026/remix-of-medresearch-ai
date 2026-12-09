@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 describe("OpenAlex and Crossref source identity requirements", () => {
   it("accepts only canonical OpenAlex work identifiers", () => {
@@ -16,6 +16,48 @@ describe("OpenAlex and Crossref source identity requirements", () => {
     expect(hasValidCrossrefWorkIdentity({ DOI: "not-a-doi" })).toBe(false);
     expect(hasValidCrossrefWorkIdentity({ DOI: "" })).toBe(false);
     expect(hasValidCrossrefWorkIdentity({})).toBe(false);
+  });
+});
+
+describe("Europe PMC full record mapping", () => {
+  it("maps a valid PMID and PMCID into normalized identifiers and verifiable references", () => {
+    const study = mapEuropePmcRecord({
+      title: "Example medical study",
+      pmid: " 12345 ",
+      pmcid: "pmc67890",
+      doi: "https://doi.org/10.1000/example",
+      source: "MED",
+      id: "12345",
+      abstractText: "<p>Verified abstract text.</p>",
+    });
+    expect(study).not.toBeNull();
+    expect(study?.pmid).toBe("12345");
+    expect(study?.doi).toBe("10.1000/example");
+    expect(study?.sourceReferences).toEqual(expect.arrayContaining([
+      expect.objectContaining({ identifierType: "pmid", identifier: "12345" }),
+      expect.objectContaining({ identifierType: "pmcid", identifier: "PMC67890" }),
+      expect.objectContaining({ identifierType: "doi", identifier: "10.1000/example" }),
+    ]));
+    expect(study?.abstractSource).toEqual(expect.objectContaining({
+      provider: "Europe PMC",
+      identifierType: "europepmc",
+    }));
+  });
+
+  it("rejects a record with only malformed identifiers", () => {
+    expect(mapEuropePmcRecord({ title: "Bad record", pmid: "abc", pmcid: "PMCx", doi: "not-doi" })).toBeNull();
+  });
+
+  it("does not create a DOI reference for a malformed DOI when another identifier is valid", () => {
+    const study = mapEuropePmcRecord({
+      title: "PMID-backed study",
+      pmid: "12345",
+      doi: "not-doi",
+      abstractText: "Abstract",
+    });
+    expect(study?.doi).toBe("");
+    expect(study?.sourceReferences?.some((ref) => ref.identifierType === "doi")).toBe(false);
+    expect(study?.abstractSource?.identifierType).toBe("pmid");
   });
 });
 
