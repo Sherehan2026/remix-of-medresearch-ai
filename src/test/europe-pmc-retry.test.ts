@@ -70,6 +70,23 @@ describe("Europe PMC bounded retries", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
+  it("enforces a per-attempt timeout and preserves the timeout cause", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((_input, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        const onAbort = () => reject(signal?.reason ?? new DOMException("Timed out", "TimeoutError"));
+        if (signal?.aborted) onAbort();
+        else signal?.addEventListener("abort", onAbort, { once: true });
+      }),
+    );
+
+    await expect(fetchEuropePmcWithRetry("https://example.test/search", {
+      timeoutMs: 10,
+      maxAttempts: 1,
+    })).rejects.toThrow("TimeoutError");
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it("retries a network failure once and surfaces a clear error if the final attempt fails", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch")
       .mockRejectedValueOnce(new Error("network unavailable"))
