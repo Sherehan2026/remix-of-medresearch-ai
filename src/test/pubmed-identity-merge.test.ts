@@ -712,6 +712,16 @@ describe("publication identity merging", () => {
     expect(prefixedDoiField).toHaveLength(1);
   });
 
+  it("does not use zero-valued PMID or PMCID values as identity aliases", () => {
+    const merged = mergeStudiesByIdentity([
+      record("0"),
+      record("123"),
+      record("PMCID:PMC0"),
+      record("PMCID:PMC123"),
+    ]);
+    expect(merged).toHaveLength(4);
+  });
+
   it("does not extract PMCID digits from malformed identifier text", () => {
     const merged = mergeStudiesByIdentity([
       record("PMCID:NOTPMC123456BAD", "", "Europe PMC"),
