@@ -79,6 +79,42 @@ describe("OpenAlex full record mapping", () => {
     }));
   });
 
+  it("rejects invalid publication years and malformed OpenAlex bibliographic fields", () => {
+    const study = mapOpenAlexRecord({
+      id: "https://openalex.org/W1234567890",
+      title: "  Verified title  ",
+      publication_year: 20245,
+      primary_location: { source: { display_name: { name: "Not a journal string" }, host_organization_name: "  Verified journal  " } },
+      biblio: { volume: { value: "bad" }, issue: ["bad"], first_page: 12 },
+      type: { label: "Not a publication type" },
+      authorships: [{ author: { display_name: "  Example Author  " } }, { author: { display_name: 123 } }],
+    });
+    expect(study).not.toBeNull();
+    expect(study?.title).toBe("Verified title");
+    expect(study?.year).toBe("");
+    expect(study?.journal).toBe("Verified journal");
+    expect(study?.volume).toBe("");
+    expect(study?.issue).toBe("");
+    expect(study?.pages).toBe("12");
+    expect(study?.pubTypes).toEqual(["Article"]);
+    expect(study?.authors).toEqual(["  Example Author  "]);
+  });
+
+  it("accepts only four-digit integer publication years from OpenAlex", () => {
+    const valid = mapOpenAlexRecord({
+      id: "https://openalex.org/W1234567890",
+      title: "Verified title",
+      publication_year: 2024,
+    });
+    const stringYear = mapOpenAlexRecord({
+      id: "https://openalex.org/W1234567890",
+      title: "Verified title",
+      publication_year: "2024" as unknown as number,
+    });
+    expect(valid?.year).toBe("2024");
+    expect(stringYear?.year).toBe("");
+  });
+
   it("does not promote malformed secondary identifiers into PMID, PMCID, or DOI identities", () => {
     const study = mapOpenAlexRecord({
       id: "https://openalex.org/W1234567890",
