@@ -377,27 +377,32 @@ async function searchEuropePmc(term: string, start: number, max: number) {
   const studies: Study[] = rawRecords
     .filter((r) => r.title && hasEuropePmcSourceIdentity(r))
     .map((r) => {
-      const doi = String(r.doi ?? "").replace(/^https?:\/\/doi\.org\//i, "");
-      const recordId = r.pmid ? String(r.pmid) : r.pmcid ? "PMCID:" + String(r.pmcid) : doi ? "DOI:" + doi.toLowerCase() : "EUROPEPMC:" + String(r.source ?? "EXT") + ":" + String(r.id);
-      const recordUrl = r.pmid ? "https://europepmc.org/article/MED/" + r.pmid : r.pmcid ? "https://europepmc.org/article/PMC/" + r.pmcid : doi ? buildDoiResolverUrl(doi) : "https://europepmc.org/article/" + encodeURIComponent(String(r.source ?? "EXT")) + "/" + encodeURIComponent(String(r.id));
+      const rawDoi = String(r.doi ?? "").replace(/^https?:\/\/doi\.org\//i, "");
+      const doi = isValidNormalizedDoi(normalizedDoi(rawDoi)) ? normalizedDoi(rawDoi) : "";
+      const pmid = typeof r.pmid === "string" && /^\\d+$/.test(r.pmid.trim()) ? r.pmid.trim() : "";
+      const pmcid = typeof r.pmcid === "string" && /^PMC\\d+$/i.test(normalizedPmcid(r.pmcid)) ? normalizedPmcid(r.pmcid) : "";
+      const hasProviderRecordId = typeof r.source === "string" && Boolean(r.source.trim())
+        && typeof r.id === "string" && Boolean(r.id.trim());
+      const recordId = pmid ? pmid : pmcid ? "PMCID:" + pmcid : doi ? "DOI:" + doi : "EUROPEPMC:" + String(r.source).trim() + ":" + String(r.id).trim();
+      const recordUrl = pmid ? "https://europepmc.org/article/MED/" + pmid : pmcid ? "https://europepmc.org/article/PMC/" + pmcid : doi ? buildDoiResolverUrl(doi) : "https://europepmc.org/article/" + encodeURIComponent(String(r.source).trim()) + "/" + encodeURIComponent(String(r.id).trim());
       const sourceReferences: SourceReference[] = [
-        ...(r.source && r.id ? [{
+        ...(hasProviderRecordId ? [{
           provider: "Europe PMC" as const,
           identifierType: "europepmc" as const,
-          identifier: String(r.source) + ":" + String(r.id),
-          recordUrl: "https://europepmc.org/article/" + encodeURIComponent(String(r.source)) + "/" + encodeURIComponent(String(r.id)),
+          identifier: String(r.source).trim() + ":" + String(r.id).trim(),
+          recordUrl: "https://europepmc.org/article/" + encodeURIComponent(String(r.source).trim()) + "/" + encodeURIComponent(String(r.id).trim()),
         }] : []),
-        ...(r.pmid ? [{
+        ...(pmid ? [{
           provider: "Europe PMC" as const,
           identifierType: "pmid" as const,
-          identifier: String(r.pmid),
-          recordUrl: "https://europepmc.org/article/MED/" + encodeURIComponent(String(r.pmid)),
+          identifier: pmid,
+          recordUrl: "https://europepmc.org/article/MED/" + encodeURIComponent(pmid),
         }] : []),
-        ...(r.pmcid ? [{
+        ...(pmcid ? [{
           provider: "Europe PMC" as const,
           identifierType: "pmcid" as const,
-          identifier: String(r.pmcid),
-          recordUrl: "https://europepmc.org/article/PMC/" + encodeURIComponent(String(r.pmcid)),
+          identifier: pmcid,
+          recordUrl: "https://europepmc.org/article/PMC/" + encodeURIComponent(pmcid),
         }] : []),
         ...(doi ? [{
           provider: "Europe PMC" as const,
