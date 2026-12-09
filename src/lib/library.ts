@@ -42,11 +42,21 @@ function subscribeToAuthChanges() {
 }
 type SavedStudyRow = { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null; url?: string | null };
 
+function isStableStudyIdentifier(value: string): boolean {
+  const id = value.trim();
+  return /^\\d+$/.test(id)
+    || /^PMCID:PMC\\d+$/i.test(id)
+    || /^DOI:10\\.\\d{4,9}\\/\\S+$/i.test(id)
+    || /^OPENALEX:W\\d+$/i.test(id)
+    || /^EUROPEPMC:[A-Z0-9_-]+:[A-Z0-9._:-]+$/i.test(id);
+}
+
 function isStudyRecord(value: unknown): value is Study {
   if (!value || typeof value !== "object") return false;
   const record = value as Record<string, unknown>;
   const strings = ["pmid", "title", "journal", "journalFull", "year", "volume", "issue", "pages", "doi"];
   if (strings.some((key) => typeof record[key] !== "string")) return false;
+  if (record["pmid"] !== "" && !isStableStudyIdentifier(record["pmid"] as string)) return false;
   if (!Array.isArray(record["authors"]) || !record["authors"].every((item) => typeof item === "string")) return false;
   if (!Array.isArray(record["pubTypes"]) || !record["pubTypes"].every((item) => typeof item === "string")) return false;
   if (!Array.isArray(record["abstract"]) || !record["abstract"].every((item) =>
