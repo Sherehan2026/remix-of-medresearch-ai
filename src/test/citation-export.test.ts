@@ -174,7 +174,6 @@ describe("citation export", () => {
       ...study,
       doi: "10.9999/unverified",
       sourceUrl: "https://attacker.example/record",
-      source: undefined,
       metadataSources: [],
       sourceReferences: [],
     };
