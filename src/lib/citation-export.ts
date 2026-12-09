@@ -1,4 +1,4 @@
-import { verifiedStudyPrimarySourceUrl, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 function clean(value: string): string {
   return value.replace(/\s+/g, " ").trim();
@@ -42,7 +42,7 @@ export function toRis(studies: Study[]): string {
       }
     }
     // Never export a DOI from a record whose identity is explicitly unresolved.
-    if (study.doi && study.identityStatus !== "unresolved") lines.push(`DO  - ${risValue(study.doi)}`);
+    if (verifiedStudyDoiUrl(study)) lines.push(`DO  - ${risValue(study.doi)}`);
     if (/^\d+$/.test(study.pmid)) lines.push(`AN  - PMID: ${study.pmid}`);
     else if (study.pmid) lines.push(`ID  - ${risValue(study.pmid)}`);
     const studyUrl = verifiedStudyUrl(study);
@@ -93,7 +93,7 @@ export function toBibTeX(studies: Study[]): string {
     if (study.volume) fields.push(["volume", study.volume]);
     if (study.issue) fields.push(["number", study.issue]);
     if (study.pages) fields.push(["pages", study.pages]);
-    if (study.doi && study.identityStatus !== "unresolved") fields.push(["doi", study.doi]);
+    if (verifiedStudyDoiUrl(study)) fields.push(["doi", study.doi]);
     const studyUrl = verifiedStudyUrl(study);
     if (studyUrl) fields.push(["url", studyUrl]);
     const provenance = (study.sourceReferences ?? [])
