@@ -804,6 +804,23 @@ function studyIdentityKeys(study: Study): string[] {
   } else if (id) keys.push("id:" + id.toLowerCase());
   const doi = normalizedDoi(study.doi);
   if (isValidNormalizedDoi(doi)) keys.push("doi:" + doi);
+
+  // Secondary identifiers are aliases only when their original provider URL
+  // independently validates against the declared provider and identifier.
+  // This lets PMID-backed records safely contribute PMCID aliases without
+  // trusting malformed or merely well-shaped metadata fields.
+  for (const reference of study.sourceReferences ?? []) {
+    if (!verifiedSourceRecordUrl(reference)) continue;
+    if (reference.identifierType === "pmid" && /^[1-9]\\d*$/.test(reference.identifier.trim())) {
+      keys.push("pmid:" + reference.identifier.trim());
+    } else if (reference.identifierType === "pmcid") {
+      const pmcid = normalizedPmcid(reference.identifier);
+      if (/^PMC[1-9]\\d*$/.test(pmcid)) keys.push("pmcid:" + pmcid);
+    } else if (reference.identifierType === "doi") {
+      const referenceDoi = normalizedDoi(reference.identifier);
+      if (isValidNormalizedDoi(referenceDoi)) keys.push("doi:" + referenceDoi);
+    }
+  }
   return [...new Set(keys)];
 }
 
@@ -899,6 +916,22 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       sharedDoiAliases.add(key);
       ambiguousAliases.add(key);
     }
+  }
+  // A PMCID associated with multiple verified PMIDs is just as ambiguous as
+  // a DOI shared by distinct publications. Do not let it bridge those records.
+  const pmidsByPmcid = new Map<string, Set<string>>();
+  for (const record of records) {
+    if (!/^[1-9]\\d*$/.test(record.pmid)) continue;
+    for (const key of studyIdentityKeys(record)) {
+      if (!key.startsWith("pmcid:")) continue;
+      const pmcid = key.slice("pmcid:".length);
+      const pmids = pmidsByPmcid.get(pmcid) ?? new Set<string>();
+      pmids.add(record.pmid);
+      pmidsByPmcid.set(pmcid, pmids);
+    }
+  }
+  for (const [pmcid, pmids] of pmidsByPmcid) {
+    if (pmids.size > 1) ambiguousAliases.add("pmcid:" + pmcid);
   }
   for (const values of conflictingDoisByPmid.values()) {
     if (values.size > 1) {
