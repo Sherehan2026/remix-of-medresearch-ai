@@ -243,6 +243,35 @@ describe("Saved PubMed records", () => {
     expect(recovered.abstractSource).toBeUndefined();
   });
 
+  it("rejects unsupported metadata source labels and falls back to database columns", () => {
+    const recovered = decodeStudy({
+      pmid: "123456", title: "Trusted database title", authors: "Smith AB",
+      journal: "Trusted Journal", publication_year: "2021", abstract: null,
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "123456", title: "Untrusted JSON title", authors: ["Unknown"],
+        journal: "Untrusted Journal", journalFull: "Untrusted Journal", year: "2024", volume: "", issue: "", pages: "", doi: "",
+        abstract: [], pubTypes: [], metadataSources: ["PubMed", "Invented Database"],
+      }),
+    });
+    expect(recovered.title).toBe("Trusted database title");
+    expect(recovered.metadataSources).toBeUndefined();
+  });
+
+  it("rejects abstract provenance when the saved record contains no abstract text", () => {
+    const recovered = decodeStudy({
+      pmid: "123456", title: "Database title", authors: "Smith AB", journal: "Journal",
+      publication_year: "2021", abstract: null,
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "123456", title: "JSON title", authors: ["Smith AB"], journal: "Journal", journalFull: "Journal",
+        year: "2021", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [],
+        sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123456" }],
+        abstractSource: { provider: "PubMed", identifierType: "pmid", identifier: "123456" },
+      }),
+    });
+    expect(recovered.title).toBe("Database title");
+    expect(recovered.abstractSource).toBeUndefined();
+  });
+
   it("rejects malformed provider provenance and falls back to legacy columns", () => {
     const recovered = decodeStudy({
       pmid: "DOI:10.1000/legacy", title: "Legacy reference", authors: "Smith AB",
