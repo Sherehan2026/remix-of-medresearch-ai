@@ -303,6 +303,20 @@ describe("Saved PubMed records", () => {
     expect(recovered.sourceReferences).toBeUndefined();
   });
 
+  it("rejects unsupported saved study identifiers and falls back to database identity", () => {
+    const recovered = decodeStudy({
+      pmid: "123456", title: "Trusted database identity", authors: "Smith AB",
+      journal: "Trusted Journal", publication_year: "2021", abstract: null, url: null,
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "https://untrusted.example/fake-record", title: "Untrusted JSON identity",
+        authors: ["Unknown"], journal: "Untrusted Journal", journalFull: "Untrusted Journal",
+        year: "2024", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [],
+      }),
+    });
+    expect(recovered.pmid).toBe("123456");
+    expect(recovered.title).toBe("Trusted database identity");
+  });
+
   it("recovers stable identifiers for legacy rows with a null PMID", () => {
     const doiRow = decodeStudy({
       pmid: null, title: "Legacy DOI row", authors: "Smith AB", journal: "Journal",
