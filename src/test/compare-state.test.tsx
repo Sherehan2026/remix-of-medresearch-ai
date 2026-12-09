@@ -1,0 +1,86 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ComponentType, ReactElement, ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Route } from "@/routes/compare";
+import type { Study } from "@/lib/pubmed";
+
+const state = vi.hoisted(() => ({
+  saved: [] as Array<{ pmid: string; title: string; year: string; identityStatus?: "unresolved" }>,
+  authListener: null as null | ((event: string) => void),
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: { component: () => ReactElement }) => options,
+  Link: ({ children, to, ...props }: { children: ReactNode; to: string; [key: string]: unknown }) => <a href={to} {...props}>{children}</a>,
+}));
+vi.mock("@/lib/library", () => ({ useSaved: () => state.saved }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    auth: {
+      onAuthStateChange: (callback: (event: string) => void) => {
+        state.authListener = callback;
+        return { data: { subscription: { unsubscribe: vi.fn() } } };
+      },
+    },
+  },
+}));
+vi.mock("@/lib/pubmed", () => ({ studyIdentifierLabel: (study: { pmid: string }) => study.pmid }));
+vi.mock("@/components/AppShell", () => ({ PageHeader: ({ title }: { title: string }) => <h1>{title}</h1> }));
+vi.mock("@/components/ui/button", () => ({ Button: ({ children, ...props }: { children: ReactNode; [key: string]: unknown }) => <button {...props}>{children}</button> }));
+vi.mock("@/components/EvidenceAnalysis", () => ({
+  EvidenceAnalysis: ({ onAnalysis }: { onAnalysis: (value: never) => void }) => (
+    <button onClick={() => onAnalysis({ kind: "ai-interpretation", publishedEvidence: false } as never)}>Set test analysis</button>
+  ),
+}));
+vi.mock("@/components/StudyComparison", () => ({
+  StudyComparison: ({ analysis }: { analysis: unknown }) => <output>{analysis ? "analysis-present" : "analysis-cleared"}</output>,
+}));
+vi.mock("@/components/MetaAnalysisWorkbench", () => ({ MetaAnalysisWorkbench: () => null }));
+
+const studies = [
+  { pmid: "101", title: "Study One", year: "2024" },
+  { pmid: "202", title: "Study Two", year: "2023" },
+] as Study[];
+
+function CompareComponent(): ReactElement {
+  const Component = (Route as unknown as { component: ComponentType }).component;
+  return <Component />;
+}
+
+afterEach(() => {
+  cleanup();
+  state.saved = [];
+  state.authListener = null;
+});
+
+describe("Compare page account-scoped state", () => {
+  it("clears selected studies and AI analysis when the account signs out", () => {
+    state.saved = [...studies];
+    render(<CompareComponent />);
+
+    fireEvent.click(screen.getByLabelText(/Study One/));
+    fireEvent.click(screen.getByRole("button", { name: "Set test analysis" }));
+    expect(screen.getByText("analysis-present")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Study One/)).toBeChecked();
+
+    act(() => state.authListener?.("SIGNED_OUT"));
+
+    expect(screen.getByText("analysis-cleared")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Study One/)).not.toBeChecked();
+  });
+
+  it("clears stale selection and analysis when a saved study is removed", () => {
+    state.saved = [...studies];
+    const view = render(<CompareComponent />);
+
+    fireEvent.click(screen.getByLabelText(/Study One/));
+    fireEvent.click(screen.getByRole("button", { name: "Set test analysis" }));
+    expect(screen.getByText("analysis-present")).toBeInTheDocument();
+
+    state.saved = [studies[1]!];
+    view.rerender(<CompareComponent />);
+    expect(screen.queryByLabelText(/Study One/)).not.toBeInTheDocument();
+    expect(screen.getByText("analysis-cleared")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Study Two/)).not.toBeChecked();
+  });
+});
