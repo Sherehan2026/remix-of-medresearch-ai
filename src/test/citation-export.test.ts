@@ -184,7 +184,6 @@ describe("citation export", () => {
     const mismatched: Study = {
       ...study,
       doi: "10.1000/claimed",
-      source: undefined,
       metadataSources: [],
       sourceUrl: "",
       sourceReferences: [{
