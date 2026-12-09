@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { EvidenceAnalysis } from "@/components/EvidenceAnalysis";
 import { StudyComparison } from "@/components/StudyComparison";
 import { MetaAnalysisWorkbench } from "@/components/MetaAnalysisWorkbench";
-import { toggleComparisonSelection, type EvidenceAnalysis as Analysis } from "@/lib/evidence";
+import { retainAvailableComparisonSelections, toggleComparisonSelection, type EvidenceAnalysis as Analysis } from "@/lib/evidence";
 
 export const Route = createFileRoute("/compare")({
   head: () => ({
@@ -44,8 +44,8 @@ function Compare() {
 
   // Also remove selections for studies deleted from the current saved library.
   useEffect(() => {
-    const savedIds = new Set(saved.map((study) => study.pmid));
-    setSel((current) => current.filter((id) => savedIds.has(id)));
+    const savedIds = saved.map((study) => study.pmid);
+    setSel((current) => retainAvailableComparisonSelections(current, savedIds));
     setAnalysis(null);
   }, [saved]);
 
