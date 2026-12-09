@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useSaved } from "@/lib/library";
+import { supabase } from "@/integrations/supabase/client";
 import { studyIdentifierLabel } from "@/lib/pubmed";
 import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
@@ -29,8 +30,19 @@ function Compare() {
   const [step, setStep] = useState<"characteristics" | "data" | "eligibility" | "results">("characteristics");
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
 
-  // Keep comparison selections scoped to the current saved library. This also
-  // prevents stale selections from a previous account surviving an auth change.
+  // Clear account-scoped UI state at the auth event itself. Waiting only for the
+  // saved-library update could retain selections if two accounts share a PMID.
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
+        setSel([]);
+        setAnalysis(null);
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  // Also remove selections for studies deleted from the current saved library.
   useEffect(() => {
     const savedIds = new Set(saved.map((study) => study.pmid));
     setSel((current) => current.filter((id) => savedIds.has(id)));
