@@ -308,8 +308,8 @@ export async function fetchEuropePmcWithRetry(
 }
 
 export function hasEuropePmcSourceIdentity(record: Pick<EuropePmcRecord, "pmid" | "doi" | "pmcid" | "source" | "id">): boolean {
-  const hasValidPmid = typeof record.pmid === "string" && /^\\d+$/.test(record.pmid.trim());
-  const hasValidPmcid = typeof record.pmcid === "string" && /^PMC\\d+$/i.test(normalizedPmcid(record.pmcid));
+  const hasValidPmid = typeof record.pmid === "string" && /^\d+$/.test(record.pmid.trim());
+  const hasValidPmcid = typeof record.pmcid === "string" && /^PMC\d+$/i.test(normalizedPmcid(record.pmcid));
   const hasValidDoi = typeof record.doi === "string" && isValidNormalizedDoi(normalizedDoi(record.doi));
   const hasProviderRecordId = typeof record.source === "string" && Boolean(record.source.trim())
     && typeof record.id === "string" && Boolean(record.id.trim());
