@@ -555,7 +555,8 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
 
   const authors = (Array.isArray(r.authorships) ? r.authorships : [])
     .map((a) => a && typeof a === "object" ? a.author?.display_name : undefined)
-    .filter((name): name is string => typeof name === "string" && Boolean(name.trim()));
+    .filter((name): name is string => typeof name === "string" && Boolean(name.trim()))
+    .map((name) => name.trim());
   const abstractText = reconstructOpenAlexAbstract(r.abstract_inverted_index);
   const journal = safeText(r.primary_location?.source?.display_name)
     || safeText(r.primary_location?.source?.host_organization_name);
@@ -634,7 +635,8 @@ export function applyCrossrefWorkMetadata(
   const dateParts = (work.published as { "date-parts"?: unknown } | undefined)?.["date-parts"];
   const rawYear = Array.isArray(dateParts) && Array.isArray(dateParts[0]) ? dateParts[0][0] : undefined;
   const yearValue = safeField(rawYear);
-  const year = /^\d{4}$/.test(yearValue) ? yearValue : "";
+  const yearNumber = Number(yearValue);
+  const year = /^\d{4}$/.test(yearValue) && yearNumber >= 1000 && yearNumber <= 9999 ? yearValue : "";
   const volume = safeField(work.volume);
   const issue = safeField(work.issue);
   const pages = safeField(work.page) || safeField(work["article-number"]);
