@@ -570,12 +570,22 @@ export function applyCrossrefWorkMetadata(
   },
 ): boolean {
   if (typeof work.title !== "string" || !isMatchingCrossrefWork(study, { DOI: work.DOI, title: work.title })) return false;
-  const journal = Array.isArray(work["container-title"]) ? String(work["container-title"][0] ?? "") : "";
+  const safeField = (value: unknown): string => {
+    if (typeof value !== "string" && typeof value !== "number") return "";
+    const normalized = String(value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    return normalized.length > 120 ? "" : normalized;
+  };
+  const journal = Array.isArray(work["container-title"]) ? safeField(work["container-title"][0]) : "";
   const dateParts = (work.published as { "date-parts"?: unknown } | undefined)?.["date-parts"];
-  const year = Array.isArray(dateParts) && Array.isArray(dateParts[0]) ? String(dateParts[0][0] ?? "") : "";
-  study.volume ||= String(work.volume ?? "");
-  study.issue ||= String(work.issue ?? "");
-  study.pages ||= String(work.page ?? work["article-number"] ?? "");
+  const rawYear = Array.isArray(dateParts) && Array.isArray(dateParts[0]) ? dateParts[0][0] : undefined;
+  const yearValue = safeField(rawYear);
+  const year = /^\d{4}$/.test(yearValue) ? yearValue : "";
+  const volume = safeField(work.volume);
+  const issue = safeField(work.issue);
+  const pages = safeField(work.page) || safeField(work["article-number"]);
+  study.volume ||= volume;
+  study.issue ||= issue;
+  study.pages ||= pages;
   study.journalFull ||= journal;
   study.journal ||= study.journalFull;
   study.year ||= year;
