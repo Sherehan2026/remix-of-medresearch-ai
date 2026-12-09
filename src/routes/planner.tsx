@@ -221,7 +221,7 @@ export function Planner() {
           <p className="mt-1 font-serif text-lg">{question || "Fill in Population, Intervention and Outcome to build your question."}</p>
           <p className="mt-4 text-xs uppercase tracking-wide text-muted-foreground">Objectives</p>
           <ol className="mt-1 list-decimal pl-5 text-sm">{plan.objectives.filter(Boolean).map((objective, i) => <li key={i}>{objective}</li>)}</ol>
-          {searchTerm && <Link to="/search" search={{ q: searchTerm, page: 1 }} className="mt-5 inline-block rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Search PubMed for this</Link>}
+          {searchTerm && <Link to="/search" search={{ q: searchTerm, page: 1 }} className="mt-5 inline-block rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Search research databases</Link>}
         </section>
       </div>
       {loaded && <PicoRefinement question={question} onUseObjectives={(objectives) => setPlan({ ...plan, objectives })} />}
