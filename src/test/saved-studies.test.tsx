@@ -257,6 +257,23 @@ describe("Saved PubMed records", () => {
     expect(recovered.metadataSources).toBeUndefined();
   });
 
+  it("rejects abstract provenance with a URL that does not match its provider identifier", () => {
+    const recovered = decodeStudy({
+      pmid: "123456", title: "Trusted database title", authors: "Smith AB",
+      journal: "Trusted Journal", publication_year: "2021", abstract: "Database abstract",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "123456", title: "Untrusted JSON title", authors: ["Unknown"],
+        journal: "Untrusted Journal", journalFull: "Untrusted Journal", year: "2024", volume: "", issue: "", pages: "", doi: "",
+        abstract: [{ label: "", text: "Untrusted abstract" }], pubTypes: [],
+        sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/999999/" }],
+        abstractSource: { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/999999/" },
+      }),
+    });
+    expect(recovered.title).toBe("Trusted database title");
+    expect(recovered.abstract).toEqual([{ label: "", text: "Database abstract" }]);
+    expect(recovered.abstractSource).toBeUndefined();
+  });
+
   it("rejects abstract provenance when the saved record contains no abstract text", () => {
     const recovered = decodeStudy({
       pmid: "123456", title: "Database title", authors: "Smith AB", journal: "Journal",
