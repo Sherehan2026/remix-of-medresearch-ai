@@ -92,7 +92,7 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
           && normalizedDoi(rawPath) === normalizedDoi(identifier) ? url.toString() : "";
       }
       case "openalex": {
-        const expected = identifier.match(/(?:^|\/)(W\d+)$/i)?.[1]?.toUpperCase();
+        const expected = identifier.match(/(?:^|\/)(W[1-9]\d*)$/i)?.[1]?.toUpperCase();
         if (!expected) return "";
         const expectedPath = host === "api.openalex.org" ? "/works/" + expected : "/" + expected;
         return path.toUpperCase() === expectedPath.toUpperCase() ? url.toString() : "";
@@ -364,7 +364,7 @@ type CrossrefRecord = {
   URL?: string;
 };
 export function hasValidOpenAlexWorkIdentity(record: Pick<OpenAlexRecord, "id">): boolean {
-  return typeof record.id === "string" && /^https:\/\/openalex\.org\/W\d+$/i.test(record.id);
+  return typeof record.id === "string" && /^https:\/\/openalex\.org\/W[1-9]\d*$/i.test(record.id);
 }
 
 export function hasValidCrossrefWorkIdentity(record: Pick<CrossrefRecord, "DOI">): boolean {
