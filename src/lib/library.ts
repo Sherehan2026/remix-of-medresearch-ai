@@ -222,6 +222,9 @@ export function useSaved() {
   );
 }
 export async function toggleSaved(study: Study) {
+  if (!isStableStudyIdentifier(study.pmid)) {
+    throw new Error("This study does not have a valid stable source identifier and cannot be saved.");
+  }
   if (study.identityStatus === "unresolved") {
     throw new Error("This source record has an unresolved identity conflict and cannot be saved as a verified study.");
   }
