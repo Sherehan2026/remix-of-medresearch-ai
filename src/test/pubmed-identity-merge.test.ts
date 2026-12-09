@@ -757,7 +757,7 @@ describe("publication identity merging", () => {
       expect(verified[0]?.pmid).toBe("123");
       expect(verified[0]?.doi).toBe("");
       expect(verified[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi")).toBe(false);
-      expect(verified[0]?.sourceUrl).not.toMatch(/^https?:\\/\\/doi\\.org\\//i);
+      expect(verified[0]?.sourceUrl?.includes("doi.org")).toBe(false);
       expect(unresolved, "unresolved provider records for " + order).toHaveLength(2);
       expect(unresolved.map((study) => study.source).sort()).toEqual(["Crossref", "OpenAlex"]);
       expect(unresolved.every((study) => Boolean(study.doi))).toBe(true);
