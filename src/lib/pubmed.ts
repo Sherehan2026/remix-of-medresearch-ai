@@ -430,7 +430,9 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
     : [];
   return {
     pmid: recordId, title, authors: authorString.split(",").map((author) => author.trim()).filter(Boolean),
-    journal: safeField(r.journalInfo?.journal?.medlineAbbreviation) || safeField(r.journalTitle),
+    journal: safeField(r.journalInfo?.journal?.medlineAbbreviation)
+      || safeField(r.journalInfo?.journal?.title)
+      || safeField(r.journalTitle),
     journalFull: safeField(r.journalTitle) || safeField(r.journalInfo?.journal?.title),
     year,
     volume: safeField(r.journalInfo?.volume), issue: safeField(r.journalInfo?.issue),
