@@ -228,6 +228,10 @@ it("pools Hedges g across three continuous studies", () => {
 });
   it("blocks additional common before/after and pretest/posttest wording variants", () => {
     const designs = [
+      "Four-arm randomized trial",
+      "4-arm randomized trial",
+      "4 arms randomized trial",
+      "Multiple treatment arms trial",
       "Before and after study",
       "Pre and post intervention study",
       "Pretest/posttest design",
