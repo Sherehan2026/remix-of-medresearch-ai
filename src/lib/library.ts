@@ -122,7 +122,8 @@ function recoverStableIdentifier(pmid: string | null | undefined, doi: string, s
 
 export function decodeStudy(row: SavedStudyRow): Study {
   const sourceUrl = row.url ?? "";
-  if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
+  const hasStoredStudyJson = row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:") ?? false;
+  if (hasStoredStudyJson) {
     try {
       const parsed: unknown = JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length));
       if (isStudyRecord(parsed)) {
@@ -144,6 +145,7 @@ export function decodeStudy(row: SavedStudyRow): Study {
     journal: row.journal ?? "", journalFull: row.journal ?? "", year: row.publication_year ?? "",
     volume: "", issue: "", pages: "", doi, abstract: row.abstract ? [{ label: "", text: row.abstract }] : [], pubTypes: [],
     ...(sourceUrl ? { sourceUrl } : {}),
+    ...(hasStoredStudyJson ? { identityStatus: "unresolved" as const } : {}),
   };
 }
 async function loadSaved() {
