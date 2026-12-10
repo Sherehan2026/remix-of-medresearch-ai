@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evidenceInputSchema, hasVerifiableAbstract, matchesAuthoritativePubMedStudy, retainAvailableComparisonSelections, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
+import { evidenceInputSchema, hasExactPubMedRecordSet, hasVerifiableAbstract, matchesAuthoritativePubMedStudy, retainAvailableComparisonSelections, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
 import type { Study } from "@/lib/pubmed";
 
 function required<T>(value: T | undefined): T {
@@ -215,5 +215,20 @@ describe("Evidence safeguards", () => {
   it("rejects empty, refused or unexpected result structures", () => {
     expect(() => validateEvidenceAnalysis(undefined, studies)).toThrow();
     expect(() => validateEvidenceAnalysis({ ...output(), citations: ["Invented"] }, studies)).toThrow();
+  });
+});
+describe("exact authoritative PubMed record set", () => {
+  it("accepts each requested PMID exactly once", () => {
+    expect(hasExactPubMedRecordSet(["123", "456"], [{ pmid: "123" }, { pmid: "456" }])).toBe(true);
+  });
+
+  it("rejects duplicate records even when the unique PMID count matches the request", () => {
+    expect(hasExactPubMedRecordSet(["123", "456"], [{ pmid: "123" }, { pmid: "123" }])).toBe(false);
+  });
+
+  it("rejects missing, unexpected, or duplicate requested identifiers", () => {
+    expect(hasExactPubMedRecordSet(["123", "456"], [{ pmid: "123" }])).toBe(false);
+    expect(hasExactPubMedRecordSet(["123", "456"], [{ pmid: "123" }, { pmid: "789" }])).toBe(false);
+    expect(hasExactPubMedRecordSet(["123", "123"], [{ pmid: "123" }, { pmid: "123" }])).toBe(false);
   });
 });
