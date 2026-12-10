@@ -146,6 +146,16 @@ describe("Verified inverse-variance pooling", () => {
     const hugeSe = row("huge-se", { estimate: "1", se: "1e308" });
     expect(() => studyEffect(hugeSe, "estimate", "MD")).toThrow("variance must be finite and positive");
   });
+  it("avoids intermediate SD-square overflow when the resulting MD variance is finite", () => {
+    const largeButRepresentable = row("large-md", {
+      nTreatment: "9007199254740991", meanTreatment: "2", sdTreatment: "1e160",
+      nControl: "9007199254740991", meanControl: "1", sdControl: "1e160",
+    });
+    const effect = studyEffect(largeButRepresentable, "continuous", "MD");
+    expect(effect.y).toBe(1);
+    expect(Number.isFinite(effect.variance)).toBe(true);
+    expect(effect.variance).toBeGreaterThan(0);
+  });
   it("rejects ratio confidence limits that underflow to zero", () => {
     const rows = [
       row("tiny-ratio-1", { estimate: "1e-320", se: "10" }),
