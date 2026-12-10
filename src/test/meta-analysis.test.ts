@@ -234,6 +234,11 @@ it("pools Hedges g across three continuous studies", () => {
       "Pre-test/post-test study",
       "Pre-test / post-test intervention",
       "Pre-post study",
+      "Within-group comparison",
+      "Within group intervention study",
+      "Pre-intervention / post-intervention study",
+      "Pre-treatment/post-treatment study",
+      "Pre-test / post-test study",
     ];
     for (const design of designs) {
       const rows = [
