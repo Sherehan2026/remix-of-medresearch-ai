@@ -99,6 +99,9 @@ function SearchPage() {
           <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
             {visibleStudies.length.toLocaleString()} unique records displayed for “{q}”{isFetching && <Loader2 className="h-4 w-4 animate-spin" />}
           </p>
+          <p className="mb-3 text-xs text-muted-foreground">
+            Ordering note: Results are interleaved across sources to show source diversity. This is not a validated cross-database relevance ranking; assess each record against your research question.
+          </p>
           <div className="mb-4 rounded-md border p-3 text-xs text-muted-foreground">
             <p className="font-medium text-foreground">Source checks</p>
             <p>PubMed: {getSearchProviderStatusLabel(data.sourceStatus.pubmed, data.pubmedTotal)} · Europe PMC: {getSearchProviderStatusLabel(data.sourceStatus.europePmc, data.europePmcTotal)} · OpenAlex: {getSearchProviderStatusLabel(data.sourceStatus.openAlex, data.openAlexTotal)} · Crossref search: {getSearchProviderStatusLabel(data.sourceStatus.crossrefSearch, data.crossrefTotal)} · DOI enrichment: {data.sourceStatus.crossref === "ok" ? "Complete" : data.sourceStatus.crossref === "partial" ? "Partial" : data.sourceStatus.crossref === "not-needed" ? "Not needed · no DOI candidates" : "Unavailable"}</p>
