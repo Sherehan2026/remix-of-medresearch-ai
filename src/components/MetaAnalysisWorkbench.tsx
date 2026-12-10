@@ -27,7 +27,8 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   const fileInput = useRef<HTMLInputElement | null>(null);
   const rows = studies.map((s) => records[s.pmid] ?? emptyVerifiedRow(s.pmid));
   const signature = JSON.stringify(rows);
-  const calculationSignature = JSON.stringify([signature, mode, measure, model, justification]);
+  const unresolvedStudies = studies.filter((study) => study.identityStatus === "unresolved");
+  const calculationSignature = JSON.stringify([signature, studies.map((study) => [study.pmid, study.identityStatus ?? null]), mode, measure, model, justification]);
   useEffect(() => {
     let alive = true;
     let authEventVersion = 0;
@@ -113,16 +114,24 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     if (fileInput.current) fileInput.current.value = "";
   }
   const visibleNumbers: NumericField[] = mode === "binary" ? ["nTreatment", "eventsTreatment", "nControl", "eventsControl"] : mode === "continuous" ? ["nTreatment", "meanTreatment", "sdTreatment", "nControl", "meanControl", "sdControl"] : ["nTreatment", "nControl", "estimate", "se", "lower", "upper"];
-  const issues = poolingIssues(rows, mode, measure, justification.trim().length >= 10);
+  const issues = [
+    ...poolingIssues(rows, mode, measure, justification.trim().length >= 10),
+    ...unresolvedStudies.map((study) => `Study ${study.pmid}: publication identity is unresolved; this record cannot be included in numerical pooling.`),
+  ];
   const setDataMode = (next: DataMode) => { setMode(next); setMeasure(next === "continuous" ? "MD" : "RR"); setResult(null); };
   function calculate() {
-    try { const nextResult = poolStudies(rows, mode, measure, model, justification); setResultSignature(calculationSignature); setResult(nextResult); setError(""); onStep("results"); }
+    try {
+      if (unresolvedStudies.length) throw new Error("Records with unresolved publication identity cannot be used in numerical pooling.");
+      const nextResult = poolStudies(rows, mode, measure, model, justification);
+      setResultSignature(calculationSignature); setResult(nextResult); setError(""); onStep("results");
+    }
     catch (cause) { setResult(null); setError(cause instanceof Error ? cause.message : "Analysis could not be calculated."); }
   }
   return <section className="mt-5" aria-label="Verified numerical evidence workflow">
     <h2 className="text-xl font-semibold">{step === "data" ? "Review extracted data" : step === "eligibility" ? "Check eligibility for pooling" : "Statistical results"}</h2>
     <p className="mt-2 text-sm text-muted-foreground">Abstract excerpts are not pooling inputs. Enter or import numerical values from a full-text table, supplement or original dataset. AI extraction requires publication verification; statistical pooling does not replace critical appraisal.</p>
     <p className="mt-2 rounded-md border border-amber-500/30 p-3 text-sm" role="note">Important: source links, locations, excerpts and numerical values are user-entered or imported. MedResearch AI does not independently retrieve the full text or verify these numbers against the cited table. The eligibility check records your attestations and checks input completeness and calculations only; it is not source verification or risk-of-bias appraisal.</p>
+    {unresolvedStudies.length > 0 && <p className="mt-3 rounded-md border border-destructive/40 p-3 text-sm text-destructive" role="alert">Numerical pooling is blocked for records with unresolved publication identity: {unresolvedStudies.map((study) => study.pmid).join(", ")}. Verify the original provider record and select a safely identified study instead.</p>}
     <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={exportRows} disabled={!hydrated || !studies.length}><Download />Export data / template</Button><Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!hydrated || !studies.length}><Upload />Import JSON</Button><Button variant="secondary" onClick={saveDraft} disabled={!hydrated || !studies.length}>Save extraction draft</Button><input ref={fileInput} type="file" accept="application/json,.json" className="hidden" aria-label="Import verified evidence JSON" onChange={(e) => importRows(e.target.files?.[0])} /></div>
     {error && <p role="alert" className="mt-3 whitespace-pre-line rounded-md border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
     <div className="mt-5 grid gap-4 sm:grid-cols-3">
