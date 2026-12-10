@@ -79,7 +79,7 @@ const normalized = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 // The current estimator assumes independent, parallel two-arm contrasts.
 // Conservatively reject common dependent/pre-post/matched designs until
 // design-specific variance handling is implemented.
-const unsupportedDesign = /(?:\bcluster(?:[- ]randomi[sz]ed)?\b|\bcross[- ]?over\b|\bpaired\b|\bsplit[- ]mouth\b|\bwithin[- ]subject\b|\brepeated[- ]measures?\b|\bmulti[- ]arm\b|\bmultiple arms\b|\b(?:three|four|[3-9])[- ]arm\b|\btime[- ]to[- ]event\b|\bsurvival\b|\boverlapping[- ]cohorts?\b|\bshared[- ]participants?\b|\bbefore(?:\s+and\s+|[- /]+)after\b|\bpre(?:\s+and\s+|[- /]+)post\b|\bpretest[- /]+posttest\b|\bpre[- ]test[- /]+post[- ]test\b|\bmatched[- ](?:pairs?|case[- ]control|cohort)\b)/i
+const unsupportedDesign = /(?:\bcluster(?:[- ]randomi[sz]ed)?\b|\bcross[- ]?over\b|\bpaired\b|\bsplit[- ]mouth\b|\bwithin[- ]subject\b|\bwithin[- ]group\b|\brepeated[- ]measures?\b|\bmulti[- ]arm\b|\bmultiple arms\b|\b(?:three|four|[3-9])[- ]arm\b|\btime[- ]to[- ]event\b|\bsurvival\b|\boverlapping[- ]cohorts?\b|\bshared[- ]participants?\b|\bbefore(?:\s+and\s+|[- /]+)after\b|\bpre(?:\s+and\s+|[- /]+)post\b|\bpretest[- /]+posttest\b|\bpre[- ]test[- /]+post[- ]test\b|\bpre[- ](?:intervention|treatment|test)[- /]+post[- ](?:intervention|treatment|test)\b|\bmatched[- ](?:pairs?|case[- ]control|cohort)\b)/i
 export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: EffectMeasure, justified: boolean): string[] {
   const issues: string[] = [];
   if (rows.length < 2 || rows.length > 4 || new Set(rows.map((r) => r.pmid)).size !== rows.length) issues.push("Include 2–4 distinct selected studies.");
