@@ -93,6 +93,8 @@ const normalized = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 // The current estimator assumes independent, parallel two-arm contrasts.
 // Conservatively reject common dependent/pre-post/matched designs until
 // design-specific variance handling is implemented.
+const preclinicalContext = /\b(?:in[ -]?vitro|ex[ -]?vivo|organoid\w*|cell(?:ular)? culture\w*|cell lines?\b|primary cells?\b|isolated (?:human )?(?:tissue|cells?)\b|tissue explants?\b|human tissues?\b|animal models?\b|preclinical\b|non[ -]?human\b|murine\b|rodents?\b|mice\b|mouse\b|rats?\b|rabbits?\b|porcine\b|canine\b|feline\b|zebrafish\b|drosophila\b|c\. ?elegans\b|hamsters?\b|guinea pigs?\b)/i;
+const humanParticipantPopulation = /\b(?:human subjects?|human participants?|patients?|participants?|people|persons?|adults?|children|adolescents?|women|men|individuals|clinical population)\b/i;
 const unsupportedDesign = /(?:\bcluster(?:[- ]randomi[sz]ed)?\b|\bcross[- ]?over\b|\bpaired\b|\bsplit[- ]mouth\b|\bwithin[- ]subjects?\b|\bwithin[- ]group\b|\b(?:single|one)[- ](?:arm|group)\b|\bsingle[- ]arm\b|\brepeated[- ]measures?\b|\bmulti[- ]arm\b|\bmultiple arms\b|\bmultiple treatment arms\b|\b(?:three|four|[3-9])[- ]arms?\b|\btime[- ]to[- ]event\b|\bsurvival\b|\boverlapping[- ]cohorts?\b|\bshared[- ]participants?\b|\bbefore(?:\s+and\s+|[- /]+)after\b|\bpre(?:\s+and\s+|[- /]+)post\b|\bpretest[- /]+posttest\b|\bpre[- ]test[- /]+post[- ]test\b|\bpre[- ](?:intervention|treatment|test)[- /]+post[- ](?:intervention|treatment|test)\b|\bmatched[- ](?:pairs?|case[- ]control|cohort)\b|\b(?:systematic|scoping|umbrella|narrative|literature|rapid|integrative) review\b|\bmeta[- ]analysis\b|\bclinical practice guideline\b|\bconsensus statement\b|\b(?:editorial|commentary|study protocol|research protocol)\b|\bcase reports?\b|\bcase series\b)/i
 export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: EffectMeasure, justified: boolean): string[] {
   const issues: string[] = [];
@@ -106,6 +108,8 @@ export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: Effe
     if (!row.independent) issues.push(prefix + "confirm independent, non-overlapping groups and participants.");
     if (!row.compatible) issues.push(prefix + "confirm compatible outcomes, populations, contrasts, design and follow-up.");
     if (unsupportedDesign.test(row.design)) issues.push(prefix + "this design is not supported by the current independent parallel two-arm pooling method; use narrative comparison.");
+    if (preclinicalContext.test(`${row.population} ${row.design}`)) issues.push(prefix + "animal, in-vitro, ex-vivo, cell-line, organoid or other preclinical contexts cannot enter this clinical two-arm pooling workflow; analyze preclinical evidence separately.");
+    if (!humanParticipantPopulation.test(row.population)) issues.push(prefix + "identify an explicit human participant population before using the clinical two-arm pooling workflow; cell, tissue or laboratory material is not a patient population.");
     try { studyEffect(row, mode, measure); } catch (e) { issues.push(prefix + (e instanceof Error ? e.message : "Invalid numerical inputs.")); }
   }
   if (rows.length > 1) {
