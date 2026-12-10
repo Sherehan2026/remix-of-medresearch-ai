@@ -67,7 +67,7 @@ const SOURCE_RECORD_HOSTS: Record<SourceProvider, Partial<Record<SourceIdentifie
 export function formatPublicationTypeLabel(value: string): string {
   const raw = value.trim();
   if (!raw) return "Unclassified";
-  const normalized = raw.toLowerCase().replace(/[_\\s]+/g, "-");
+  const normalized = raw.toLowerCase().replace(/[_\s]+/g, "-");
   const labels: Record<string, string> = {
     "journal-article": "Journal article",
     "article": "Article",
