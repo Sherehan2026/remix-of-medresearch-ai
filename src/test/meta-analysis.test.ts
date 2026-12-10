@@ -328,7 +328,7 @@ describe("Verified inverse-variance pooling", () => {
     expect(imported.compatible).toBe(false);
   });
   it("validates imports and preserves explicit provenance", () => {
-    expect(importSchema.safeParse({ version: 1, rows: [row("1", { provenance: "imported" })] }).success).toBe(true);
+    expect(importSchema.safeParse({ version: 1, rows: [legacyV1Row(row("1", { provenance: "imported" }))] }).success).toBe(true);
     expect(importSchema.safeParse({ version: 1, rows: [{ pmid: "1", pValue: ".01" }] }).success).toBe(false);
   });
 it("pools Hedges g across three continuous studies", () => {
