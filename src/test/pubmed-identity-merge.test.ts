@@ -114,7 +114,7 @@ describe("OpenAlex full record mapping", () => {
     expect(study?.volume).toBe("");
     expect(study?.issue).toBe("");
     expect(study?.pages).toBe("12");
-    expect(study?.pubTypes).toEqual(["Article"]);
+    expect(study?.pubTypes).toEqual([]);
     expect(study?.authors).toEqual(["Example Author"]);
   });
 
