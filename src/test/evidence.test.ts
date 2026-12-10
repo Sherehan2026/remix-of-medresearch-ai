@@ -152,6 +152,34 @@ describe("Evidence safeguards", () => {
     const bad = { ...output(), clinicalImplications: [{ text: "There were 999 participants.", sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }] }] };
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
+  it("blocks treatment recommendations in every interpretation section", () => {
+    const sections = ["agreements", "disagreements", "limitations", "clinicalImplications"] as const;
+    const advice = [
+      "Clinicians should prescribe this treatment to patients.",
+      "Patients may benefit from starting this medication.",
+      "Clinicians could consider administering the intervention.",
+      "The treatment is recommended for patients.",
+    ];
+    for (const section of sections) {
+      for (const text of advice) {
+        const bad = {
+          ...output(),
+          [section]: [{ text, sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }] }],
+        };
+        expect(() => validateEvidenceAnalysis(bad, studies), section + ": " + text).toThrow();
+      }
+    }
+  });
+  it("continues to allow cautious non-prescriptive research relevance language", () => {
+    const cautious = {
+      ...output(),
+      clinicalImplications: [{
+        text: "These findings may warrant further study in larger clinical populations.",
+        sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(cautious, studies)).not.toThrow();
+  });
   it("rejects empty, refused or unexpected result structures", () => {
     expect(() => validateEvidenceAnalysis(undefined, studies)).toThrow();
     expect(() => validateEvidenceAnalysis({ ...output(), citations: ["Invented"] }, studies)).toThrow();
