@@ -230,6 +230,7 @@ describe("Saved PubMed records", () => {
       title: "Recovered database reference",
       authors: ["Jones AB", "Smith CD"],
       abstract: [{ label: "", text: "Fallback abstract text" }],
+      identityStatus: "unresolved",
     });
   });
 
