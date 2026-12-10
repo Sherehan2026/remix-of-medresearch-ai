@@ -997,3 +997,21 @@ describe("publication identity merging", () => {
     expect(merged).toHaveLength(2);
   });
 });
+
+
+describe("OpenAlex publication type handling", () => {
+  const baseRecord = {
+    id: "https://openalex.org/W1234567890",
+    title: "A clinical research record",
+    publication_year: 2024,
+    authorships: [],
+  };
+
+  it("does not infer Article when OpenAlex omits the work type", () => {
+    expect(mapOpenAlexRecord(baseRecord)?.pubTypes).toEqual([]);
+  });
+
+  it("preserves an explicitly supplied OpenAlex work type", () => {
+    expect(mapOpenAlexRecord({ ...baseRecord, type: "article" })?.pubTypes).toEqual(["article"]);
+  });
+});
