@@ -140,6 +140,14 @@ describe("Verified inverse-variance pooling", () => {
     expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Unknown population exclusion fixture")).toThrow("identify an explicit human participant population");
   });
 
+  it("does not classify clinical patients with biopsy samples as preclinical", () => {
+    const rows = [
+      row("biopsy-1", { population: "Patients undergoing diagnostic tissue biopsy", estimate: "1", se: "0.2" }),
+      row("biopsy-2", { population: "Human participants with surgical tissue specimens", estimate: "1.2", se: "0.3" }),
+    ];
+    expect(poolingIssues(rows, "estimate", "MD", true)).toEqual([]);
+  });
+
   it("continues to allow explicitly identified human clinical populations", () => {
     const rows = [
       row("human-pop-1", { population: "Adults with the target condition", estimate: "1", se: "0.2" }),
