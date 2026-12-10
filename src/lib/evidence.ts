@@ -60,6 +60,16 @@ export function hasVerifiableAbstract(study: Pick<Study, "abstract">): boolean {
   return study.abstract.some((part) => Boolean(part.text.trim()));
 }
 
+/** Require a one-to-one match between requested PMIDs and freshly retrieved PubMed records. */
+export function hasExactPubMedRecordSet(requestedIds: string[], retrieved: Pick<Study, "pmid">[]): boolean {
+  const requested = new Set(requestedIds);
+  const returned = new Set(retrieved.map((study) => study.pmid));
+  return requested.size === requestedIds.length
+    && retrieved.length === requestedIds.length
+    && returned.size === retrieved.length
+    && requestedIds.every((id) => returned.has(id));
+}
+
 export function matchesAuthoritativePubMedStudy(candidate: EvidenceStudy, source: Study): boolean {
   const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
   if (candidate.pmid !== source.pmid) return false;
