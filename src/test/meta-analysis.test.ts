@@ -188,6 +188,14 @@ describe("Verified inverse-variance pooling", () => {
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "   " }] }).success).toBe(false);
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "x".repeat(201) }] }).success).toBe(false);
   });
+  it("re-normalizes imported records restored from saved drafts", () => {
+    const saved = row("saved-import", { provenance: "imported", verified: true, independent: true, compatible: true });
+    const restored = normalizeImportedRow(saved);
+    expect(restored.provenance).toBe("imported");
+    expect(restored.verified).toBe(false);
+    expect(restored.independent).toBe(false);
+    expect(restored.compatible).toBe(false);
+  });
   it("clears imported verification and eligibility attestations even when the JSON claims they are true", () => {
     const claimed = row("imported-claim", { verified: true, independent: true, compatible: true, provenance: "user-entered" });
     const imported = normalizeImportedRow(claimed);
