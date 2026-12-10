@@ -55,7 +55,11 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
     const st = number(row.sdTreatment, "Treatment SD"), sc = number(row.sdControl, "Control SD");
     if (st <= 0 || sc <= 0) throw new Error("Arm SDs must be positive, not standard errors.");
     if (measure === "MD") return checkedEffect(mt - mc, st * st / nt + sc * sc / nc);
-    const df = nt + nc - 2, pooledSd = Math.sqrt(((nt - 1) * st * st + (nc - 1) * sc * sc) / df);
+    const df = nt + nc - 2;
+    if (!Number.isSafeInteger(df) || df <= 0) throw new Error("Combined sample size exceeds safe integer precision.");
+    // Weighted hypot avoids squaring very large finite SDs before taking the square root.
+    const pooledSd = Math.hypot(Math.sqrt((nt - 1) / df) * st, Math.sqrt((nc - 1) / df) * sc);
+    if (!Number.isFinite(pooledSd) || pooledSd <= 0) throw new Error("Pooled standard deviation calculation is outside the supported numeric range.");
     const d = (mt - mc) / pooledSd, J = 1 - 3 / (4 * df - 1);
     const g = J * d;
     return checkedEffect(g, (nt + nc) / (nt * nc) + g * g / (2 * df));
