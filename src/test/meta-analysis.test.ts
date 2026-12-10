@@ -304,8 +304,8 @@ describe("Verified inverse-variance pooling", () => {
 
   it("does not allow legacy population text to substitute for participant population in clinical pooling", () => {
     const rows = [
-      row("legacy-context-1", { population: "Adults with condition", estimate: "1", se: "0.2" }),
-      row("legacy-context-2", { population: "Adults with condition", estimate: "1.2", se: "0.3" }),
+      row("legacy-context-1", { population: "Adults with condition", participantPopulation: "", estimate: "1", se: "0.2" }),
+      row("legacy-context-2", { population: "Adults with condition", participantPopulation: "", estimate: "1.2", se: "0.3" }),
     ];
     expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("participantPopulation is missing");
     expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("identify an explicit human participant population");
