@@ -589,7 +589,7 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
     pmid, title, authors, journal, journalFull: journal,
     year, volume, issue, pages,
     doi, abstract: abstractText ? [{ label: "", text: abstractText }] : [],
-    pubTypes: [pubType],
+    pubTypes: pubType ? [pubType] : [],
     source: "OpenAlex" as const,
     sourceUrl: rawPmid ? "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" : doi ? buildDoiResolverUrl(doi) : openAlexId,
     metadataSources: ["OpenAlex"], sourceReferences,
