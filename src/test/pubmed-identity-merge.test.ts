@@ -1037,6 +1037,8 @@ describe("publication type display labels", () => {
     expect(formatPublicationTypeLabel("randomized-controlled-trial")).toBe("Randomized controlled trial");
     expect(formatPublicationTypeLabel("journal article")).toBe("Journal article");
     expect(formatPublicationTypeLabel("clinical_trial")).toBe("Clinical trial");
+    expect(formatPublicationTypeLabel("journal article")).toBe("Journal article");
+    expect(formatPublicationTypeLabel("clinical_trial")).toBe("Clinical trial");
   });
 
   it("keeps unknown provider types readable and missing types unclassified", () => {
