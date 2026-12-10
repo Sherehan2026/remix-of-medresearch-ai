@@ -114,6 +114,40 @@ describe("Verified inverse-variance pooling", () => {
     expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("units is missing");
     expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Same outcome but units omitted")).toThrow("units is missing");
   });
+  it("blocks animal, laboratory, cell-line and isolated-tissue populations from clinical pooling", () => {
+    const populations = [
+      "Mouse model", "Rats with induced disease", "Non-human primates",
+      "In vitro cell culture", "Human cell lines", "Organoid model",
+      "Isolated human tissue", "Human tissue explants", "Ex vivo tissue samples",
+      "Preclinical animal model", "Zebrafish model",
+    ];
+    for (const population of populations) {
+      const rows = [
+        row("preclinical-1", { population, estimate: "1", se: "0.2" }),
+        row("preclinical-2", { population, estimate: "1.2", se: "0.3" }),
+      ];
+      expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("cannot enter this clinical two-arm pooling workflow");
+      expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Preclinical exclusion fixture")).toThrow("cannot enter this clinical two-arm pooling workflow");
+    }
+  });
+
+  it("requires an explicit human participant population for clinical pooling", () => {
+    const rows = [
+      row("unknown-pop-1", { population: "Biological samples", estimate: "1", se: "0.2" }),
+      row("unknown-pop-2", { population: "Laboratory specimens", estimate: "1.2", se: "0.3" }),
+    ];
+    expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("identify an explicit human participant population");
+    expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Unknown population exclusion fixture")).toThrow("identify an explicit human participant population");
+  });
+
+  it("continues to allow explicitly identified human clinical populations", () => {
+    const rows = [
+      row("human-pop-1", { population: "Adults with the target condition", estimate: "1", se: "0.2" }),
+      row("human-pop-2", { population: "Human participants aged 18 years and older", estimate: "1.2", se: "0.3" }),
+    ];
+    expect(poolingIssues(rows, "estimate", "MD", true)).toEqual([]);
+  });
+
   it("blocks secondary publications, guidelines, protocols and case-only reports from pooling", () => {
     const designs = [
       "Systematic review", "Scoping review", "Umbrella review", "Narrative literature review",
