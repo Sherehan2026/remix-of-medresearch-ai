@@ -81,11 +81,11 @@ export function retainAvailableComparisonSelections(current: string[], available
   return current.filter((id) => available.has(id));
 }
 
-const sourceSchema = z.object({ pmid: z.string().regex(/^\\d+$/).max(20), quote: z.string().min(12).max(4000) }).strict();
+const sourceSchema = z.object({ pmid: z.string().regex(/^\d+$/).max(20), quote: z.string().min(12).max(4000) }).strict();
 const interpretationSchema = z.object({ text: z.string().trim().min(1).max(2000), sources: z.array(sourceSchema).min(1).max(8) }).strict();
 export const evidenceAnalysisSchema = z.object({
   studies: z.array(z.object({
-    pmid: z.string().regex(/^\\d+$/).max(20),
+    pmid: z.string().regex(/^\d+$/).max(20),
     objective: z.string().nullable(),
     design: z.string().nullable(),
     methods: z.string().nullable(),
