@@ -118,7 +118,7 @@ describe("parallel provider search orchestration", () => {
     expect(result.sourceStatus.europePmc).toBe("ok");
     expect(result.sourceStatus.openAlex).toBe("error");
     expect(result.sourceStatus.crossrefSearch).toBe("ok");
-    expect(result.sourceErrors.openAlex).toContain("OpenAlex");
+    expect(result.sourceErrors?.openAlex).toContain("OpenAlex");
   });
 
 });
