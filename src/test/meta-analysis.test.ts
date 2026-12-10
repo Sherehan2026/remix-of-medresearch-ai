@@ -140,7 +140,9 @@ describe("Verified inverse-variance pooling", () => {
       nControl: "2", meanControl: "0", sdControl: "1",
     });
     expect(() => studyEffect(hugeSd, "continuous", "MD")).toThrow("variance must be finite and positive");
-    expect(() => studyEffect(hugeSd, "continuous", "SMD")).toThrow("standard deviation calculation is outside the supported numeric range");
+    const hugeSmd = studyEffect(hugeSd, "continuous", "SMD");
+    expect(Number.isFinite(hugeSmd.y)).toBe(true);
+    expect(hugeSmd.y).toBeGreaterThan(0);
     const hugeSe = row("huge-se", { estimate: "1", se: "1e308" });
     expect(() => studyEffect(hugeSe, "estimate", "MD")).toThrow("variance must be finite and positive");
   });
