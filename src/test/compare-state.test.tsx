@@ -56,6 +56,20 @@ afterEach(() => {
 });
 
 describe("Compare page account-scoped state", () => {
+
+  it("excludes unresolved publication identities from comparison selection", () => {
+    state.saved = [
+      ...studies,
+      { pmid: "303", title: "Conflicted provider record", year: "2022", identityStatus: "unresolved" },
+    ];
+    render(<CompareComponent />);
+
+    const unresolved = screen.getByLabelText(/Conflicted provider record/);
+    expect(unresolved).toBeDisabled();
+    expect(screen.getByText(/Unresolved publication identity · excluded from evidence analysis and statistical pooling/)).toBeInTheDocument();
+    expect(screen.getByText("0 / 4")).toBeInTheDocument();
+  });
+
   it("unsubscribes from auth changes when the page unmounts", () => {
     state.saved = [...studies];
     const view = render(<CompareComponent />);
