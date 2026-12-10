@@ -134,6 +134,13 @@ describe("Verified inverse-variance pooling", () => {
     });
     expect(() => studyEffect(unsafe, "binary", "RR")).toThrow("safe integer");
   });
+  it("rejects SMD calculations when the combined sample size exceeds safe integer precision", () => {
+    const rowWithUnsafeCombinedN = row("unsafe-combined-n", {
+      nTreatment: "9007199254740991", meanTreatment: "1", sdTreatment: "1",
+      nControl: "9007199254740991", meanControl: "0", sdControl: "1",
+    });
+    expect(() => studyEffect(rowWithUnsafeCombinedN, "continuous", "SMD")).toThrow("Combined sample size exceeds safe integer precision");
+  });
   it("rejects finite inputs whose derived variance overflows or underflows", () => {
     const hugeSd = row("huge-sd", {
       nTreatment: "2", meanTreatment: "1", sdTreatment: "1e308",
