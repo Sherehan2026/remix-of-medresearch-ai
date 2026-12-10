@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { interleaveStudiesBySource, type Study } from "@/lib/pubmed";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { interleaveStudiesBySource, searchStudies, type Study } from "@/lib/pubmed";
 
 function study(id: string, source: NonNullable<Study["source"]>): Study {
   return {
@@ -27,4 +27,106 @@ describe("multi-source result ordering", () => {
   it("returns an empty list when the requested limit is zero", () => {
     expect(interleaveStudiesBySource([study("p1", "PubMed")], 0)).toEqual([]);
   });
+});
+
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("parallel provider search orchestration", () => {
+  it("starts Europe PMC, OpenAlex and Crossref while the PubMed ID request is still pending", async () => {
+    let resolvePubMedSearch!: (response: Response) => void;
+    const pendingPubMedSearch = new Promise<Response>((resolve) => {
+      resolvePubMedSearch = resolve;
+    });
+    const started = new Set<string>();
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.includes("esearch.fcgi")) return pendingPubMedSearch;
+      if (url.includes("ebi.ac.uk/europepmc")) {
+        started.add("Europe PMC");
+        return Promise.resolve(new Response(JSON.stringify({
+          resultList: { result: [] },
+          hitCount: 0,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("api.openalex.org")) {
+        started.add("OpenAlex");
+        return Promise.resolve(new Response(JSON.stringify({
+          results: [],
+          meta: { count: 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("api.crossref.org")) {
+        started.add("Crossref");
+        return Promise.resolve(new Response(JSON.stringify({
+          message: { items: [], "total-results": 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      throw new Error("Unexpected provider URL: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const pendingSearch = searchStudies("malaria", 0, 10);
+    await vi.waitFor(() => {
+      expect(started).toEqual(new Set(["Europe PMC", "OpenAlex", "Crossref"]));
+    });
+
+    // If the orchestration regresses to sequential startup, this assertion
+    // times out because the PubMed response has not been released yet.
+    expect(fetchMock).toHaveBeenCalled();
+    resolvePubMedSearch(new Response(JSON.stringify({
+      esearchresult: { idlist: [], count: "0" },
+    }), { status: 200, headers: { "Content-Type": "application/json" } }));
+
+    const result = await pendingSearch;
+    expect(result.sourceStatus.europePmc).toBe("ok");
+    expect(result.sourceStatus.openAlex).toBe("ok");
+    expect(result.sourceStatus.crossrefSearch).toBe("ok");
+  });
+
+  it("keeps healthy provider results available when one provider fails", async () => {
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.includes("esearch.fcgi")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          esearchresult: { idlist: [], count: "0" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("ebi.ac.uk/europepmc")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          resultList: { result: [{
+            source: "MED",
+            id: "40000001",
+            pmid: "40000001",
+            title: "Verified Europe PMC test record",
+            authorString: "Test Author",
+            firstPublicationDate: "2026-01-01",
+          }] },
+          hitCount: 1,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("api.openalex.org")) {
+        return Promise.reject(new Error("OpenAlex temporarily unavailable"));
+      }
+      if (url.includes("api.crossref.org")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          message: { items: [], "total-results": 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      throw new Error("Unexpected provider URL: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await searchStudies("malaria", 0, 10);
+
+    expect(result.sourceStatus.pubmed).toBe("ok");
+    expect(result.sourceStatus.europePmc).toBe("ok");
+    expect(result.sourceStatus.openAlex).toBe("error");
+    expect(result.sourceStatus.crossrefSearch).toBe("ok");
+    expect(result.sourceErrors?.openAlex).toContain("OpenAlex");
+    expect(result.studies.some((study) => study.title === "Verified Europe PMC test record")).toBe(true);
+  });
+
 });
