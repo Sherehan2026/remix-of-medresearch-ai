@@ -54,7 +54,11 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
     const mt = number(row.meanTreatment, "Treatment mean"), mc = number(row.meanControl, "Control mean");
     const st = number(row.sdTreatment, "Treatment SD"), sc = number(row.sdControl, "Control SD");
     if (st <= 0 || sc <= 0) throw new Error("Arm SDs must be positive, not standard errors.");
-    if (measure === "MD") return checkedEffect(mt - mc, st * st / nt + sc * sc / nc);
+    if (measure === "MD") {
+      // Divide SDs by sqrt(n) before squaring to avoid avoidable intermediate overflow.
+      const seTreatment = st / Math.sqrt(nt), seControl = sc / Math.sqrt(nc);
+      return checkedEffect(mt - mc, seTreatment * seTreatment + seControl * seControl);
+    }
     const df = nt + nc - 2;
     if (!Number.isSafeInteger(df) || df <= 0) throw new Error("Combined sample size exceeds safe integer precision.");
     // Weighted hypot avoids squaring very large finite SDs before taking the square root.
