@@ -106,6 +106,24 @@ describe("Meta-analysis extraction account isolation", () => {
     expect(migrated.rows[0].verified).toBe(true);
   });
 
+  it("locks a draft when stored data cannot be read and prevents overwrite", async () => {
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation((key: string) => {
+      if (key === "medresearch.extraction.v2.account-a") throw new Error("Storage read failed");
+      return null;
+    });
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("draft is locked to protect the original saved data");
+    expect(screen.getByRole("button", { name: "Save extraction draft" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Import JSON" })).toBeDisabled();
+    expect(screen.getByLabelText("Outcome name — 123456")).toBeDisabled();
+    expect(setItem).not.toHaveBeenCalled();
+
+    getItem.mockRestore();
+    setItem.mockRestore();
+  });
+
   it("keeps export and editing controls disabled until the active account is identified", () => {
     authMock.getUser = () => new Promise(() => {});
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
