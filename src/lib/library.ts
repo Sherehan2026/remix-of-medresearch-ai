@@ -122,10 +122,11 @@ function recoverStableIdentifier(pmid: string | null | undefined, doi: string, s
 
 export function decodeStudy(row: SavedStudyRow): Study {
   const sourceUrl = row.url ?? "";
-  const hasStoredStudyJson = row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:") ?? false;
+  const storedNotes = row.notes ?? "";
+  const hasStoredStudyJson = storedNotes.startsWith("MEDRESEARCH_STUDY_JSON:");
   if (hasStoredStudyJson) {
     try {
-      const parsed: unknown = JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length));
+      const parsed: unknown = JSON.parse(storedNotes.slice("MEDRESEARCH_STUDY_JSON:".length));
       if (isStudyRecord(parsed)) {
         const recoveredPmid = recoverStableIdentifier(parsed.pmid, parsed.doi, parsed.sourceUrl ?? sourceUrl);
         if (recoveredPmid) return { ...parsed, pmid: recoveredPmid };
