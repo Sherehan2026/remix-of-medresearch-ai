@@ -148,6 +148,23 @@ describe("Verified inverse-variance pooling", () => {
     expect(poolingIssues(rows, "estimate", "MD", true)).toEqual([]);
   });
 
+  it("does not treat patient-derived specimen wording alone as proof of a participant population", () => {
+    const rows = [
+      row("specimen-1", { population: "Patient-derived specimens", estimate: "1", se: "0.2" }),
+      row("specimen-2", { population: "Patient-derived serum samples", estimate: "1.2", se: "0.3" }),
+    ];
+    expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("identify an explicit human participant population");
+    expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Specimen-only population wording")).toThrow("identify an explicit human participant population");
+  });
+
+  it("allows explicit participant populations alongside patient-derived sample descriptions", () => {
+    const rows = [
+      row("specimen-participants-1", { population: "Adults with target condition; patient-derived specimens", estimate: "1", se: "0.2" }),
+      row("specimen-participants-2", { population: "Human participants with patient-derived serum samples", estimate: "1.2", se: "0.3" }),
+    ];
+    expect(poolingIssues(rows, "estimate", "MD", true)).toEqual([]);
+  });
+
   it("continues to allow explicitly identified human clinical populations", () => {
     const rows = [
       row("human-pop-1", { population: "Adults with the target condition", estimate: "1", se: "0.2" }),
