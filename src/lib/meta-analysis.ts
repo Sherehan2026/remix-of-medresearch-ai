@@ -15,10 +15,15 @@ export const rowSchema = z.object({
   sourceUrl: z.string(), sourceLocation: z.string(), sourceQuote: z.string(), verified: z.boolean(), independent: z.boolean(), compatible: z.boolean(), provenance: z.enum(["user-entered", "imported"]),
   nTreatment: z.string(), nControl: z.string(), eventsTreatment: z.string(), eventsControl: z.string(), meanTreatment: z.string(), meanControl: z.string(), sdTreatment: z.string(), sdControl: z.string(), estimate: z.string(), se: z.string(), lower: z.string(), upper: z.string(),
 }).strict();
-const legacyRowSchema = rowSchema.omit({ participantPopulation: true, sampleSource: true, unitOfAnalysis: true });\nexport const importSchema = z.union([\n  z.object({ version: z.literal(1), rows: z.array(legacyRowSchema).min(1).max(4) }).strict(),\n  z.object({ version: z.literal(2), rows: z.array(rowSchema).min(1).max(4) }).strict(),\n]);
+const legacyRowSchema = rowSchema.omit({ participantPopulation: true, sampleSource: true, unitOfAnalysis: true });
+export const importSchema = z.union([
+  z.object({ version: z.literal(1), rows: z.array(legacyRowSchema).min(1).max(4) }).strict(),
+  z.object({ version: z.literal(2), rows: z.array(rowSchema).min(1).max(4) }).strict(),
+]);
 /** Imported attestations are never trusted; every imported row must be re-reviewed in the UI. */
-export function normalizeImportedRow(row: VerifiedRow): VerifiedRow {
-  return { ...row, provenance: "imported", verified: false, independent: false, compatible: false };
+type ImportableRow = Omit<VerifiedRow, "participantPopulation" | "sampleSource" | "unitOfAnalysis"> & Partial<Pick<VerifiedRow, "participantPopulation" | "sampleSource" | "unitOfAnalysis">>;
+export function normalizeImportedRow(row: ImportableRow): VerifiedRow {
+  return { ...row, participantPopulation: row.participantPopulation ?? "", sampleSource: row.sampleSource ?? "", unitOfAnalysis: row.unitOfAnalysis ?? "", provenance: "imported", verified: false, independent: false, compatible: false };
 }
 export function emptyVerifiedRow(pmid: string): VerifiedRow {
   return { pmid, outcome: "", definition: "", units: "", population: "", participantPopulation: "", sampleSource: "", unitOfAnalysis: "", intervention: "", comparator: "", followUp: "", design: "", sourceUrl: "", sourceLocation: "", sourceQuote: "", verified: false, independent: false, compatible: false, provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "", meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "" };
