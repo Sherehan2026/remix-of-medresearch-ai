@@ -27,6 +27,53 @@ describe("multi-source result ordering", () => {
   it("returns an empty list when the requested limit is zero", () => {
     expect(interleaveStudiesBySource([study("p1", "PubMed")], 0)).toEqual([]);
   });
+  it("retains the Crossref work record as the abstract provenance, not only its DOI resolver", async () => {
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.includes("esearch.fcgi")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          esearchresult: { idlist: [], count: "0" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("ebi.ac.uk/europepmc")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          resultList: { result: [] }, hitCount: 0,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("api.openalex.org")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          results: [], meta: { count: 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("api.crossref.org")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          message: {
+            items: [{
+              DOI: "10.1000/provenance-check",
+              title: ["Crossref provenance test"],
+              abstract: "<jats:p>Abstract from the Crossref work record.</jats:p>",
+              type: "journal-article",
+            }],
+            "total-results": 1,
+          },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      throw new Error("Unexpected provider URL: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await searchStudies("provenance check", 0, 10);
+    const crossrefStudy = result.studies.find((item) => item.title === "Crossref provenance test");
+
+    expect(crossrefStudy?.abstract).toEqual([{ label: "", text: "Abstract from the Crossref work record." }]);
+    expect(crossrefStudy?.abstractSource).toEqual({
+      provider: "Crossref",
+      identifierType: "doi",
+      identifier: "10.1000/provenance-check",
+      recordUrl: "https://api.crossref.org/works/10.1000%2Fprovenance-check",
+    });
+  });
+
 });
 
 
