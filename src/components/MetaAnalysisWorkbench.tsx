@@ -15,6 +15,7 @@ const legacyStorageKey = "medresearch.extraction.v1";
 export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Study[]; step: Step; onStep: (step: Step) => void }) {
   const [records, setRecords] = useState<Record<string, VerifiedRow>>({});
   const [hydrated, setHydrated] = useState(false);
+  const [storageReadOnly, setStorageReadOnly] = useState(false);
   const [scopedStorageKey, setScopedStorageKey] = useState<string | null>(null);
   const storageGeneration = useRef(0);
   const activeStorageKey = useRef<string | null>(null);
@@ -36,6 +37,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     const applyAccount = async (userId: string | null) => {
       const generation = ++storageGeneration.current;
       setHydrated(false);
+      setStorageReadOnly(false);
       setScopedStorageKey(null);
       activeStorageKey.current = null;
       setRecords({});
@@ -57,7 +59,10 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
           if (legacyValue) localStorage.setItem(key, JSON.stringify({ version: 2, rows: migratedRows }));
         }
       } catch {
-        if (generation === storageGeneration.current && alive) setError("Stored extraction data could not be read. Your saved research references are unchanged.");
+        if (generation === storageGeneration.current && alive) {
+          setStorageReadOnly(true);
+          setError("Stored extraction data could not be read. This draft is locked to protect the original saved data. Recover a backup before clearing browser storage.");
+        }
       }
       if (generation === storageGeneration.current && alive) {
         activeStorageKey.current = key;
@@ -86,7 +91,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   useEffect(() => { setResult(null); }, [signature, mode, measure, model, justification]);
   // Persist extraction separately; never overwrite the saved PubMed library.
   function update(row: VerifiedRow, key: keyof VerifiedRow, value: string | boolean) {
-    if (!hydrated || !scopedStorageKey || activeStorageKey.current !== scopedStorageKey) {
+    if (!hydrated || storageReadOnly || !scopedStorageKey || activeStorageKey.current !== scopedStorageKey) {
       setError("Wait for the active account extraction draft to load before editing.");
       return;
     }
@@ -101,14 +106,14 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = "medresearch-evidence-data.json"; a.click(); URL.revokeObjectURL(url);
   }
   function saveDraft() {
-    if (!scopedStorageKey || !hydrated || activeStorageKey.current !== scopedStorageKey) { setError("Wait for the active account's extraction draft to load before saving."); return; }
+    if (!scopedStorageKey || !hydrated || storageReadOnly || activeStorageKey.current !== scopedStorageKey) { setError(storageReadOnly ? "Saving is disabled because the existing draft could not be read. The original data has been preserved." : "Wait for the active account's extraction draft to load before saving."); return; }
     try { localStorage.setItem(scopedStorageKey, JSON.stringify({ version: 2, rows })); setError(""); }
     catch { setError("Could not save extraction data in this browser. Export the data instead."); }
   }
   async function importRows(file: File | undefined) {
     if (!file) return;
     const importStorageKey = activeStorageKey.current;
-    if (!hydrated || !importStorageKey) {
+    if (!hydrated || storageReadOnly || !importStorageKey) {
       setError("Wait for the active account draft to load before importing.");
       return;
     }
@@ -142,7 +147,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     <p className="mt-2 text-sm text-muted-foreground">Abstract excerpts are not pooling inputs. Enter or import numerical values from a full-text table, supplement or original dataset. AI extraction requires publication verification; statistical pooling does not replace critical appraisal.</p>
     <p className="mt-2 rounded-md border border-amber-500/30 p-3 text-sm" role="note">Important: source links, locations, excerpts and numerical values are user-entered or imported. MedResearch AI does not independently retrieve the full text or verify these numbers against the cited table. The eligibility check records your attestations and checks input completeness and calculations only; it is not source verification or risk-of-bias appraisal.</p>
     {unresolvedStudies.length > 0 && <p className="mt-3 rounded-md border border-destructive/40 p-3 text-sm text-destructive" role="alert">Numerical pooling is blocked for records with unresolved publication identity: {unresolvedStudies.map((study) => study.pmid).join(", ")}. Verify the original provider record and select a safely identified study instead.</p>}
-    <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={exportRows} disabled={!hydrated || !studies.length}><Download />Export data / template</Button><Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!hydrated || !studies.length}><Upload />Import JSON</Button><Button variant="secondary" onClick={saveDraft} disabled={!hydrated || !studies.length}>Save extraction draft</Button><input ref={fileInput} type="file" accept="application/json,.json" className="hidden" aria-label="Import verified evidence JSON" onChange={(e) => importRows(e.target.files?.[0])} /></div>
+    <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={exportRows} disabled={!hydrated || !studies.length}><Download />Export data / template</Button><Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!hydrated || storageReadOnly || !studies.length}><Upload />Import JSON</Button><Button variant="secondary" onClick={saveDraft} disabled={!hydrated || storageReadOnly || !studies.length}>Save extraction draft</Button><input ref={fileInput} type="file" accept="application/json,.json" className="hidden" aria-label="Import verified evidence JSON" onChange={(e) => importRows(e.target.files?.[0])} /></div>
     {error && <p role="alert" className="mt-3 whitespace-pre-line rounded-md border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
     <div className="mt-5 grid gap-4 sm:grid-cols-3">
       <label className="text-sm font-medium">Data input type<select aria-label="Data input type" disabled={!hydrated} value={mode} onChange={(e) => setDataMode(e.target.value as DataMode)} className="mt-1 h-10 w-full rounded-md border bg-background px-2"><option value="binary">Binary: events / participants</option><option value="continuous">Continuous: N / mean / SD</option><option value="estimate">Reported effect + SE / 95% CI</option></select></label>
@@ -152,7 +157,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     {mode === "estimate" && <p className="mt-2 text-xs text-muted-foreground">RR / OR: enter the ratio estimate and the SE of its natural logarithm. MD: enter the mean difference and SE on the original measurement scale. SMD: enter Hedges’ g and its SE on the standardized scale. Alternatively enter a symmetric, normal-based 95% CI on the relevant analysis scale. Do not derive SE from a p-value.</p>}
     {step === "data" && <>
       {!studies.length && <p className="mt-6 text-sm text-muted-foreground">No studies selected. Select up to four saved records first.</p>}
-      {rows.map((row) => <fieldset key={row.pmid} disabled={!hydrated} className="mt-6 min-w-0 border-b pb-6" aria-label={`Data for ${studyIdentifierLabel(studies.find((s) => s.pmid === row.pmid) ?? ({ pmid: row.pmid } as Study))}`}><legend className="text-lg font-semibold">{studyIdentifierLabel(studies.find((s) => s.pmid === row.pmid) ?? ({ pmid: row.pmid } as Study))}</legend><p className="mt-1 text-sm">{studies.find((s) => s.pmid === row.pmid)?.title}</p><p className="mt-1 text-xs text-accent">{row.provenance === "imported" ? "Imported data · requires verification" : "User-entered data · not automatically verified"}</p>
+      {rows.map((row) => <fieldset key={row.pmid} disabled={!hydrated || storageReadOnly} className="mt-6 min-w-0 border-b pb-6" aria-label={`Data for ${studyIdentifierLabel(studies.find((s) => s.pmid === row.pmid) ?? ({ pmid: row.pmid } as Study))}`}><legend className="text-lg font-semibold">{studyIdentifierLabel(studies.find((s) => s.pmid === row.pmid) ?? ({ pmid: row.pmid } as Study))}</legend><p className="mt-1 text-sm">{studies.find((s) => s.pmid === row.pmid)?.title}</p><p className="mt-1 text-xs text-accent">{row.provenance === "imported" ? "Imported data · requires verification" : "User-entered data · not automatically verified"}</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{(Object.entries(contextFields) as [keyof typeof contextFields, string][]).map(([key, label]) => <label key={key} className="min-w-0 text-xs font-medium">{label}<input aria-label={`${label} — ${row.pmid}`} value={row[key]} onChange={(e) => update(row, key, e.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm" /></label>)}</div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{visibleNumbers.map((key) => <label key={key} className="text-xs font-medium">{numericLabels[key]}<input aria-label={`${numericLabels[key]} — ${row.pmid}`} type="number" step="any" value={row[key]} onChange={(e) => update(row, key, e.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm" /></label>)}</div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Publication / data source URL<input aria-label={`Source URL — ${row.pmid}`} type="url" value={row.sourceUrl} onChange={(e) => update(row, "sourceUrl", e.target.value)} placeholder="https://…" className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm" /></label><label className="text-xs font-medium">Source location (table, page, row)<input aria-label={`Source location — ${row.pmid}`} value={row.sourceLocation} onChange={(e) => update(row, "sourceLocation", e.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm" /></label></div>
@@ -164,7 +169,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     {step === "eligibility" && <>
       <p className="mt-3 text-sm text-muted-foreground">One independent, two-arm comparison per study and one compatible outcome per analysis. Repeated measurements, cluster/crossover designs, overlapping cohorts, time-to-event outcomes and zero-cell data require methods not implemented here. Harmonized labels do not establish scientific comparability.</p>
        <p className="mt-2 rounded-md border border-amber-500/30 p-3 text-sm" role="note">Participant-population screening uses only the text entered in the participant-population and design fields. It is a conservative warning, not independent classification: it cannot confirm human enrollment, detect every mixed human/animal dataset, or replace review of the original methods and participant flow. Verify the study population and unit of analysis against the full text before proceeding.</p>
-      {rows.map((r) => <fieldset key={r.pmid} disabled={!hydrated} className="mt-5 border-b pb-4"><legend className="font-semibold">{studyIdentifierLabel(studies.find((s) => s.pmid === r.pmid) ?? ({ pmid: r.pmid } as Study))}</legend><div className="mt-2 space-y-2 text-sm">{([["verified", "I verified the numerical values against the full-text table, supplement or original dataset — not just the abstract."], ["independent", "This comparison uses independent groups and does not duplicate participants in the other included studies."], ["compatible", "Participant populations, units of analysis, design, outcome construct/definition, contrast, direction, and follow-up are scientifically compatible."]] as ["verified" | "independent" | "compatible", string][]).map(([key, label]) => <label key={key} className="flex items-start gap-2"><input type="checkbox" checked={r[key]} aria-label={`${key} — ${r.pmid}`} onChange={(e) => update(r, key, e.target.checked)} className="mt-1 shrink-0 accent-accent" /><span>{label}</span></label>)}</div></fieldset>)}
+      {rows.map((r) => <fieldset key={r.pmid} disabled={!hydrated || storageReadOnly} className="mt-5 border-b pb-4"><legend className="font-semibold">{studyIdentifierLabel(studies.find((s) => s.pmid === r.pmid) ?? ({ pmid: r.pmid } as Study))}</legend><div className="mt-2 space-y-2 text-sm">{([["verified", "I verified the numerical values against the full-text table, supplement or original dataset — not just the abstract."], ["independent", "This comparison uses independent groups and does not duplicate participants in the other included studies."], ["compatible", "Participant populations, units of analysis, design, outcome construct/definition, contrast, direction, and follow-up are scientifically compatible."]] as ["verified" | "independent" | "compatible", string][]).map(([key, label]) => <label key={key} className="flex items-start gap-2"><input type="checkbox" checked={r[key]} aria-label={`${key} — ${r.pmid}`} onChange={(e) => update(r, key, e.target.checked)} className="mt-1 shrink-0 accent-accent" /><span>{label}</span></label>)}</div></fieldset>)}
       <label className="mt-5 block text-sm font-medium">Scientific justification for {model === "random" ? "random-effects" : "fixed-effect"} pooling<textarea aria-label="Pooling justification" disabled={!hydrated} rows={3} value={justification} onChange={(e) => setJustification(e.target.value)} className="mt-1 w-full rounded-md border bg-background p-3 text-sm" /></label>
       <div className="mt-4" role="status"><h3 className="font-semibold">{issues.length ? "Insufficient / unverified data — narrative comparison remains available" : "Numerical eligibility checks passed · User verification required"}</h3>{issues.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">{issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">The app checks input completeness and mathematical compatibility, not risk of bias or review eligibility.</p>}</div>
       <div className="mt-5 flex flex-wrap gap-2"><Button variant="outline" onClick={() => onStep("data")} disabled={!hydrated}>Review / correct data</Button><Button onClick={calculate} disabled={!hydrated || issues.length > 0}><Calculator />Run meta-analysis</Button></div>
