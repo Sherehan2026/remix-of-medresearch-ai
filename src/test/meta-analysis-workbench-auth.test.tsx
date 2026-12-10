@@ -77,9 +77,9 @@ describe("Meta-analysis extraction account isolation", () => {
     fireEvent.click(saveButton);
 
     await waitFor(() => {
-      expect(localStorage.getItem("medresearch.extraction.v1.account-b")).not.toBeNull();
+      expect(localStorage.getItem("medresearch.extraction.v2.account-b")).not.toBeNull();
     });
-    expect(localStorage.getItem("medresearch.extraction.v1.account-a")).toBeNull();
+    expect(localStorage.getItem("medresearch.extraction.v2.account-a")).toBeNull();
   });
 
   it("migrates an existing v1 extraction draft without inferring the separated evidence fields", async () => {
@@ -91,7 +91,7 @@ describe("Meta-analysis extraction account isolation", () => {
       provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "",
       meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "",
     };
-    localStorage.setItem("medresearch.extraction.v1.account-a", JSON.stringify({ version: 1, rows: [legacyRow] }));
+    localStorage.setItem("medresearch.extraction.v2.account-a", JSON.stringify({ version: 1, rows: [legacyRow] }));
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
 
     await waitFor(() => {
