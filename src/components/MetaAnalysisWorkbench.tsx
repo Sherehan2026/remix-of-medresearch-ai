@@ -9,7 +9,8 @@ import { emptyVerifiedRow, importSchema, normalizeImportedRow, numericFields, po
 const numericLabels: Record<NumericField, string> = { nTreatment: "Intervention N", nControl: "Comparator N", eventsTreatment: "Intervention events", eventsControl: "Comparator events", meanTreatment: "Intervention mean", meanControl: "Comparator mean", sdTreatment: "Intervention SD", sdControl: "Comparator SD", estimate: "Effect estimate", se: "Effect SE", lower: "95% CI lower", upper: "95% CI upper" };
 const contextFields = { outcome: "Outcome name", definition: "Outcome definition / measurement", units: "Measurement units", participantPopulation: "Participant population (who was enrolled)", sampleSource: "Sample source (what material was tested)", unitOfAnalysis: "Unit of analysis (what was statistically analyzed)", intervention: "Intervention / exposure", comparator: "Comparator", followUp: "Follow-up / outcome time point", design: "Study design" } as const;
 type Step = "data" | "eligibility" | "results";
-const storageKey = "medresearch.extraction.v2";\nconst legacyStorageKey = "medresearch.extraction.v1";
+const storageKey = "medresearch.extraction.v2";
+const legacyStorageKey = "medresearch.extraction.v1";
 
 export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Study[]; step: Step; onStep: (step: Step) => void }) {
   const [records, setRecords] = useState<Record<string, VerifiedRow>>({});
