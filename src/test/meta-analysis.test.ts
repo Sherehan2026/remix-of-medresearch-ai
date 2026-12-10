@@ -148,11 +148,19 @@ describe("Verified inverse-variance pooling", () => {
     expect(poolingIssues(rows, "estimate", "MD", true)).toEqual([]);
   });
 
-  it("does not treat patient-derived specimen wording alone as proof of a participant population", () => {
-    const rows = [
-      row("specimen-1", { population: "Patient-derived specimens", estimate: "1", se: "0.2" }),
-      row("specimen-2", { population: "Patient-derived serum samples", estimate: "1.2", se: "0.3" }),
+  it("does not treat patient-derived or possessive specimen wording alone as proof of a participant population", () => {
+    const specimenOnlyLabels = [
+      "Patient-derived specimens",
+      "Patient-derived serum samples",
+      "Patient samples",
+      "Patients' tissue samples",
+      "Patient's serum",
+      "Patients blood specimens",
+      "Patient biopsy samples",
     ];
+    const rows = specimenOnlyLabels.map((population, index) =>
+      row(`specimen-${index + 1}`, { population, estimate: "1", se: "0.2" })
+    );
     expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("identify an explicit human participant population");
     expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Specimen-only population wording")).toThrow("identify an explicit human participant population");
   });
