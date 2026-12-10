@@ -60,6 +60,40 @@ const SOURCE_RECORD_HOSTS: Record<SourceProvider, Partial<Record<SourceIdentifie
 };
 
 /** Return only HTTPS URLs whose host and record path match the supplied source identifier. */
+/**
+ * Formats provider-supplied publication types for display without inferring
+ * a missing type or changing the raw value retained on the Study record.
+ */
+export function formatPublicationTypeLabel(value: string): string {
+  const raw = value.trim();
+  if (!raw) return "Unclassified";
+  const normalized = raw.toLowerCase().replace(/[_\\s]+/g, "-");
+  const labels: Record<string, string> = {
+    "journal-article": "Journal article",
+    "article": "Article",
+    "book": "Book",
+    "book-chapter": "Book chapter",
+    "proceedings-article": "Conference proceedings article",
+    "proceedings": "Conference proceedings",
+    "dataset": "Dataset",
+    "preprint": "Preprint",
+    "posted-content": "Posted content",
+    "journal": "Journal",
+    "review": "Review",
+    "systematic-review": "Systematic review",
+    "meta-analysis": "Meta-analysis",
+    "randomized-controlled-trial": "Randomized controlled trial",
+    "clinical-trial": "Clinical trial",
+    "controlled-clinical-trial": "Controlled clinical trial",
+    "editorial": "Editorial",
+    "letter": "Letter",
+    "comment": "Comment",
+    "case-reports": "Case reports",
+    "observational-study": "Observational study",
+  };
+  return labels[normalized] ?? raw.replace(/[-_]+/g, " ");
+}
+
 export function verifiedSourceRecordUrl(reference: SourceReference | undefined): string {
   if (!reference?.recordUrl || !reference.identifier.trim()) return "";
   const allowedHosts = SOURCE_RECORD_HOSTS[reference.provider]?.[reference.identifierType];
@@ -584,7 +618,7 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
   const volume = safeText(r.biblio?.volume);
   const issue = safeText(r.biblio?.issue);
   const pages = safeText(r.biblio?.first_page);
-  const pubType = safeText(r.type) || "Article";
+  const pubType = safeText(r.type);
   const sourceReferences: SourceReference[] = [
     { provider: "OpenAlex", identifierType: "openalex", identifier: openAlexId, recordUrl: openAlexId },
     ...(rawPmid ? [{ provider: "OpenAlex" as const, identifierType: "pmid" as const, identifier: rawPmid, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" }] : []),
@@ -596,7 +630,7 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
     pmid, title, authors, journal, journalFull: journal,
     year, volume, issue, pages,
     doi, abstract: abstractText ? [{ label: "", text: abstractText }] : [],
-    pubTypes: [pubType],
+    pubTypes: pubType ? [pubType] : [],
     source: "OpenAlex" as const,
     sourceUrl: rawPmid ? "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" : doi ? buildDoiResolverUrl(doi) : openAlexId,
     metadataSources: ["OpenAlex"], sourceReferences,
