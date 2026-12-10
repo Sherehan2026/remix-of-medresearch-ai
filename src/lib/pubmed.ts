@@ -477,7 +477,9 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
       recordUrl: buildDoiResolverUrl(doi),
     }] : []),
   ];
-  const verifiedAbstractSource = sourceReferences.find((reference) => Boolean(verifiedSourceRecordUrl(reference)));
+  const verifiedAbstractSource = sourceReferences.find((reference) =>
+    reference.identifierType !== "doi" && Boolean(verifiedSourceRecordUrl(reference))
+  );
   const authorString = typeof r.authorString === "string" ? r.authorString : "";
   const rawYear = typeof r.firstPublicationDate === "string" || typeof r.firstPublicationDate === "number"
     ? String(r.firstPublicationDate)
@@ -550,7 +552,7 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
         pubTypes: normalizeCrossrefWorkType(r.type), source: "Crossref" as const,
         sourceUrl: buildDoiResolverUrl(doi), metadataSources: ["Crossref"],
         sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: doi, recordUrl: buildDoiResolverUrl(doi) }],
-        ...(abstract ? { abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: doi, recordUrl: buildDoiResolverUrl(doi) } } : {}),
+        ...(abstract ? { abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: doi, recordUrl: `${CROSSREF}/${encodeURIComponent(doi)}` } } : {}),
       };
     });
   return { total: Number(data?.message?.["total-results"] ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
