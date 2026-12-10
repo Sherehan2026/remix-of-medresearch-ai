@@ -275,7 +275,7 @@ describe("Verified inverse-variance pooling", () => {
   it("accepts legacy v1 imports and preserves their old population field without inventing the separated fields", () => {
     const legacy = legacyV1Row(row("legacy-v1", { population: "Adults with target condition", estimate: "1", se: "0.2" }));
     const parsed = importSchema.parse({ version: 1, rows: [legacy] });
-    const migrated = normalizeImportedRow(parsed.rows[0]);
+    const migrated = normalizeImportedRow(parsed.rows[0]!);
     expect(migrated.population).toBe("Adults with target condition");
     expect(migrated.participantPopulation).toBe("");
     expect(migrated.sampleSource).toBe("");
@@ -293,9 +293,9 @@ describe("Verified inverse-variance pooling", () => {
       estimate: "1", se: "0.2",
     });
     const parsed = importSchema.parse({ version: 2, rows: [current] });
-    expect(parsed.rows[0].participantPopulation).toBe("Adults enrolled in the clinical trial");
-    expect(parsed.rows[0].sampleSource).toBe("Venous blood specimens");
-    expect(parsed.rows[0].unitOfAnalysis).toBe("Individual participant");
+    expect(parsed.rows[0]!.participantPopulation).toBe("Adults enrolled in the clinical trial");
+    expect(parsed.rows[0]!.sampleSource).toBe("Venous blood specimens");
+    expect(parsed.rows[0]!.unitOfAnalysis).toBe("Individual participant");
   });
 
   it("does not allow legacy population text to substitute for participant population in clinical pooling", () => {
