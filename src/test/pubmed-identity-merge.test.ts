@@ -114,7 +114,7 @@ describe("OpenAlex full record mapping", () => {
     expect(study?.volume).toBe("");
     expect(study?.issue).toBe("");
     expect(study?.pages).toBe("12");
-    expect(study?.pubTypes).toEqual(["Article"]);
+    expect(study?.pubTypes).toEqual([]);
     expect(study?.authors).toEqual(["Example Author"]);
   });
 
@@ -995,5 +995,23 @@ describe("publication identity merging", () => {
       record("222", "10.1000/two", "OpenAlex"),
     ]);
     expect(merged).toHaveLength(2);
+  });
+});
+
+
+describe("OpenAlex publication type handling", () => {
+  const baseRecord = {
+    id: "https://openalex.org/W1234567890",
+    title: "A clinical research record",
+    publication_year: 2024,
+    authorships: [],
+  };
+
+  it("does not infer Article when OpenAlex omits the work type", () => {
+    expect(mapOpenAlexRecord(baseRecord)?.pubTypes).toEqual([]);
+  });
+
+  it("preserves an explicitly supplied OpenAlex work type", () => {
+    expect(mapOpenAlexRecord({ ...baseRecord, type: "article" })?.pubTypes).toEqual(["article"]);
   });
 });

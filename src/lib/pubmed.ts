@@ -577,7 +577,7 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
   const volume = safeText(r.biblio?.volume);
   const issue = safeText(r.biblio?.issue);
   const pages = safeText(r.biblio?.first_page);
-  const pubType = safeText(r.type) || "Article";
+  const pubType = safeText(r.type);
   const sourceReferences: SourceReference[] = [
     { provider: "OpenAlex", identifierType: "openalex", identifier: openAlexId, recordUrl: openAlexId },
     ...(rawPmid ? [{ provider: "OpenAlex" as const, identifierType: "pmid" as const, identifier: rawPmid, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" }] : []),
@@ -589,7 +589,7 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
     pmid, title, authors, journal, journalFull: journal,
     year, volume, issue, pages,
     doi, abstract: abstractText ? [{ label: "", text: abstractText }] : [],
-    pubTypes: [pubType],
+    pubTypes: pubType ? [pubType] : [],
     source: "OpenAlex" as const,
     sourceUrl: rawPmid ? "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" : doi ? buildDoiResolverUrl(doi) : openAlexId,
     metadataSources: ["OpenAlex"], sourceReferences,
