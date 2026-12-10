@@ -122,7 +122,7 @@ describe("Verified inverse-variance pooling", () => {
         row("design-2", { estimate: "1.2", se: "0.3" }),
       ];
       expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("not supported by the current independent parallel two-arm pooling method");
-      expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Test unsupported design")).toThrow("not supported by the current independent two-arm pooling method");
+      expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Test unsupported design")).toThrow("not supported by the current independent parallel two-arm pooling method");
     }
   });
   it("rejects sample sizes outside JavaScript safe-integer precision", () => {
@@ -286,7 +286,7 @@ it("pools Hedges g across three continuous studies", () => {
         row("variant-2", { design, estimate: "1.2", se: "0.3" }),
       ];
       expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("not supported by the current independent parallel two-arm pooling method");
-      expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Test dependent before-after design")).toThrow("not supported by the current independent two-arm pooling method");
+      expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Test dependent before-after design")).toThrow("not supported by the current independent parallel two-arm pooling method");
     }
   });
 
