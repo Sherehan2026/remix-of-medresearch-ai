@@ -82,6 +82,30 @@ describe("Meta-analysis extraction account isolation", () => {
     expect(localStorage.getItem("medresearch.extraction.v1.account-a")).toBeNull();
   });
 
+  it("migrates an existing v1 extraction draft without inferring the separated evidence fields", async () => {
+    const legacyRow = {
+      pmid: "123456", outcome: "Outcome", definition: "Definition", units: "points",
+      population: "Adults enrolled in the trial", intervention: "Treatment", comparator: "Control",
+      followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org",
+      sourceLocation: "Table 2", sourceQuote: "Fixture", verified: true, independent: true, compatible: true,
+      provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "",
+      meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "",
+    };
+    localStorage.setItem("medresearch.extraction.v1.account-a", JSON.stringify({ version: 1, rows: [legacyRow] }));
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(localStorage.getItem("medresearch.extraction.v2.account-a")).not.toBeNull();
+    });
+    const migrated = JSON.parse(localStorage.getItem("medresearch.extraction.v2.account-a")!);
+    expect(migrated.version).toBe(2);
+    expect(migrated.rows[0].population).toBe("Adults enrolled in the trial");
+    expect(migrated.rows[0].participantPopulation).toBe("");
+    expect(migrated.rows[0].sampleSource).toBe("");
+    expect(migrated.rows[0].unitOfAnalysis).toBe("");
+    expect(migrated.rows[0].verified).toBe(true);
+  });
+
   it("keeps export and editing controls disabled until the active account is identified", () => {
     authMock.getUser = () => new Promise(() => {});
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
