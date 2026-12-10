@@ -7,21 +7,21 @@ export type DataMode = "binary" | "continuous" | "estimate";
 export const numericFields = ["nTreatment", "nControl", "eventsTreatment", "eventsControl", "meanTreatment", "meanControl", "sdTreatment", "sdControl", "estimate", "se", "lower", "upper"] as const;
 export type NumericField = typeof numericFields[number];
 export type VerifiedRow = {
-  pmid: string; outcome: string; definition: string; units: string; population: string; intervention: string; comparator: string; followUp: string; design: string;
+  pmid: string; outcome: string; definition: string; units: string; population: string; participantPopulation: string; sampleSource: string; unitOfAnalysis: string; intervention: string; comparator: string; followUp: string; design: string;
   sourceUrl: string; sourceLocation: string; sourceQuote: string; verified: boolean; independent: boolean; compatible: boolean; provenance: "user-entered" | "imported";
 } & Record<NumericField, string>;
 export const rowSchema = z.object({
-  pmid: z.string().trim().min(1).max(200), outcome: z.string(), definition: z.string(), units: z.string(), population: z.string(), intervention: z.string(), comparator: z.string(), followUp: z.string(), design: z.string(),
+  pmid: z.string().trim().min(1).max(200), outcome: z.string(), definition: z.string(), units: z.string(), population: z.string(), participantPopulation: z.string().optional(), sampleSource: z.string().optional(), unitOfAnalysis: z.string().optional(), intervention: z.string(), comparator: z.string(), followUp: z.string(), design: z.string(),
   sourceUrl: z.string(), sourceLocation: z.string(), sourceQuote: z.string(), verified: z.boolean(), independent: z.boolean(), compatible: z.boolean(), provenance: z.enum(["user-entered", "imported"]),
   nTreatment: z.string(), nControl: z.string(), eventsTreatment: z.string(), eventsControl: z.string(), meanTreatment: z.string(), meanControl: z.string(), sdTreatment: z.string(), sdControl: z.string(), estimate: z.string(), se: z.string(), lower: z.string(), upper: z.string(),
 }).strict();
-export const importSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).min(1).max(4) }).strict();
+const legacyRowSchema = rowSchema.omit({ participantPopulation: true, sampleSource: true, unitOfAnalysis: true });\nexport const importSchema = z.union([\n  z.object({ version: z.literal(1), rows: z.array(legacyRowSchema).min(1).max(4) }).strict(),\n  z.object({ version: z.literal(2), rows: z.array(rowSchema).min(1).max(4) }).strict(),\n]);
 /** Imported attestations are never trusted; every imported row must be re-reviewed in the UI. */
 export function normalizeImportedRow(row: VerifiedRow): VerifiedRow {
   return { ...row, provenance: "imported", verified: false, independent: false, compatible: false };
 }
 export function emptyVerifiedRow(pmid: string): VerifiedRow {
-  return { pmid, outcome: "", definition: "", units: "", population: "", intervention: "", comparator: "", followUp: "", design: "", sourceUrl: "", sourceLocation: "", sourceQuote: "", verified: false, independent: false, compatible: false, provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "", meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "" };
+  return { pmid, outcome: "", definition: "", units: "", population: "", participantPopulation: "", sampleSource: "", unitOfAnalysis: "", intervention: "", comparator: "", followUp: "", design: "", sourceUrl: "", sourceLocation: "", sourceQuote: "", verified: false, independent: false, compatible: false, provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "", meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "" };
 }
 export function safeSourceUrl(value: string): string | null {
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password ? url.href : null; } catch { return null; }
@@ -102,14 +102,14 @@ export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: Effe
   if (!justified) issues.push("Record a scientific justification for the chosen pooling model.");
   for (const row of rows) {
     const prefix = `Study ${row.pmid}: `;
-    for (const key of ["outcome", "definition", "units", "population", "intervention", "comparator", "followUp", "design", "sourceLocation", "sourceQuote"] as const) if (!row[key].trim()) issues.push(prefix + `${key} is missing.`);
+    for (const key of ["outcome", "definition", "units", "participantPopulation", "sampleSource", "unitOfAnalysis", "intervention", "comparator", "followUp", "design", "sourceLocation", "sourceQuote"] as const) if (!row[key].trim()) issues.push(prefix + `${key} is missing.`);
     if (!safeSourceUrl(row.sourceUrl)) issues.push(prefix + "provide an HTTPS publication/data source link.");
     if (!row.verified) issues.push(prefix + "verify numerical inputs against a full-text table, supplement, or original dataset; an abstract alone is insufficient.");
     if (!row.independent) issues.push(prefix + "confirm independent, non-overlapping groups and participants.");
     if (!row.compatible) issues.push(prefix + "confirm compatible outcomes, populations, contrasts, design and follow-up.");
     if (unsupportedDesign.test(row.design)) issues.push(prefix + "this design is not supported by the current independent parallel two-arm pooling method; use narrative comparison.");
-    if (preclinicalContext.test(`${row.population} ${row.design}`)) issues.push(prefix + "animal, in-vitro, ex-vivo, cell-line, organoid or other preclinical contexts cannot enter this clinical two-arm pooling workflow; analyze preclinical evidence separately.");
-    if (!humanParticipantPopulation.test(row.population)) issues.push(prefix + "identify an explicit human participant population before using the clinical two-arm pooling workflow; cell, tissue or laboratory material is not a patient population.");
+    if (preclinicalContext.test(`${row.participantPopulation} ${row.sampleSource} ${row.design}`)) issues.push(prefix + "animal, in-vitro, ex-vivo, cell-line, organoid or other preclinical contexts cannot enter this clinical two-arm pooling workflow; analyze preclinical evidence separately.");
+    if (!humanParticipantPopulation.test(row.participantPopulation)) issues.push(prefix + "identify an explicit human participant population before using the clinical two-arm pooling workflow; cell, tissue or laboratory material is not a patient population.");
     try { studyEffect(row, mode, measure); } catch (e) { issues.push(prefix + (e instanceof Error ? e.message : "Invalid numerical inputs.")); }
   }
   if (rows.length > 1) {
