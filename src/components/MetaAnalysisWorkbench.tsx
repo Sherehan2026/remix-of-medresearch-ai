@@ -117,7 +117,8 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       const parsed = importSchema.parse(JSON.parse(await file.text()));
       if (activeStorageKey.current !== importStorageKey) throw new Error("The active account changed while the file was being read. Please import it again.");
       if (new Set(parsed.rows.map((r) => r.pmid)).size !== parsed.rows.length || parsed.rows.some((r) => !studies.some((s) => s.pmid === r.pmid))) throw new Error("Imported rows must have unique source identifiers matching selected studies.");
-      setRecords((old) => ({ ...old, ...Object.fromEntries(parsed.rows.map((r) => [r.pmid, normalizeImportedRow(r)])) }));
+      const normalizedRows = parsed.rows.map((r) => normalizeImportedRow(r));
+      setRecords((old) => ({ ...old, ...Object.fromEntries(normalizedRows.map((r) => [r.pmid, r])) }));
       setResult(null); setError(""); onStep("data");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not import the evidence data."); }
     if (fileInput.current) fileInput.current.value = "";
