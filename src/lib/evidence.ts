@@ -116,6 +116,8 @@ export type EvidenceInterpretation = z.infer<typeof interpretationSchema>;
 export const evidenceLabels = { "in-vitro": "In vitro · non-clinical", animal: "Animal · non-clinical", clinical: "Clinical · human participants", mixed: "Mixed evidence", review: "Review · not a primary trial", unclear: "Evidence setting unavailable" };
 export const studyFields = { objective: "Research objective", design: "Study design", population: "Population", sampleSize: "Sample size", inclusionCriteria: "Inclusion criteria", followUp: "Follow-up duration", intervention: "Intervention / exposure", comparator: "Comparator", outcomes: "Outcomes measured", methods: "Methods", numericalResults: "Numerical results", effectEstimates: "Effect estimates", confidenceIntervals: "Confidence intervals", pValues: "P-values", findings: "Key findings", reportedLimitations: "Reported limitations" } as const;
 
+const clinicalRecommendationPattern = /\b(?:patients?|people|individuals?|clinicians?|healthcare professionals?|providers?)\b[^.!?]{0,120}\b(?:should|must|need to|ought to|are advised to|could|may|might|can)\b[^.!?]{0,120}\b(?:take|use|start|stop|receive|undergo|be treated|be prescribed|be administered|prescribe|administer|recommend|consider|avoid|discontinue|switch to|benefit from)\b|\b(?:patients?|people|individuals?)\b[^.!?]{0,100}\b(?:may|might|could|would)\s+benefit from\b|\b(?:recommend|advise|prescribe|administer)\b[^.!?]{0,100}\b(?:patients?|people|individuals?)\b|\b(?:treatment|therapy|medication|drug|intervention)\b[^.!?]{0,80}\b(?:is|are)\s+(?:recommended|indicated|required)\b/i;
+
 const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
 function corpus(study: EvidenceStudy) {
   return [study.title, ...study.pubTypes, ...study.abstract.flatMap((p) => [p.label, p.text])].map(normalize).filter(Boolean).join("\n");
@@ -160,9 +162,8 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
       const quotedNumbers = new Set(item.sources.flatMap((s) => s.quote.match(/\d+(?:[.,]\d+)*%?/g) ?? []));
       if ((item.text.match(/\d+(?:[.,]\d+)*%?/g) ?? []).some((n) => !quotedNumbers.has(n))) fail();
-      // The evidence assistant may discuss research relevance, but must never issue treatment instructions.
-      if (group.items === parsed.clinicalImplications
-        && /\b(?:patients?|clinicians?)\s+(?:should|must|need to|are advised to)\s+(?:take|use|start|stop|receive|undergo|be treated|be prescribed|be administered|prescribe|administer)\b|\b(?:do not|don't)\s+(?:take|use|start|stop)\b|\bclinically proven to (?:be )?(?:effective|safe)\b/i.test(item.text)) fail();
+      // Enforce the same conservative safety rule in every interpretation section.
+      if (clinicalRecommendationPattern.test(item.text)) fail();
     }
   }
   return { ...parsed, kind: "ai-interpretation", publishedEvidence: false };
