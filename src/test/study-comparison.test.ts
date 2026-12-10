@@ -51,23 +51,23 @@ describe("saved abstract source verification", () => {
   it("requires an HTTPS provider record URL that matches the abstract source identifier", () => {
     const sourceReferences = [{ provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" }];
     expect(hasVerifiablePublishedAbstract(savedStudy({
-      abstractSource: sourceReferences[0],
+      abstractSource: sourceReferences[0]!,
       sourceReferences,
     }))).toBe(true);
     expect(hasVerifiablePublishedAbstract(savedStudy({
-      abstractSource: sourceReferences[0],
+      abstractSource: sourceReferences[0]!,
       sourceReferences: [],
     }))).toBe(false);
     expect(hasVerifiablePublishedAbstract(savedStudy({
-      abstractSource: sourceReferences[0],
-      sourceReferences: [{ ...sourceReferences[0], identifier: "456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/456/" }],
+      abstractSource: sourceReferences[0]!,
+      sourceReferences: [{ ...sourceReferences[0]!, identifier: "456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/456/" }],
     }))).toBe(false);
     expect(hasVerifiablePublishedAbstract(savedStudy({
-      abstractSource: { ...sourceReferences[0], recordUrl: "https://example.org/123" },
-      sourceReferences: [{ ...sourceReferences[0], recordUrl: "https://example.org/123" }],
+      abstractSource: { ...sourceReferences[0]!, recordUrl: "https://example.org/123" },
+      sourceReferences: [{ ...sourceReferences[0]!, recordUrl: "https://example.org/123" }],
     }))).toBe(false);
     expect(hasVerifiablePublishedAbstract(savedStudy({
-      abstractSource: { ...sourceReferences[0], identifier: "999" },
+      abstractSource: { ...sourceReferences[0]!, identifier: "999" },
       sourceReferences,
     }))).toBe(false);
   });
@@ -76,7 +76,7 @@ describe("saved abstract source verification", () => {
     const sourceReferences = [{ provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" }];
     expect(hasVerifiablePublishedAbstract(savedStudy({
       abstract: [],
-      abstractSource: sourceReferences[0],
+      abstractSource: sourceReferences[0]!,
       sourceReferences,
     }))).toBe(false);
   });
