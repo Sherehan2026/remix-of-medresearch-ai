@@ -91,7 +91,7 @@ describe("Meta-analysis extraction account isolation", () => {
       provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "",
       meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "",
     };
-    localStorage.setItem("medresearch.extraction.v2.account-a", JSON.stringify({ version: 1, rows: [legacyRow] }));
+    localStorage.setItem("medresearch.extraction.v1.account-a", JSON.stringify({ version: 1, rows: [legacyRow] }));
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
 
     await waitFor(() => {
