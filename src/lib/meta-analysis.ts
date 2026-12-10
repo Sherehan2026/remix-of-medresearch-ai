@@ -105,7 +105,7 @@ export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: Effe
     if (!row.verified) issues.push(prefix + "verify numerical inputs against a full-text table, supplement, or original dataset; an abstract alone is insufficient.");
     if (!row.independent) issues.push(prefix + "confirm independent, non-overlapping groups and participants.");
     if (!row.compatible) issues.push(prefix + "confirm compatible outcomes, populations, contrasts, design and follow-up.");
-    if (unsupportedDesign.test(row.design)) issues.push(prefix + "this design (cluster, crossover, paired, split-mouth, repeated-measures or multi-arm) is not supported by the current independent two-arm pooling method; use narrative comparison.");
+    if (unsupportedDesign.test(row.design)) issues.push(prefix + "this design is not supported by the current independent parallel two-arm pooling method; use narrative comparison.");
     try { studyEffect(row, mode, measure); } catch (e) { issues.push(prefix + (e instanceof Error ? e.message : "Invalid numerical inputs.")); }
   }
   if (rows.length > 1) {
