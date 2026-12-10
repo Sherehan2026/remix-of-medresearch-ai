@@ -1,7 +1,7 @@
 import { getCrossrefEnrichmentStatus, getProviderResponseStatus } from "./search-status";
 import { MAX_UNIFIED_SEARCH_WINDOW, paginateUnifiedStudyWindow } from "./unified-pagination";
 
-// Multi-source literature search: PubMed, Europe PMC and OpenAlex, with DOI metadata enrichment from Crossref.
+// Multi-source literature search: PubMed, Europe PMC and OpenAlex, with supplementary discovery and DOI metadata enrichment from Crossref.
 const BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
 const TOOL = "tool=medresearch-ai";
 const EUROPE_PMC = "https://www.ebi.ac.uk/europepmc/webservices/rest";
@@ -371,6 +371,13 @@ export function hasValidCrossrefWorkIdentity(record: Pick<CrossrefRecord, "DOI">
   return typeof record.DOI === "string" && isValidNormalizedDoi(normalizedDoi(record.DOI));
 }
 
+/** Preserve a Crossref work type only when the provider actually supplies one. */
+export function normalizeCrossrefWorkType(value: unknown): string[] {
+  if (typeof value !== "string") return [];
+  const normalized = value.trim();
+  return normalized ? [normalized] : [];
+}
+
 /** Crossref publication dates are accepted only as valid four-digit integer years. */
 export function normalizeCrossrefPublicationYear(...candidates: unknown[]): string {
   const validYear = candidates.find((value) =>
@@ -506,7 +513,7 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
         ), volume: String(r.volume ?? ""), issue: String(r.issue ?? ""),
         pages: String(r.page ?? r["article-number"] ?? ""), doi,
         abstract: abstract ? [{ label: "", text: abstract }] : [],
-        pubTypes: [String(r.type ?? "journal-article")], source: "Crossref" as const,
+        pubTypes: normalizeCrossrefWorkType(r.type), source: "Crossref" as const,
         sourceUrl: buildDoiResolverUrl(doi), metadataSources: ["Crossref"],
         sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: doi, recordUrl: buildDoiResolverUrl(doi) }],
         ...(abstract ? { abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: doi, recordUrl: buildDoiResolverUrl(doi) } } : {}),

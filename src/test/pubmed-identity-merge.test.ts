@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizeCrossrefWorkType, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 describe("Crossref publication year validation", () => {
   it("accepts only four-digit integer publication years and falls back to the next valid date", () => {
@@ -995,5 +995,20 @@ describe("publication identity merging", () => {
       record("222", "10.1000/two", "OpenAlex"),
     ]);
     expect(merged).toHaveLength(2);
+  });
+});
+
+
+describe("Crossref publication type normalization", () => {
+  it("preserves an explicitly supplied publication type", () => {
+    expect(normalizeCrossrefWorkType("journal-article")).toEqual(["journal-article"]);
+    expect(normalizeCrossrefWorkType("book-chapter")).toEqual(["book-chapter"]);
+  });
+
+  it("does not infer a publication type when Crossref omits or malforms it", () => {
+    expect(normalizeCrossrefWorkType(undefined)).toEqual([]);
+    expect(normalizeCrossrefWorkType(null)).toEqual([]);
+    expect(normalizeCrossrefWorkType("   ")).toEqual([]);
+    expect(normalizeCrossrefWorkType({ type: "journal-article" })).toEqual([]);
   });
 });
