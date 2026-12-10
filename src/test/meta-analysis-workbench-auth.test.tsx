@@ -45,6 +45,15 @@ afterEach(() => {
 });
 
 describe("Meta-analysis extraction account isolation", () => {
+  it("blocks unresolved publication identities from numerical pooling", async () => {
+    const unresolvedStudy: Study = { ...study, identityStatus: "unresolved" };
+    render(<MetaAnalysisWorkbench studies={[unresolvedStudy, { ...study, pmid: "654321" }]} step="eligibility" onStep={vi.fn()} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("unresolved publication identity");
+    expect(screen.getByRole("button", { name: "Run meta-analysis" })).toBeDisabled();
+    expect(screen.getByText(/publication identity is unresolved/i)).toBeInTheDocument();
+  });
+
   it("does not let a stale initial getUser response override a newer auth event", async () => {
     let resolveInitial!: (value: { data: { user: { id: string } }; error: null }) => void;
     authMock.getUser = () => new Promise((resolve) => { resolveInitial = resolve; });
