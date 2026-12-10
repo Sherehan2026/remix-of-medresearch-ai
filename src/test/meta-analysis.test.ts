@@ -271,6 +271,41 @@ describe("Verified inverse-variance pooling", () => {
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "   " }] }).success).toBe(false);
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "x".repeat(201) }] }).success).toBe(false);
   });
+  it("accepts legacy v1 imports and preserves their old population field without inventing the separated fields", () => {
+    const legacy = row("legacy-v1", { population: "Adults with target condition", estimate: "1", se: "0.2" });
+    const parsed = importSchema.parse({ version: 1, rows: [legacy] });
+    const migrated = normalizeImportedRow(parsed.rows[0]);
+    expect(migrated.population).toBe("Adults with target condition");
+    expect(migrated.participantPopulation).toBe("");
+    expect(migrated.sampleSource).toBe("");
+    expect(migrated.unitOfAnalysis).toBe("");
+    expect(migrated.verified).toBe(false);
+    expect(migrated.independent).toBe(false);
+    expect(migrated.compatible).toBe(false);
+  });
+
+  it("accepts v2 imports with explicit participant, sample-source and analysis-unit fields", () => {
+    const current = row("current-v2", {
+      participantPopulation: "Adults enrolled in the clinical trial",
+      sampleSource: "Venous blood specimens",
+      unitOfAnalysis: "Individual participant",
+      estimate: "1", se: "0.2",
+    });
+    const parsed = importSchema.parse({ version: 2, rows: [current] });
+    expect(parsed.rows[0].participantPopulation).toBe("Adults enrolled in the clinical trial");
+    expect(parsed.rows[0].sampleSource).toBe("Venous blood specimens");
+    expect(parsed.rows[0].unitOfAnalysis).toBe("Individual participant");
+  });
+
+  it("does not allow legacy population text to substitute for participant population in clinical pooling", () => {
+    const rows = [
+      row("legacy-context-1", { population: "Adults with condition", estimate: "1", se: "0.2" }),
+      row("legacy-context-2", { population: "Adults with condition", estimate: "1.2", se: "0.3" }),
+    ];
+    expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("participantPopulation is missing");
+    expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("identify an explicit human participant population");
+  });
+
   it("re-normalizes imported records restored from saved drafts", () => {
     const saved = row("saved-import", { provenance: "imported", verified: true, independent: true, compatible: true });
     const restored = normalizeImportedRow(saved);
