@@ -44,7 +44,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
         if (value) {
           const parsed = importSchema.parse(JSON.parse(value));
           if (generation !== storageGeneration.current || !alive) return;
-          setRecords(Object.fromEntries(parsed.rows.map((r) => [r.pmid, r])));
+          setRecords(Object.fromEntries(parsed.rows.map((r) => [r.pmid, r.provenance === "imported" ? normalizeImportedRow(r) : r])));
         }
       } catch {
         if (generation === storageGeneration.current && alive) setError("Stored extraction data could not be read. Your saved research references are unchanged.");
