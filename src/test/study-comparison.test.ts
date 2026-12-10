@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getPublishedAbstractFallback, hasVerifiablePublishedAbstract } from "@/components/StudyComparison";
+import { getPublishedAbstractFallback, hasLinkedAbstractSource } from "@/components/StudyComparison";
 import type { Study } from "@/lib/pubmed";
 
 const savedStudy = (overrides: Partial<Study> = {}): Study => ({
@@ -43,38 +43,38 @@ describe("published abstract fallback labels", () => {
 });
 
 
-describe("saved abstract source verification", () => {
-  it("does not treat legacy saved abstract text without source attribution as a published abstract", () => {
-    expect(hasVerifiablePublishedAbstract(savedStudy())).toBe(false);
+describe("saved abstract source-link checks", () => {
+  it("does not label legacy saved abstract text without source attribution as source-linked", () => {
+    expect(hasLinkedAbstractSource(savedStudy())).toBe(false);
   });
 
-  it("requires an HTTPS provider record URL that matches the abstract source identifier", () => {
+  it("requires a matching HTTPS provider record reference", () => {
     const sourceReferences = [{ provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" }];
-    expect(hasVerifiablePublishedAbstract(savedStudy({
+    expect(hasLinkedAbstractSource(savedStudy({
       abstractSource: sourceReferences[0]!,
       sourceReferences,
     }))).toBe(true);
-    expect(hasVerifiablePublishedAbstract(savedStudy({
+    expect(hasLinkedAbstractSource(savedStudy({
       abstractSource: sourceReferences[0]!,
       sourceReferences: [],
     }))).toBe(false);
-    expect(hasVerifiablePublishedAbstract(savedStudy({
+    expect(hasLinkedAbstractSource(savedStudy({
       abstractSource: sourceReferences[0]!,
       sourceReferences: [{ ...sourceReferences[0]!, identifier: "456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/456/" }],
     }))).toBe(false);
-    expect(hasVerifiablePublishedAbstract(savedStudy({
+    expect(hasLinkedAbstractSource(savedStudy({
       abstractSource: { ...sourceReferences[0]!, recordUrl: "https://example.org/123" },
       sourceReferences: [{ ...sourceReferences[0]!, recordUrl: "https://example.org/123" }],
     }))).toBe(false);
-    expect(hasVerifiablePublishedAbstract(savedStudy({
+    expect(hasLinkedAbstractSource(savedStudy({
       abstractSource: { ...sourceReferences[0]!, identifier: "999" },
       sourceReferences,
     }))).toBe(false);
   });
 
-  it("does not call empty abstract text a verified published abstract", () => {
+  it("does not label empty abstract text as source-linked", () => {
     const sourceReferences = [{ provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" }];
-    expect(hasVerifiablePublishedAbstract(savedStudy({
+    expect(hasLinkedAbstractSource(savedStudy({
       abstract: [],
       abstractSource: sourceReferences[0]!,
       sourceReferences,
