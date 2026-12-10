@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyVerifiedRow, importSchema, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
+import { emptyVerifiedRow, importSchema, normalizeImportedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
@@ -187,6 +187,14 @@ describe("Verified inverse-variance pooling", () => {
     expect(importSchema.safeParse({ version: 1, rows: [doi, pmcid] }).success).toBe(true);
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "   " }] }).success).toBe(false);
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "x".repeat(201) }] }).success).toBe(false);
+  });
+  it("clears imported verification and eligibility attestations even when the JSON claims they are true", () => {
+    const claimed = row("imported-claim", { verified: true, independent: true, compatible: true, provenance: "user-entered" });
+    const imported = normalizeImportedRow(claimed);
+    expect(imported.provenance).toBe("imported");
+    expect(imported.verified).toBe(false);
+    expect(imported.independent).toBe(false);
+    expect(imported.compatible).toBe(false);
   });
   it("validates imports and preserves explicit provenance", () => {
     expect(importSchema.safeParse({ version: 1, rows: [row("1", { provenance: "imported" })] }).success).toBe(true);
