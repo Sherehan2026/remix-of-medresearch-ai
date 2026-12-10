@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { interleaveStudiesBySource, type Study } from "@/lib/pubmed";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { interleaveStudiesBySource, searchStudies, type Study } from "@/lib/pubmed";
 
 function study(id: string, source: NonNullable<Study["source"]>): Study {
   return {
@@ -26,5 +26,63 @@ describe("multi-source result ordering", () => {
 
   it("returns an empty list when the requested limit is zero", () => {
     expect(interleaveStudiesBySource([study("p1", "PubMed")], 0)).toEqual([]);
+  });
+});
+
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("parallel provider search orchestration", () => {
+  it("starts Europe PMC, OpenAlex and Crossref while the PubMed ID request is still pending", async () => {
+    let resolvePubMedSearch!: (response: Response) => void;
+    const pendingPubMedSearch = new Promise<Response>((resolve) => {
+      resolvePubMedSearch = resolve;
+    });
+    const started = new Set<string>();
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.includes("esearch.fcgi")) return pendingPubMedSearch;
+      if (url.includes("europepmc.org")) {
+        started.add("Europe PMC");
+        return Promise.resolve(new Response(JSON.stringify({
+          resultList: { result: [] },
+          hitCount: 0,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("api.openalex.org")) {
+        started.add("OpenAlex");
+        return Promise.resolve(new Response(JSON.stringify({
+          results: [],
+          meta: { count: 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("api.crossref.org")) {
+        started.add("Crossref");
+        return Promise.resolve(new Response(JSON.stringify({
+          message: { items: [], "total-results": 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      throw new Error("Unexpected provider URL: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const pendingSearch = searchStudies("malaria", 0, 10);
+    await vi.waitFor(() => {
+      expect(started).toEqual(new Set(["Europe PMC", "OpenAlex", "Crossref"]));
+    });
+
+    // If the orchestration regresses to sequential startup, this assertion
+    // times out because the PubMed response has not been released yet.
+    expect(fetchMock).toHaveBeenCalled();
+    resolvePubMedSearch(new Response(JSON.stringify({
+      esearchresult: { idlist: [], count: "0" },
+    }), { status: 200, headers: { "Content-Type": "application/json" } }));
+
+    const result = await pendingSearch;
+    expect(result.sourceStatus.europePmc).toBe("ok");
+    expect(result.sourceStatus.openAlex).toBe("ok");
+    expect(result.sourceStatus.crossrefSearch).toBe("ok");
   });
 });
