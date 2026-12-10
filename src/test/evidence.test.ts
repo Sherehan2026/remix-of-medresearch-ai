@@ -169,6 +169,9 @@ describe("Evidence safeguards", () => {
       "The evidence supports use of this treatment in patients.",
       "The findings warrant treatment for selected patients.",
       "The authors advise healthcare professionals to prescribe this medication.",
+      "Patients are urged to receive this treatment.",
+      "Clinicians are encouraged to prescribe this medication.",
+      "The evidence urges clinicians to use this intervention.",
     ];
     for (const section of sections) {
       for (const text of advice) {
