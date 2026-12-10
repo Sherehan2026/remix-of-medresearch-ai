@@ -186,11 +186,24 @@ describe("Evidence safeguards", () => {
     };
     const result = validateEvidenceAnalysis(cautious, studies);
     expect(result.clinicalImplications[0]?.semanticSupport).toBe("unverified");
+    expect(result.clinicalImplications[0]?.crossStudyComparability).toBe("not-applicable");
     expect(result.clinicalImplications[0]?.sources[0]).toMatchObject({
       evidenceScope: "pubmed-abstract",
       quoteVerification: "normalized-text-match",
     });
     expect(result.clinicalImplications[0]?.sources[0]?.quote).toBe(required(studies[1].abstract[0]).text);
+  });
+  it("marks cross-study agreement and disagreement as not semantically verified", () => {
+    const sourceA = required(studies[0].abstract[0]).text;
+    const sourceB = required(studies[1].abstract[0]).text;
+    const result = validateEvidenceAnalysis({
+      ...output(),
+      agreements: [{ text: "The studies report comparable outcomes.", sources: [{ pmid: "123", quote: sourceA }, { pmid: "456", quote: sourceB }] }],
+      disagreements: [{ text: "The findings differ.", sources: [{ pmid: "123", quote: sourceA }, { pmid: "456", quote: sourceB }] }],
+    }, studies);
+    expect(result.agreements[0]?.crossStudyComparability).toBe("unverified");
+    expect(result.disagreements[0]?.crossStudyComparability).toBe("unverified");
+    expect(result.limitations).toEqual([]);
   });
   it("rejects empty, refused or unexpected result structures", () => {
     expect(() => validateEvidenceAnalysis(undefined, studies)).toThrow();
