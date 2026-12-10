@@ -60,6 +60,16 @@ export function hasVerifiableAbstract(study: Pick<Study, "abstract">): boolean {
   return study.abstract.some((part) => Boolean(part.text.trim()));
 }
 
+/** Require a one-to-one match between requested PMIDs and freshly retrieved PubMed records. */
+export function hasExactPubMedRecordSet(requestedIds: string[], retrieved: Pick<Study, "pmid">[]): boolean {
+  const requested = new Set(requestedIds);
+  const returned = new Set(retrieved.map((study) => study.pmid));
+  return requested.size === requestedIds.length
+    && retrieved.length === requestedIds.length
+    && returned.size === retrieved.length
+    && requestedIds.every((id) => returned.has(id));
+}
+
 export function matchesAuthoritativePubMedStudy(candidate: EvidenceStudy, source: Study): boolean {
   const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
   if (candidate.pmid !== source.pmid) return false;
@@ -81,11 +91,11 @@ export function retainAvailableComparisonSelections(current: string[], available
   return current.filter((id) => available.has(id));
 }
 
-const sourceSchema = z.object({ pmid: z.string(), quote: z.string() }).strict();
-const interpretationSchema = z.object({ text: z.string(), sources: z.array(sourceSchema) }).strict();
+const sourceSchema = z.object({ pmid: z.string().regex(/^\d+$/).max(20), quote: z.string().min(12).max(4000) }).strict();
+const interpretationSchema = z.object({ text: z.string().trim().min(1).max(2000), sources: z.array(sourceSchema).min(1).max(8) }).strict();
 export const evidenceAnalysisSchema = z.object({
   studies: z.array(z.object({
-    pmid: z.string(),
+    pmid: z.string().regex(/^\d+$/).max(20),
     objective: z.string().nullable(),
     design: z.string().nullable(),
     methods: z.string().nullable(),
@@ -104,17 +114,32 @@ export const evidenceAnalysisSchema = z.object({
     reportedLimitations: z.string().nullable(),
     evidenceType: z.enum(["in-vitro", "animal", "clinical", "mixed", "review", "unclear"]),
     evidenceQuote: z.string().nullable(),
-  }).strict()),
-  agreements: z.array(interpretationSchema),
-  disagreements: z.array(interpretationSchema),
-  limitations: z.array(interpretationSchema),
-  clinicalImplications: z.array(interpretationSchema),
+  }).strict()).max(4),
+  agreements: z.array(interpretationSchema).max(4),
+  disagreements: z.array(interpretationSchema).max(4),
+  limitations: z.array(interpretationSchema).max(4),
+  clinicalImplications: z.array(interpretationSchema).max(3),
 }).strict();
 
-export type EvidenceAnalysis = z.infer<typeof evidenceAnalysisSchema> & { kind: "ai-interpretation"; publishedEvidence: false };
-export type EvidenceInterpretation = z.infer<typeof interpretationSchema>;
+export type EvidenceSource = z.infer<typeof sourceSchema> & { evidenceScope: "pubmed-abstract"; quoteVerification: "normalized-text-match" };
+export type EvidenceInterpretation = Omit<z.infer<typeof interpretationSchema>, "sources"> & {
+  sources: EvidenceSource[];
+  semanticSupport: "unverified";
+  crossStudyComparability: "unverified" | "not-applicable";
+};
+type ParsedEvidenceAnalysis = z.infer<typeof evidenceAnalysisSchema>;
+export type EvidenceAnalysis = Omit<ParsedEvidenceAnalysis, "agreements" | "disagreements" | "limitations" | "clinicalImplications"> & {
+  agreements: EvidenceInterpretation[];
+  disagreements: EvidenceInterpretation[];
+  limitations: EvidenceInterpretation[];
+  clinicalImplications: EvidenceInterpretation[];
+  kind: "ai-interpretation";
+  publishedEvidence: false;
+};
 export const evidenceLabels = { "in-vitro": "In vitro · non-clinical", animal: "Animal · non-clinical", clinical: "Clinical · human participants", mixed: "Mixed evidence", review: "Review · not a primary trial", unclear: "Evidence setting unavailable" };
 export const studyFields = { objective: "Research objective", design: "Study design", population: "Population", sampleSize: "Sample size", inclusionCriteria: "Inclusion criteria", followUp: "Follow-up duration", intervention: "Intervention / exposure", comparator: "Comparator", outcomes: "Outcomes measured", methods: "Methods", numericalResults: "Numerical results", effectEstimates: "Effect estimates", confidenceIntervals: "Confidence intervals", pValues: "P-values", findings: "Key findings", reportedLimitations: "Reported limitations" } as const;
+
+const clinicalRecommendationPattern = /\b(?:patients?|people|individuals?|clinicians?|healthcare professionals?|providers?)\b[^.!?]{0,120}\b(?:should|must|need to|ought to|are advised to|are encouraged to|are urged to|could|may|might|can)\b[^.!?]{0,120}\b(?:take|use|start|stop|receive|undergo|be treated|be prescribed|be administered|prescribe|administer|recommend|consider|avoid|discontinue|switch to|benefit from)\b|\b(?:patients?|people|individuals?)\b[^.!?]{0,100}\b(?:may|might|could|would)\s+benefit from\b|\b(?:recommend|advise|prescribe|administer)\b[^.!?]{0,100}\b(?:patients?|people|individuals?)\b|\b(?:treatment|therapy|medication|drug|intervention|procedure)\b[^.!?]{0,80}\b(?:is|are)\s+(?:recommended|indicated|required)\b|\b(?:treatment|therapy|medication|drug|intervention|procedure)\b[^.!?]{0,100}\b(?:should|must|ought to|needs to|is advised to|could|may|might)\b[^.!?]{0,80}\b(?:be\s+)?(?:offered|given|provided|administered|prescribed|used|started|stopped|avoided|considered)\b|\b(?:treatment|therapy|medication|drug|intervention|procedure)\b[^.!?]{0,80}\b(?:is|are|may be|might be|could be)\s+(?:appropriate|indicated|recommended|required|necessary)\b[^.!?]{0,80}\b(?:patients?|people|individuals?)\b|\b(?:we|authors?|this study|these findings|the findings|the evidence|results?)\b[^.!?]{0,120}\b(?:recommend(?:s)?|advise(?:s)?|support(?:s)?|favor(?:s)?|favour(?:s)?|warrant(?:s)?|urge(?:s)?)\b[^.!?]{0,120}\b(?:patients?|people|individuals?|clinicians?|healthcare professionals?|providers?|treatment|therapy|medication|drug|intervention|procedure|prescrib(?:e|ing)|use|adopt|implement)\b/i
 
 const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
 function corpus(study: EvidenceStudy) {
@@ -127,11 +152,27 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
   const sources = new Map(studies.map((s) => [s.pmid, corpus(s)]));
   const abstractParagraphs = new Map(studies.map((s) => [s.pmid, s.abstract.map((p) => normalize(p.text)).filter(Boolean)]));
   const fail = () => { throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed."); };
-  const isQuote = (pmid: string, quote: string) => Boolean(normalize(quote) && sources.get(pmid)?.includes(normalize(quote)));
-  const isAbstractQuote = (pmid: string, quote: string) => {
+  const isVerbatimExcerpt = (text: string, quote: string) => {
     const normalized = normalize(quote);
-    return Boolean(normalized && abstractParagraphs.get(pmid)?.some((paragraph) => paragraph.includes(normalized)));
+    if (!/[\p{L}\p{N}]/u.test(normalized)) return false;
+    let offset = text.indexOf(normalized);
+    while (offset !== -1) {
+      const before = offset > 0 ? text.charAt(offset - 1) : "";
+      const afterIndex = offset + normalized.length;
+      const after = afterIndex < text.length ? text.charAt(afterIndex) : "";
+      const startsInsideWord = before !== "" && /[\p{L}\p{N}]/u.test(before);
+      const endsInsideWord = after !== "" && /[\p{L}\p{N}]/u.test(after);
+      if (!startsInsideWord && !endsInsideWord) return true;
+      offset = text.indexOf(normalized, offset + 1);
+    }
+    return false;
   };
+  const isQuote = (pmid: string, quote: string) => {
+    const sourceText = sources.get(pmid);
+    return Boolean(sourceText && isVerbatimExcerpt(sourceText, quote));
+  };
+  const isAbstractQuote = (pmid: string, quote: string) =>
+    Boolean(abstractParagraphs.get(pmid)?.some((paragraph) => isVerbatimExcerpt(paragraph, quote)));
   if (parsed.studies.length !== studies.length || new Set(parsed.studies.map((s) => s.pmid)).size !== studies.length) fail();
   for (const study of parsed.studies) {
     if (!sources.has(study.pmid)) fail();
@@ -160,10 +201,27 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
       const quotedNumbers = new Set(item.sources.flatMap((s) => s.quote.match(/\d+(?:[.,]\d+)*%?/g) ?? []));
       if ((item.text.match(/\d+(?:[.,]\d+)*%?/g) ?? []).some((n) => !quotedNumbers.has(n))) fail();
-      // The evidence assistant may discuss research relevance, but must never issue treatment instructions.
-      if (group.items === parsed.clinicalImplications
-        && /\b(?:patients?|clinicians?)\s+(?:should|must|need to|are advised to)\s+(?:take|use|start|stop|receive|undergo|be treated|be prescribed|be administered|prescribe|administer)\b|\b(?:do not|don't)\s+(?:take|use|start|stop)\b|\bclinically proven to (?:be )?(?:effective|safe)\b/i.test(item.text)) fail();
+      // Enforce the same conservative safety rule in every interpretation section.
+      if (clinicalRecommendationPattern.test(item.text)) fail();
     }
   }
-  return { ...parsed, kind: "ai-interpretation", publishedEvidence: false };
+  const annotate = (items: ParsedEvidenceAnalysis["agreements"], assessComparability: boolean): EvidenceInterpretation[] => items.map((item) => ({
+    ...item,
+    semanticSupport: "unverified",
+    crossStudyComparability: assessComparability ? "unverified" : "not-applicable",
+    sources: item.sources.map((source) => ({
+      ...source,
+      evidenceScope: "pubmed-abstract",
+      quoteVerification: "normalized-text-match",
+    })),
+  }));
+  return {
+    ...parsed,
+    agreements: annotate(parsed.agreements, true),
+    disagreements: annotate(parsed.disagreements, true),
+    limitations: annotate(parsed.limitations, false),
+    clinicalImplications: annotate(parsed.clinicalImplications, false),
+    kind: "ai-interpretation",
+    publishedEvidence: false,
+  };
 }

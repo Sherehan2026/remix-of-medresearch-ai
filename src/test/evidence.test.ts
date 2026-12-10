@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evidenceInputSchema, hasVerifiableAbstract, matchesAuthoritativePubMedStudy, retainAvailableComparisonSelections, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
+import { evidenceInputSchema, hasExactPubMedRecordSet, hasVerifiableAbstract, matchesAuthoritativePubMedStudy, retainAvailableComparisonSelections, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
 import type { Study } from "@/lib/pubmed";
 
 function required<T>(value: T | undefined): T {
@@ -140,6 +140,16 @@ describe("Evidence safeguards", () => {
     first.pmid = "123"; first.evidenceQuote = "A clinical trial proved benefit.";
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
+  it("rejects a quote that matches only part of a source word", () => {
+    const bad = output();
+    Object.assign(required(bad.studies[0]), { methods: "ultured human cells" });
+    expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
+  });
+  it("accepts an exact excerpt with intact word boundaries", () => {
+    const valid = output();
+    Object.assign(required(valid.studies[0]), { methods: "Cultured human cells" });
+    expect(validateEvidenceAnalysis(valid, studies).studies[0]?.methods).toBe("Cultured human cells");
+  });
   it("does not accept title-only claims as reported numerical results", () => {
     const bad = output(); Object.assign(required(bad.studies[0]), { numericalResults: "Cell study" });
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
@@ -152,8 +162,83 @@ describe("Evidence safeguards", () => {
     const bad = { ...output(), clinicalImplications: [{ text: "There were 999 participants.", sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }] }] };
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
+  it("blocks treatment recommendations in every interpretation section", () => {
+    const sections = ["agreements", "disagreements", "limitations", "clinicalImplications"] as const;
+    const advice = [
+      "Clinicians should prescribe this treatment to patients.",
+      "Patients may benefit from starting this medication.",
+      "Clinicians could consider administering the intervention.",
+      "The treatment is recommended for patients.",
+      "This treatment should be offered to patients.",
+      "This medication may be appropriate for patients.",
+      "The intervention must be administered to people.",
+      "This medication could be offered to patients.",
+      "This treatment may be considered for selected patients.",
+      "The drug might be prescribed to people with this condition.",
+      "We recommend that clinicians use this intervention.",
+      "The evidence supports use of this treatment in patients.",
+      "The findings warrant treatment for selected patients.",
+      "The authors advise healthcare professionals to prescribe this medication.",
+      "Patients are urged to receive this treatment.",
+      "Clinicians are encouraged to prescribe this medication.",
+      "The evidence urges clinicians to use this intervention.",
+    ];
+    for (const section of sections) {
+      for (const text of advice) {
+        const bad = {
+          ...output(),
+          [section]: [{ text, sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }] }],
+        };
+        expect(() => validateEvidenceAnalysis(bad, studies), section + ": " + text).toThrow();
+      }
+    }
+  });
+  it("continues to allow cautious non-prescriptive research relevance language", () => {
+    const cautious = {
+      ...output(),
+      clinicalImplications: [{
+        text: "These findings may warrant further study in larger clinical populations.",
+        sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }],
+      }],
+    };
+    const result = validateEvidenceAnalysis(cautious, studies);
+    expect(result.clinicalImplications[0]?.semanticSupport).toBe("unverified");
+    expect(result.clinicalImplications[0]?.crossStudyComparability).toBe("not-applicable");
+    expect(result.clinicalImplications[0]?.sources[0]).toMatchObject({
+      evidenceScope: "pubmed-abstract",
+      quoteVerification: "normalized-text-match",
+    });
+    expect(result.clinicalImplications[0]?.sources[0]?.quote).toBe(required(studies[1].abstract[0]).text);
+  });
+  it("marks cross-study agreement and disagreement as not semantically verified", () => {
+    const sourceA = required(studies[0].abstract[0]).text;
+    const sourceB = required(studies[1].abstract[0]).text;
+    const result = validateEvidenceAnalysis({
+      ...output(),
+      agreements: [{ text: "The studies report comparable outcomes.", sources: [{ pmid: "123", quote: sourceA }, { pmid: "456", quote: sourceB }] }],
+      disagreements: [{ text: "The findings differ.", sources: [{ pmid: "123", quote: sourceA }, { pmid: "456", quote: sourceB }] }],
+    }, studies);
+    expect(result.agreements[0]?.crossStudyComparability).toBe("unverified");
+    expect(result.disagreements[0]?.crossStudyComparability).toBe("unverified");
+    expect(result.limitations).toEqual([]);
+  });
   it("rejects empty, refused or unexpected result structures", () => {
     expect(() => validateEvidenceAnalysis(undefined, studies)).toThrow();
     expect(() => validateEvidenceAnalysis({ ...output(), citations: ["Invented"] }, studies)).toThrow();
+  });
+});
+describe("exact authoritative PubMed record set", () => {
+  it("accepts each requested PMID exactly once", () => {
+    expect(hasExactPubMedRecordSet(["123", "456"], [{ pmid: "123" }, { pmid: "456" }])).toBe(true);
+  });
+
+  it("rejects duplicate records even when the unique PMID count matches the request", () => {
+    expect(hasExactPubMedRecordSet(["123", "456"], [{ pmid: "123" }, { pmid: "123" }])).toBe(false);
+  });
+
+  it("rejects missing, unexpected, or duplicate requested identifiers", () => {
+    expect(hasExactPubMedRecordSet(["123", "456"], [{ pmid: "123" }])).toBe(false);
+    expect(hasExactPubMedRecordSet(["123", "456"], [{ pmid: "123" }, { pmid: "789" }])).toBe(false);
+    expect(hasExactPubMedRecordSet(["123", "123"], [{ pmid: "123" }, { pmid: "123" }])).toBe(false);
   });
 });

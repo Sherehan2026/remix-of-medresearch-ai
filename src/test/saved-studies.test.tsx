@@ -230,7 +230,26 @@ describe("Saved PubMed records", () => {
       title: "Recovered database reference",
       authors: ["Jones AB", "Smith CD"],
       abstract: [{ label: "", text: "Fallback abstract text" }],
+      identityStatus: "unresolved",
     });
+  });
+
+  it("keeps legacy saved rows without MedResearch JSON at their existing identity status", () => {
+    const recovered = decodeStudy({
+      pmid: "123456",
+      title: "Legacy database reference",
+      authors: "Smith AB",
+      journal: "Journal",
+      publication_year: "2021",
+      abstract: "Legacy abstract",
+      notes: null,
+    });
+    expect(recovered).toMatchObject({
+      pmid: "123456",
+      title: "Legacy database reference",
+      abstract: [{ label: "", text: "Legacy abstract" }],
+    });
+    expect(recovered.identityStatus).toBeUndefined();
   });
 
   it("preserves validated provider and abstract provenance in saved study JSON", () => {
