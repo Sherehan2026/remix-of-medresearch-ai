@@ -152,11 +152,27 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
   const sources = new Map(studies.map((s) => [s.pmid, corpus(s)]));
   const abstractParagraphs = new Map(studies.map((s) => [s.pmid, s.abstract.map((p) => normalize(p.text)).filter(Boolean)]));
   const fail = () => { throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed."); };
-  const isQuote = (pmid: string, quote: string) => Boolean(normalize(quote) && sources.get(pmid)?.includes(normalize(quote)));
-  const isAbstractQuote = (pmid: string, quote: string) => {
+  const isVerbatimExcerpt = (text: string, quote: string) => {
     const normalized = normalize(quote);
-    return Boolean(normalized && abstractParagraphs.get(pmid)?.some((paragraph) => paragraph.includes(normalized)));
+    if (!/[\\p{L}\\p{N}]/u.test(normalized)) return false;
+    let offset = text.indexOf(normalized);
+    while (offset !== -1) {
+      const before = offset > 0 ? text[offset - 1] : "";
+      const afterIndex = offset + normalized.length;
+      const after = afterIndex < text.length ? text[afterIndex] : "";
+      const startsInsideWord = before !== "" && /[\\p{L}\\p{N}]/u.test(before);
+      const endsInsideWord = after !== "" && /[\\p{L}\\p{N}]/u.test(after);
+      if (!startsInsideWord && !endsInsideWord) return true;
+      offset = text.indexOf(normalized, offset + 1);
+    }
+    return false;
   };
+  const isQuote = (pmid: string, quote: string) => {
+    const sourceText = sources.get(pmid);
+    return Boolean(sourceText && isVerbatimExcerpt(sourceText, quote));
+  };
+  const isAbstractQuote = (pmid: string, quote: string) =>
+    Boolean(abstractParagraphs.get(pmid)?.some((paragraph) => isVerbatimExcerpt(paragraph, quote)));
   if (parsed.studies.length !== studies.length || new Set(parsed.studies.map((s) => s.pmid)).size !== studies.length) fail();
   for (const study of parsed.studies) {
     if (!sources.has(study.pmid)) fail();
