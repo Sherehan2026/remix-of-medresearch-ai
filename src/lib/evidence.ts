@@ -154,14 +154,14 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
   const fail = () => { throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed."); };
   const isVerbatimExcerpt = (text: string, quote: string) => {
     const normalized = normalize(quote);
-    if (!/[\\p{L}\\p{N}]/u.test(normalized)) return false;
+    if (!/[\p{L}\p{N}]/u.test(normalized)) return false;
     let offset = text.indexOf(normalized);
     while (offset !== -1) {
       const before = offset > 0 ? text.charAt(offset - 1) : "";
       const afterIndex = offset + normalized.length;
       const after = afterIndex < text.length ? text.charAt(afterIndex) : "";
-      const startsInsideWord = before !== "" && /[\\p{L}\\p{N}]/u.test(before);
-      const endsInsideWord = after !== "" && /[\\p{L}\\p{N}]/u.test(after);
+      const startsInsideWord = before !== "" && /[\p{L}\p{N}]/u.test(before);
+      const endsInsideWord = after !== "" && /[\p{L}\p{N}]/u.test(after);
       if (!startsInsideWord && !endsInsideWord) return true;
       offset = text.indexOf(normalized, offset + 1);
     }
