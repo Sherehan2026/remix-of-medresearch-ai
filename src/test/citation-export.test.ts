@@ -222,7 +222,8 @@ describe("citation export", () => {
     };
     const citation = vancouver(unresolved);
     expect(citation).toContain("Smith AB, Jones CD.");
-    expect(citation).toContain("Source ID: DOI:10.1000/conflicted.");\n    expect(citation).toContain("[IDENTITY UNRESOLVED — verify against the original provider record before citation]");
+    expect(citation).toContain("Source ID: DOI:10.1000/conflicted.");
+    expect(citation).toContain("[IDENTITY UNRESOLVED — verify against the original provider record before citation]");
     expect(citation).not.toContain("doi:10.1000/conflicted");
   });
 
