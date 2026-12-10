@@ -293,9 +293,13 @@ describe("Verified inverse-variance pooling", () => {
       estimate: "1", se: "0.2",
     });
     const parsed = importSchema.parse({ version: 2, rows: [current] });
-    expect(parsed.rows[0]!.participantPopulation).toBe("Adults enrolled in the clinical trial");
-    expect(parsed.rows[0]!.sampleSource).toBe("Venous blood specimens");
-    expect(parsed.rows[0]!.unitOfAnalysis).toBe("Individual participant");
+    const normalized = normalizeImportedRow(parsed.rows[0]!);
+    expect(normalized.participantPopulation).toBe("Adults enrolled in the clinical trial");
+    expect(normalized.sampleSource).toBe("Venous blood specimens");
+    expect(normalized.unitOfAnalysis).toBe("Individual participant");
+    expect(normalized.verified).toBe(false);
+    expect(normalized.independent).toBe(false);
+    expect(normalized.compatible).toBe(false);
   });
 
   it("does not allow legacy population text to substitute for participant population in clinical pooling", () => {
