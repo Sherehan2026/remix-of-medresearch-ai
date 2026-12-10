@@ -59,14 +59,16 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
       const seTreatment = st / Math.sqrt(nt), seControl = sc / Math.sqrt(nc);
       return checkedEffect(mt - mc, seTreatment * seTreatment + seControl * seControl);
     }
-    const df = nt + nc - 2;
-    if (!Number.isSafeInteger(df) || df <= 0) throw new Error("Combined sample size exceeds safe integer precision.");
+    const combinedN = nt + nc;
+    if (!Number.isSafeInteger(combinedN)) throw new Error("Combined sample size exceeds safe integer precision.");
+    const df = combinedN - 2;
+    if (df <= 0) throw new Error("Combined sample size must provide positive degrees of freedom.");
     // Weighted hypot avoids squaring very large finite SDs before taking the square root.
     const pooledSd = Math.hypot(Math.sqrt((nt - 1) / df) * st, Math.sqrt((nc - 1) / df) * sc);
     if (!Number.isFinite(pooledSd) || pooledSd <= 0) throw new Error("Pooled standard deviation calculation is outside the supported numeric range.");
     const d = (mt - mc) / pooledSd, J = 1 - 3 / (4 * df - 1);
     const g = J * d;
-    return checkedEffect(g, (nt + nc) / (nt * nc) + g * g / (2 * df));
+    return checkedEffect(g, 1 / nt + 1 / nc + g * g / (2 * df));
   }
   const estimate = number(row.estimate, "Effect estimate"), ratio = measure === "RR" || measure === "OR";
   if (ratio && estimate <= 0) throw new Error("Ratio estimates must be positive.");
