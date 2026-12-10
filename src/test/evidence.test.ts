@@ -184,7 +184,13 @@ describe("Evidence safeguards", () => {
         sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }],
       }],
     };
-    expect(() => validateEvidenceAnalysis(cautious, studies)).not.toThrow();
+    const result = validateEvidenceAnalysis(cautious, studies);
+    expect(result.clinicalImplications[0]?.semanticSupport).toBe("unverified");
+    expect(result.clinicalImplications[0]?.sources[0]).toMatchObject({
+      evidenceScope: "pubmed-abstract",
+      quoteVerification: "normalized-text-match",
+    });
+    expect(result.clinicalImplications[0]?.sources[0]?.quote).toBe(required(studies[1].abstract[0]).text);
   });
   it("rejects empty, refused or unexpected result structures", () => {
     expect(() => validateEvidenceAnalysis(undefined, studies)).toThrow();
