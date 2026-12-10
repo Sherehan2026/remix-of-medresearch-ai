@@ -44,7 +44,7 @@ describe("parallel provider search orchestration", () => {
     const fetchMock = vi.fn<typeof fetch>((input) => {
       const url = String(input);
       if (url.includes("esearch.fcgi")) return pendingPubMedSearch;
-      if (url.includes("europepmc.org")) {
+      if (url.includes("ebi.ac.uk/europepmc")) {
         started.add("Europe PMC");
         return Promise.resolve(new Response(JSON.stringify({
           resultList: { result: [] },
