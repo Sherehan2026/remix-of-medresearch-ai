@@ -157,9 +157,9 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
     if (!/[\\p{L}\\p{N}]/u.test(normalized)) return false;
     let offset = text.indexOf(normalized);
     while (offset !== -1) {
-      const before = offset > 0 ? text[offset - 1] : "";
+      const before = offset > 0 ? text.charAt(offset - 1) : "";
       const afterIndex = offset + normalized.length;
-      const after = afterIndex < text.length ? text[afterIndex] : "";
+      const after = afterIndex < text.length ? text.charAt(afterIndex) : "";
       const startsInsideWord = before !== "" && /[\\p{L}\\p{N}]/u.test(before);
       const endsInsideWord = after !== "" && /[\\p{L}\\p{N}]/u.test(after);
       if (!startsInsideWord && !endsInsideWord) return true;
