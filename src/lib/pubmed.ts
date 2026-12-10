@@ -1331,5 +1331,6 @@ export function vancouver(s: Study): string {
   if (s.pages) src += `:${s.pages}`;
   const sourceId = /^[1-9]\d*$/.test(s.pmid) ? ` PMID: ${s.pmid}.` : s.pmid ? ` Source ID: ${s.pmid}.` : "";
   const verifiedDoi = verifiedStudyDoiUrl(s) ? ` doi:${normalizedDoi(s.doi)}.` : "";
-  const identityWarning = s.identityStatus === "unresolved" ? " [IDENTITY UNRESOLVED — verify against the original provider record before citation]" : "";\n  return `${au ? au + ". " : ""}${title}. ${src}.${verifiedDoi}${sourceId}${identityWarning}`;
+  const identityWarning = s.identityStatus === "unresolved" ? " [IDENTITY UNRESOLVED — verify against the original provider record before citation]" : "";
+  return `${au ? au + ". " : ""}${title}. ${src}.${verifiedDoi}${sourceId}${identityWarning}`;
 }
