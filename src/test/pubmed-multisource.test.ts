@@ -96,8 +96,15 @@ describe("parallel provider search orchestration", () => {
       }
       if (url.includes("ebi.ac.uk/europepmc")) {
         return Promise.resolve(new Response(JSON.stringify({
-          resultList: { result: [] },
-          hitCount: 0,
+          resultList: { result: [{
+            source: "MED",
+            id: "40000001",
+            pmid: "40000001",
+            title: "Verified Europe PMC test record",
+            authorString: "Test Author",
+            firstPublicationDate: "2026-01-01",
+          }] },
+          hitCount: 1,
         }), { status: 200, headers: { "Content-Type": "application/json" } }));
       }
       if (url.includes("api.openalex.org")) {
@@ -119,6 +126,7 @@ describe("parallel provider search orchestration", () => {
     expect(result.sourceStatus.openAlex).toBe("error");
     expect(result.sourceStatus.crossrefSearch).toBe("ok");
     expect(result.sourceErrors?.openAlex).toContain("OpenAlex");
+    expect(result.studies.some((study) => study.title === "Verified Europe PMC test record")).toBe(true);
   });
 
 });
