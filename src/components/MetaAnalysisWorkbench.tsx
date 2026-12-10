@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { ForestPlot } from "./ForestPlot";
 import { studyIdentifierLabel, type Study } from "@/lib/pubmed";
-import { emptyVerifiedRow, importSchema, numericFields, poolStudies, poolingIssues, safeSourceUrl, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
+import { emptyVerifiedRow, importSchema, normalizeImportedRow, numericFields, poolStudies, poolingIssues, safeSourceUrl, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
 
 const numericLabels: Record<NumericField, string> = { nTreatment: "Intervention N", nControl: "Comparator N", eventsTreatment: "Intervention events", eventsControl: "Comparator events", meanTreatment: "Intervention mean", meanControl: "Comparator mean", sdTreatment: "Intervention SD", sdControl: "Comparator SD", estimate: "Effect estimate", se: "Effect SE", lower: "95% CI lower", upper: "95% CI upper" };
 const contextFields = { outcome: "Outcome name", definition: "Outcome definition / measurement", units: "Measurement units", population: "Population", intervention: "Intervention / exposure", comparator: "Comparator", followUp: "Follow-up / outcome time point", design: "Study design" } as const;
@@ -27,7 +27,8 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   const fileInput = useRef<HTMLInputElement | null>(null);
   const rows = studies.map((s) => records[s.pmid] ?? emptyVerifiedRow(s.pmid));
   const signature = JSON.stringify(rows);
-  const calculationSignature = JSON.stringify([signature, mode, measure, model, justification]);
+  const unresolvedStudies = studies.filter((study) => study.identityStatus === "unresolved");
+  const calculationSignature = JSON.stringify([signature, studies.map((study) => [study.pmid, study.identityStatus ?? null]), mode, measure, model, justification]);
   useEffect(() => {
     let alive = true;
     let authEventVersion = 0;
@@ -44,7 +45,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
         if (value) {
           const parsed = importSchema.parse(JSON.parse(value));
           if (generation !== storageGeneration.current || !alive) return;
-          setRecords(Object.fromEntries(parsed.rows.map((r) => [r.pmid, r])));
+          setRecords(Object.fromEntries(parsed.rows.map((r) => [r.pmid, r.provenance === "imported" ? normalizeImportedRow(r) : r])));
         }
       } catch {
         if (generation === storageGeneration.current && alive) setError("Stored extraction data could not be read. Your saved research references are unchanged.");
@@ -107,22 +108,30 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       const parsed = importSchema.parse(JSON.parse(await file.text()));
       if (activeStorageKey.current !== importStorageKey) throw new Error("The active account changed while the file was being read. Please import it again.");
       if (new Set(parsed.rows.map((r) => r.pmid)).size !== parsed.rows.length || parsed.rows.some((r) => !studies.some((s) => s.pmid === r.pmid))) throw new Error("Imported rows must have unique source identifiers matching selected studies.");
-      setRecords((old) => ({ ...old, ...Object.fromEntries(parsed.rows.map((r) => [r.pmid, { ...r, provenance: "imported" as const, verified: false, independent: false, compatible: false }])) }));
+      setRecords((old) => ({ ...old, ...Object.fromEntries(parsed.rows.map((r) => [r.pmid, normalizeImportedRow(r)])) }));
       setResult(null); setError(""); onStep("data");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not import the evidence data."); }
     if (fileInput.current) fileInput.current.value = "";
   }
   const visibleNumbers: NumericField[] = mode === "binary" ? ["nTreatment", "eventsTreatment", "nControl", "eventsControl"] : mode === "continuous" ? ["nTreatment", "meanTreatment", "sdTreatment", "nControl", "meanControl", "sdControl"] : ["nTreatment", "nControl", "estimate", "se", "lower", "upper"];
-  const issues = poolingIssues(rows, mode, measure, justification.trim().length >= 10);
+  const issues = [
+    ...poolingIssues(rows, mode, measure, justification.trim().length >= 10),
+    ...unresolvedStudies.map((study) => `Study ${study.pmid}: publication identity is unresolved; this record cannot be included in numerical pooling.`),
+  ];
   const setDataMode = (next: DataMode) => { setMode(next); setMeasure(next === "continuous" ? "MD" : "RR"); setResult(null); };
   function calculate() {
-    try { const nextResult = poolStudies(rows, mode, measure, model, justification); setResultSignature(calculationSignature); setResult(nextResult); setError(""); onStep("results"); }
+    try {
+      if (unresolvedStudies.length) throw new Error("Records with unresolved publication identity cannot be used in numerical pooling.");
+      const nextResult = poolStudies(rows, mode, measure, model, justification);
+      setResultSignature(calculationSignature); setResult(nextResult); setError(""); onStep("results");
+    }
     catch (cause) { setResult(null); setError(cause instanceof Error ? cause.message : "Analysis could not be calculated."); }
   }
   return <section className="mt-5" aria-label="Verified numerical evidence workflow">
     <h2 className="text-xl font-semibold">{step === "data" ? "Review extracted data" : step === "eligibility" ? "Check eligibility for pooling" : "Statistical results"}</h2>
     <p className="mt-2 text-sm text-muted-foreground">Abstract excerpts are not pooling inputs. Enter or import numerical values from a full-text table, supplement or original dataset. AI extraction requires publication verification; statistical pooling does not replace critical appraisal.</p>
     <p className="mt-2 rounded-md border border-amber-500/30 p-3 text-sm" role="note">Important: source links, locations, excerpts and numerical values are user-entered or imported. MedResearch AI does not independently retrieve the full text or verify these numbers against the cited table. The eligibility check records your attestations and checks input completeness and calculations only; it is not source verification or risk-of-bias appraisal.</p>
+    {unresolvedStudies.length > 0 && <p className="mt-3 rounded-md border border-destructive/40 p-3 text-sm text-destructive" role="alert">Numerical pooling is blocked for records with unresolved publication identity: {unresolvedStudies.map((study) => study.pmid).join(", ")}. Verify the original provider record and select a safely identified study instead.</p>}
     <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={exportRows} disabled={!hydrated || !studies.length}><Download />Export data / template</Button><Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!hydrated || !studies.length}><Upload />Import JSON</Button><Button variant="secondary" onClick={saveDraft} disabled={!hydrated || !studies.length}>Save extraction draft</Button><input ref={fileInput} type="file" accept="application/json,.json" className="hidden" aria-label="Import verified evidence JSON" onChange={(e) => importRows(e.target.files?.[0])} /></div>
     {error && <p role="alert" className="mt-3 whitespace-pre-line rounded-md border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
     <div className="mt-5 grid gap-4 sm:grid-cols-3">
@@ -144,6 +153,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     </>}
     {step === "eligibility" && <>
       <p className="mt-3 text-sm text-muted-foreground">One independent, two-arm comparison per study and one compatible outcome per analysis. Repeated measurements, cluster/crossover designs, overlapping cohorts, time-to-event outcomes and zero-cell data require methods not implemented here. Harmonized labels do not establish scientific comparability.</p>
+       <p className="mt-2 rounded-md border border-amber-500/30 p-3 text-sm" role="note">Population screening uses only the text entered in the population and design fields. It is a conservative warning, not independent classification: it cannot confirm human enrollment, detect every mixed human/animal dataset, or replace review of the original methods and participant flow. Verify the study population and unit of analysis against the full text before proceeding.</p>
       {rows.map((r) => <fieldset key={r.pmid} disabled={!hydrated} className="mt-5 border-b pb-4"><legend className="font-semibold">{studyIdentifierLabel(studies.find((s) => s.pmid === r.pmid) ?? ({ pmid: r.pmid } as Study))}</legend><div className="mt-2 space-y-2 text-sm">{([["verified", "I verified the numerical values against the full-text table, supplement or original dataset — not just the abstract."], ["independent", "This comparison uses independent groups and does not duplicate participants in the other included studies."], ["compatible", "Populations, design, outcome construct/definition, contrast, direction, units and follow-up are scientifically compatible."]] as ["verified" | "independent" | "compatible", string][]).map(([key, label]) => <label key={key} className="flex items-start gap-2"><input type="checkbox" checked={r[key]} aria-label={`${key} — ${r.pmid}`} onChange={(e) => update(r, key, e.target.checked)} className="mt-1 shrink-0 accent-accent" /><span>{label}</span></label>)}</div></fieldset>)}
       <label className="mt-5 block text-sm font-medium">Scientific justification for {model === "random" ? "random-effects" : "fixed-effect"} pooling<textarea aria-label="Pooling justification" disabled={!hydrated} rows={3} value={justification} onChange={(e) => setJustification(e.target.value)} className="mt-1 w-full rounded-md border bg-background p-3 text-sm" /></label>
       <div className="mt-4" role="status"><h3 className="font-semibold">{issues.length ? "Insufficient / unverified data — narrative comparison remains available" : "Numerical eligibility checks passed · User verification required"}</h3>{issues.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">{issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">The app checks input completeness and mathematical compatibility, not risk of bias or review eligibility.</p>}</div>

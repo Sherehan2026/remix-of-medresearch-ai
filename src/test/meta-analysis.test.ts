@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyVerifiedRow, importSchema, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
+import { emptyVerifiedRow, importSchema, normalizeImportedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
@@ -114,15 +114,98 @@ describe("Verified inverse-variance pooling", () => {
     expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("units is missing");
     expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Same outcome but units omitted")).toThrow("units is missing");
   });
+  it("blocks animal, laboratory, cell-line and isolated-tissue populations from clinical pooling", () => {
+    const populations = [
+      "Mouse model", "Rats with induced disease", "Non-human primates",
+      "In vitro cell culture", "Human cell lines", "Organoid model",
+      "Isolated human tissue", "Human tissue explants", "Ex vivo tissue samples",
+      "Preclinical animal model", "Zebrafish model",
+    ];
+    for (const population of populations) {
+      const rows = [
+        row("preclinical-1", { population, estimate: "1", se: "0.2" }),
+        row("preclinical-2", { population, estimate: "1.2", se: "0.3" }),
+      ];
+      expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("cannot enter this clinical two-arm pooling workflow");
+      expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Preclinical exclusion fixture")).toThrow("cannot enter this clinical two-arm pooling workflow");
+    }
+  });
+
+  it("requires an explicit human participant population for clinical pooling", () => {
+    const rows = [
+      row("unknown-pop-1", { population: "Biological samples", estimate: "1", se: "0.2" }),
+      row("unknown-pop-2", { population: "Laboratory specimens", estimate: "1.2", se: "0.3" }),
+    ];
+    expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("identify an explicit human participant population");
+    expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Unknown population exclusion fixture")).toThrow("identify an explicit human participant population");
+  });
+
+  it("does not classify clinical patients with biopsy samples as preclinical", () => {
+    const rows = [
+      row("biopsy-1", { population: "Patients undergoing diagnostic tissue biopsy", estimate: "1", se: "0.2" }),
+      row("biopsy-2", { population: "Human participants with surgical tissue specimens", estimate: "1.2", se: "0.3" }),
+    ];
+    expect(poolingIssues(rows, "estimate", "MD", true)).toEqual([]);
+  });
+
+  it("does not treat patient-derived or possessive specimen wording alone as proof of a participant population", () => {
+    const specimenOnlyLabels = [
+      "Patient-derived specimens",
+      "Patient-derived serum samples",
+      "Patient samples",
+      "Patients' tissue samples",
+      "Patient's serum",
+      "Patients blood specimens",
+      "Patient biopsy samples",
+    ];
+    const rows = specimenOnlyLabels.map((population, index) =>
+      row(`specimen-${index + 1}`, { population, estimate: "1", se: "0.2" })
+    );
+    expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("identify an explicit human participant population");
+    expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Specimen-only population wording")).toThrow("identify an explicit human participant population");
+  });
+
+  it("allows explicit participant populations alongside patient-derived sample descriptions", () => {
+    const rows = [
+      row("specimen-participants-1", { population: "Adults with target condition; patient-derived specimens", estimate: "1", se: "0.2" }),
+      row("specimen-participants-2", { population: "Human participants with patient-derived serum samples", estimate: "1.2", se: "0.3" }),
+    ];
+    expect(poolingIssues(rows, "estimate", "MD", true)).toEqual([]);
+  });
+
+  it("continues to allow explicitly identified human clinical populations", () => {
+    const rows = [
+      row("human-pop-1", { population: "Adults with the target condition", estimate: "1", se: "0.2" }),
+      row("human-pop-2", { population: "Human participants aged 18 years and older", estimate: "1.2", se: "0.3" }),
+    ];
+    expect(poolingIssues(rows, "estimate", "MD", true)).toEqual([]);
+  });
+
+  it("blocks secondary publications, guidelines, protocols and case-only reports from pooling", () => {
+    const designs = [
+      "Systematic review", "Scoping review", "Umbrella review", "Narrative literature review",
+      "Meta-analysis", "Rapid review", "Clinical practice guideline", "Consensus statement",
+      "Editorial commentary", "Study protocol", "Research protocol", "Case report", "Case series",
+    ];
+    for (const design of designs) {
+      const rows = [
+        row("secondary-1", { design, estimate: "1", se: "0.2" }),
+        row("secondary-2", { estimate: "1.2", se: "0.3" }),
+      ];
+      expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("not supported by the current independent parallel two-arm pooling method");
+      expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Test excluded publication type")).toThrow("not supported by the current independent parallel two-arm pooling method");
+    }
+  });
+
   it("blocks unsupported dependent or multi-arm designs from independent two-arm pooling", () => {
-    const designs = ["Cluster randomized trial", "Crossover trial", "Paired study", "Split-mouth randomized trial", "Repeated-measures study", "Multi-arm randomized trial", "Three-arm randomized trial", "Time-to-event analysis", "Survival analysis", "Overlapping cohorts"];
+    const designs = ["Cluster randomized trial", "Crossover trial", "Paired study", "Split-mouth randomized trial", "Repeated-measures study", "Multi-arm randomized trial", "Three-arm randomized trial", "Time-to-event analysis", "Survival analysis", "Overlapping cohorts", "Before-after study", "Before/after study", "Pre-post intervention study", "Pretest-posttest design", "Matched-pair study", "Matched pairs cohort", "Single-arm trial", "Single arm study", "One-group intervention study", "Within-subjects randomized study"];
     for (const design of designs) {
       const rows = [
         row("design-1", { design, estimate: "1", se: "0.2" }),
         row("design-2", { estimate: "1.2", se: "0.3" }),
       ];
-      expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("not supported by the current independent two-arm pooling method");
-      expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Test unsupported design")).toThrow("not supported by the current independent two-arm pooling method");
+      expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("not supported by the current independent parallel two-arm pooling method");
+      expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Test unsupported design")).toThrow("not supported by the current independent parallel two-arm pooling method");
     }
   });
   it("rejects sample sizes outside JavaScript safe-integer precision", () => {
@@ -134,14 +217,34 @@ describe("Verified inverse-variance pooling", () => {
     });
     expect(() => studyEffect(unsafe, "binary", "RR")).toThrow("safe integer");
   });
+  it("rejects SMD calculations when the combined sample size exceeds safe integer precision", () => {
+    const rowWithUnsafeCombinedN = row("unsafe-combined-n", {
+      nTreatment: "9007199254740991", meanTreatment: "1", sdTreatment: "1",
+      nControl: "9007199254740991", meanControl: "0", sdControl: "1",
+    });
+    expect(() => studyEffect(rowWithUnsafeCombinedN, "continuous", "SMD")).toThrow("Combined sample size exceeds safe integer precision");
+  });
   it("rejects finite inputs whose derived variance overflows or underflows", () => {
     const hugeSd = row("huge-sd", {
       nTreatment: "2", meanTreatment: "1", sdTreatment: "1e308",
       nControl: "2", meanControl: "0", sdControl: "1",
     });
     expect(() => studyEffect(hugeSd, "continuous", "MD")).toThrow("variance must be finite and positive");
+    const hugeSmd = studyEffect(hugeSd, "continuous", "SMD");
+    expect(Number.isFinite(hugeSmd.y)).toBe(true);
+    expect(hugeSmd.y).toBeGreaterThan(0);
     const hugeSe = row("huge-se", { estimate: "1", se: "1e308" });
     expect(() => studyEffect(hugeSe, "estimate", "MD")).toThrow("variance must be finite and positive");
+  });
+  it("avoids intermediate SD-square overflow when the resulting MD variance is finite", () => {
+    const largeButRepresentable = row("large-md", {
+      nTreatment: "9007199254740991", meanTreatment: "2", sdTreatment: "1e160",
+      nControl: "9007199254740991", meanControl: "1", sdControl: "1e160",
+    });
+    const effect = studyEffect(largeButRepresentable, "continuous", "MD");
+    expect(effect.y).toBe(1);
+    expect(Number.isFinite(effect.variance)).toBe(true);
+    expect(effect.variance).toBeGreaterThan(0);
   });
   it("rejects ratio confidence limits that underflow to zero", () => {
     const rows = [
@@ -167,6 +270,22 @@ describe("Verified inverse-variance pooling", () => {
     expect(importSchema.safeParse({ version: 1, rows: [doi, pmcid] }).success).toBe(true);
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "   " }] }).success).toBe(false);
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "x".repeat(201) }] }).success).toBe(false);
+  });
+  it("re-normalizes imported records restored from saved drafts", () => {
+    const saved = row("saved-import", { provenance: "imported", verified: true, independent: true, compatible: true });
+    const restored = normalizeImportedRow(saved);
+    expect(restored.provenance).toBe("imported");
+    expect(restored.verified).toBe(false);
+    expect(restored.independent).toBe(false);
+    expect(restored.compatible).toBe(false);
+  });
+  it("clears imported verification and eligibility attestations even when the JSON claims they are true", () => {
+    const claimed = row("imported-claim", { verified: true, independent: true, compatible: true, provenance: "user-entered" });
+    const imported = normalizeImportedRow(claimed);
+    expect(imported.provenance).toBe("imported");
+    expect(imported.verified).toBe(false);
+    expect(imported.independent).toBe(false);
+    expect(imported.compatible).toBe(false);
   });
   it("validates imports and preserves explicit provenance", () => {
     expect(importSchema.safeParse({ version: 1, rows: [row("1", { provenance: "imported" })] }).success).toBe(true);
@@ -226,5 +345,33 @@ it("pools Hedges g across three continuous studies", () => {
     random.included.reduce((sum, study) => sum + study.weight, 0)
   ).toBeCloseTo(100, 8);
 });
+  it("blocks additional common before/after and pretest/posttest wording variants", () => {
+    const designs = [
+      "Four-arm randomized trial",
+      "4-arm randomized trial",
+      "4 arms randomized trial",
+      "Multiple treatment arms trial",
+      "Before and after study",
+      "Pre and post intervention study",
+      "Pretest/posttest design",
+      "Pre-test/post-test study",
+      "Pre-test / post-test intervention",
+      "Pre-post study",
+      "Within-group comparison",
+      "Within group intervention study",
+      "Pre-intervention / post-intervention study",
+      "Pre-treatment/post-treatment study",
+      "Pre-test / post-test study",
+    ];
+    for (const design of designs) {
+      const rows = [
+        row("variant-1", { design, estimate: "1", se: "0.2" }),
+        row("variant-2", { design, estimate: "1.2", se: "0.3" }),
+      ];
+      expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("not supported by the current independent parallel two-arm pooling method");
+      expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Test dependent before-after design")).toThrow("not supported by the current independent parallel two-arm pooling method");
+    }
+  });
+
 });
                                                                                                              
