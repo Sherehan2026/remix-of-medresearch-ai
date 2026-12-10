@@ -85,4 +85,40 @@ describe("parallel provider search orchestration", () => {
     expect(result.sourceStatus.openAlex).toBe("ok");
     expect(result.sourceStatus.crossrefSearch).toBe("ok");
   });
+
+  it("keeps healthy provider results available when one provider fails", async () => {
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.includes("esearch.fcgi")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          esearchresult: { idlist: [], count: "0" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("ebi.ac.uk/europepmc")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          resultList: { result: [] },
+          hitCount: 0,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("api.openalex.org")) {
+        return Promise.reject(new Error("OpenAlex temporarily unavailable"));
+      }
+      if (url.includes("api.crossref.org")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          message: { items: [], "total-results": 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      throw new Error("Unexpected provider URL: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await searchStudies("malaria", 0, 10);
+
+    expect(result.sourceStatus.pubmed).toBe("ok");
+    expect(result.sourceStatus.europePmc).toBe("ok");
+    expect(result.sourceStatus.openAlex).toBe("error");
+    expect(result.sourceStatus.crossrefSearch).toBe("ok");
+    expect(result.sourceErrors.openAlex).toContain("OpenAlex");
+  });
+
 });
