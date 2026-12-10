@@ -55,6 +55,14 @@ describe("saved abstract source verification", () => {
       sourceReferences,
     }))).toBe(true);
     expect(hasVerifiablePublishedAbstract(savedStudy({
+      abstractSource: sourceReferences[0],
+      sourceReferences: [],
+    }))).toBe(false);
+    expect(hasVerifiablePublishedAbstract(savedStudy({
+      abstractSource: sourceReferences[0],
+      sourceReferences: [{ ...sourceReferences[0], identifier: "456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/456/" }],
+    }))).toBe(false);
+    expect(hasVerifiablePublishedAbstract(savedStudy({
       abstractSource: { ...sourceReferences[0], recordUrl: "https://example.org/123" },
       sourceReferences: [{ ...sourceReferences[0], recordUrl: "https://example.org/123" }],
     }))).toBe(false);
