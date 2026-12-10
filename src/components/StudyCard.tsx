@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
-import { studyIdentifierLabel, verifiedStudyPrimarySourceUrl, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { formatPublicationTypeLabel, studyIdentifierLabel, verifiedStudyPrimarySourceUrl, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 import { toggleSaved, useSaved } from "@/lib/library";
 import { Button } from "@/components/ui/button";
 
@@ -36,9 +36,11 @@ export function StudyCard({ s }: { s: Study }) {
         )
       )}
       <p className="mt-1 text-sm"><span className="italic">{s.journalFull || s.journal}</span>{s.year && ` · ${s.year}`}</p>
-      {s.pubTypes.filter((t) => t !== "Journal Article").slice(0, 3).map((t) => (
-        <span key={t} className="mr-1 mt-2 inline-block rounded bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{t}</span>
-      ))}
+      {s.pubTypes.length ? s.pubTypes.filter((t) => t !== "Journal Article").slice(0, 3).map((t) => (
+        <span key={t} className="mr-1 mt-2 inline-block rounded bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{formatPublicationTypeLabel(t)}</span>
+      )) : (
+        <span className="mr-1 mt-2 inline-block rounded border px-2 py-0.5 text-xs text-muted-foreground">Publication type unclassified</span>
+      )}
       {s.abstract.length ? (
         <div className="mt-3 text-sm leading-relaxed">
           <div className={open ? "" : "line-clamp-3"}>
