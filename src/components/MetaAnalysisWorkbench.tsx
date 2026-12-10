@@ -50,7 +50,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
           const parsed = importSchema.parse(JSON.parse(value));
           if (generation !== storageGeneration.current || !alive) return;
           const migratedRows = parsed.rows.map((r) => {
-            const shaped = { ...r, participantPopulation: r.participantPopulation ?? "", sampleSource: r.sampleSource ?? "", unitOfAnalysis: r.unitOfAnalysis ?? "" };
+            const shaped: VerifiedRow = { ...r, participantPopulation: "participantPopulation" in r ? r.participantPopulation ?? "" : "", sampleSource: "sampleSource" in r ? r.sampleSource ?? "" : "", unitOfAnalysis: "unitOfAnalysis" in r ? r.unitOfAnalysis ?? "" : "" };
             return r.provenance === "imported" ? normalizeImportedRow(shaped) : shaped as VerifiedRow;
           });
           setRecords(Object.fromEntries(migratedRows.map((r) => [r.pmid, r])));
