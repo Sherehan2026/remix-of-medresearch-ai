@@ -997,3 +997,15 @@ describe("publication identity merging", () => {
     expect(merged).toHaveLength(2);
   });
 });
+
+
+describe("source-diversified result ordering", () => {
+  it("interleaves providers while preserving each provider original order", () => {
+    const studies: Study[] = [record("1", "", "PubMed"), record("2", "", "PubMed"), record("EUROPEPMC:MED:3", "", "Europe PMC"), record("OPENALEX:W4", "", "OpenAlex"), record("DOI:10.1000/five", "", "Crossref"), record("EUROPEPMC:MED:6", "", "Europe PMC")];
+    expect(interleaveStudiesBySource(studies, 10).map((study) => study.pmid)).toEqual(["1", "EUROPEPMC:MED:3", "OPENALEX:W4", "DOI:10.1000/five", "2", "EUROPEPMC:MED:6"]);
+  });
+  it("respects the requested result limit", () => {
+    const studies: Study[] = [record("1", "", "PubMed"), record("EUROPEPMC:MED:2", "", "Europe PMC"), record("OPENALEX:W3", "", "OpenAlex")];
+    expect(interleaveStudiesBySource(studies, 2)).toHaveLength(2);
+  });
+});
