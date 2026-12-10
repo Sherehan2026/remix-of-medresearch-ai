@@ -115,6 +115,7 @@ export type EvidenceSource = z.infer<typeof sourceSchema> & { evidenceScope: "pu
 export type EvidenceInterpretation = Omit<z.infer<typeof interpretationSchema>, "sources"> & {
   sources: EvidenceSource[];
   semanticSupport: "unverified";
+  crossStudyComparability: "unverified" | "not-applicable";
 };
 type ParsedEvidenceAnalysis = z.infer<typeof evidenceAnalysisSchema>;
 export type EvidenceAnalysis = Omit<ParsedEvidenceAnalysis, "agreements" | "disagreements" | "limitations" | "clinicalImplications"> & {
@@ -178,9 +179,10 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       if (clinicalRecommendationPattern.test(item.text)) fail();
     }
   }
-  const annotate = (items: ParsedEvidenceAnalysis["agreements"]): EvidenceInterpretation[] => items.map((item) => ({
+  const annotate = (items: ParsedEvidenceAnalysis["agreements"], assessComparability: boolean): EvidenceInterpretation[] => items.map((item) => ({
     ...item,
     semanticSupport: "unverified",
+    crossStudyComparability: assessComparability ? "unverified" : "not-applicable",
     sources: item.sources.map((source) => ({
       ...source,
       evidenceScope: "pubmed-abstract",
@@ -189,10 +191,10 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
   }));
   return {
     ...parsed,
-    agreements: annotate(parsed.agreements),
-    disagreements: annotate(parsed.disagreements),
-    limitations: annotate(parsed.limitations),
-    clinicalImplications: annotate(parsed.clinicalImplications),
+    agreements: annotate(parsed.agreements, true),
+    disagreements: annotate(parsed.disagreements, true),
+    limitations: annotate(parsed.limitations, false),
+    clinicalImplications: annotate(parsed.clinicalImplications, false),
     kind: "ai-interpretation",
     publishedEvidence: false,
   };
