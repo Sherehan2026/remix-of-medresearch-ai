@@ -21,9 +21,15 @@ export const importSchema = z.union([
   z.object({ version: z.literal(2), rows: z.array(rowSchema).min(1).max(4) }).strict(),
 ]);
 /** Imported attestations are never trusted; every imported row must be re-reviewed in the UI. */
-type ImportableRow = Omit<VerifiedRow, "participantPopulation" | "sampleSource" | "unitOfAnalysis"> & Partial<Pick<VerifiedRow, "participantPopulation" | "sampleSource" | "unitOfAnalysis">>;
+type LegacyImportableRow = z.infer<typeof legacyRowSchema>;
+type CurrentImportableRow = z.infer<typeof rowSchema>;
+export type ImportableRow = LegacyImportableRow | CurrentImportableRow;
+/** Normalize either import version without inferring fields absent from legacy records. */
 export function normalizeImportedRow(row: ImportableRow): VerifiedRow {
-  return { ...row, participantPopulation: row.participantPopulation ?? "", sampleSource: row.sampleSource ?? "", unitOfAnalysis: row.unitOfAnalysis ?? "", provenance: "imported", verified: false, independent: false, compatible: false };
+  const participantPopulation = "participantPopulation" in row ? row.participantPopulation ?? "" : "";
+  const sampleSource = "sampleSource" in row ? row.sampleSource ?? "" : "";
+  const unitOfAnalysis = "unitOfAnalysis" in row ? row.unitOfAnalysis ?? "" : "";
+  return { ...row, participantPopulation, sampleSource, unitOfAnalysis, provenance: "imported", verified: false, independent: false, compatible: false };
 }
 export function emptyVerifiedRow(pmid: string): VerifiedRow {
   return { pmid, outcome: "", definition: "", units: "", population: "", participantPopulation: "", sampleSource: "", unitOfAnalysis: "", intervention: "", comparator: "", followUp: "", design: "", sourceUrl: "", sourceLocation: "", sourceQuote: "", verified: false, independent: false, compatible: false, provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "", meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "" };
