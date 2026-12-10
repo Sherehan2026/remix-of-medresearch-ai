@@ -114,6 +114,22 @@ describe("Verified inverse-variance pooling", () => {
     expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("units is missing");
     expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Same outcome but units omitted")).toThrow("units is missing");
   });
+  it("blocks secondary publications, guidelines, protocols and case-only reports from pooling", () => {
+    const designs = [
+      "Systematic review", "Scoping review", "Umbrella review", "Narrative literature review",
+      "Meta-analysis", "Rapid review", "Clinical practice guideline", "Consensus statement",
+      "Editorial commentary", "Study protocol", "Research protocol", "Case report", "Case series",
+    ];
+    for (const design of designs) {
+      const rows = [
+        row("secondary-1", { design, estimate: "1", se: "0.2" }),
+        row("secondary-2", { estimate: "1.2", se: "0.3" }),
+      ];
+      expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("not supported by the current independent parallel two-arm pooling method");
+      expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Test excluded publication type")).toThrow("not supported by the current independent parallel two-arm pooling method");
+    }
+  });
+
   it("blocks unsupported dependent or multi-arm designs from independent two-arm pooling", () => {
     const designs = ["Cluster randomized trial", "Crossover trial", "Paired study", "Split-mouth randomized trial", "Repeated-measures study", "Multi-arm randomized trial", "Three-arm randomized trial", "Time-to-event analysis", "Survival analysis", "Overlapping cohorts", "Before-after study", "Before/after study", "Pre-post intervention study", "Pretest-posttest design", "Matched-pair study", "Matched pairs cohort", "Single-arm trial", "Single arm study", "One-group intervention study", "Within-subjects randomized study"];
     for (const design of designs) {
