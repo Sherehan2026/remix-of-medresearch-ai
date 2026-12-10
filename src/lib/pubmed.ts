@@ -60,6 +60,40 @@ const SOURCE_RECORD_HOSTS: Record<SourceProvider, Partial<Record<SourceIdentifie
 };
 
 /** Return only HTTPS URLs whose host and record path match the supplied source identifier. */
+/**
+ * Formats provider-supplied publication types for display without inferring
+ * a missing type or changing the raw value retained on the Study record.
+ */
+export function formatPublicationTypeLabel(value: string): string {
+  const raw = value.trim();
+  if (!raw) return "Unclassified";
+  const normalized = raw.toLowerCase().replace(/[_\s]+/g, "-");
+  const labels: Record<string, string> = {
+    "journal-article": "Journal article",
+    "article": "Article",
+    "book": "Book",
+    "book-chapter": "Book chapter",
+    "proceedings-article": "Conference proceedings article",
+    "proceedings": "Conference proceedings",
+    "dataset": "Dataset",
+    "preprint": "Preprint",
+    "posted-content": "Posted content",
+    "journal": "Journal",
+    "review": "Review",
+    "systematic-review": "Systematic review",
+    "meta-analysis": "Meta-analysis",
+    "randomized-controlled-trial": "Randomized controlled trial",
+    "clinical-trial": "Clinical trial",
+    "controlled-clinical-trial": "Controlled clinical trial",
+    "editorial": "Editorial",
+    "letter": "Letter",
+    "comment": "Comment",
+    "case-reports": "Case reports",
+    "observational-study": "Observational study",
+  };
+  return labels[normalized] ?? raw.replace(/[-_]+/g, " ");
+}
+
 export function verifiedSourceRecordUrl(reference: SourceReference | undefined): string {
   if (!reference?.recordUrl || !reference.identifier.trim()) return "";
   const allowedHosts = SOURCE_RECORD_HOSTS[reference.provider]?.[reference.identifierType];
