@@ -2,7 +2,13 @@ import { studyIdentifierLabel, verifiedSourceRecordUrl, verifiedStudyDoiUrl, ver
 import { evidenceLabels, studyFields, type EvidenceAnalysis } from "@/lib/evidence";
 
 export function hasVerifiablePublishedAbstract(study: Study): boolean {
-  return study.abstract.length > 0 && Boolean(study.abstractSource && verifiedSourceRecordUrl(study.abstractSource));
+  if (!study.abstract.length || !study.abstractSource || !verifiedSourceRecordUrl(study.abstractSource)) return false;
+  return Boolean(study.sourceReferences?.some((reference) =>
+    reference.provider === study.abstractSource?.provider
+    && reference.identifierType === study.abstractSource?.identifierType
+    && reference.identifier === study.abstractSource?.identifier
+    && reference.recordUrl === study.abstractSource?.recordUrl
+  ));
 }
 
 export function getPublishedAbstractFallback(abstract: Study["abstract"], field: "objective" | "findings") {
