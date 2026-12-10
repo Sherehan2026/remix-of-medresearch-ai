@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { interleaveStudiesBySource, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 describe("Crossref publication year validation", () => {
   it("accepts only four-digit integer publication years and falls back to the next valid date", () => {
@@ -995,5 +995,17 @@ describe("publication identity merging", () => {
       record("222", "10.1000/two", "OpenAlex"),
     ]);
     expect(merged).toHaveLength(2);
+  });
+});
+
+
+describe("source-diversified result ordering", () => {
+  it("interleaves providers while preserving each provider original order", () => {
+    const studies: Study[] = [record("1", "", "PubMed"), record("2", "", "PubMed"), record("EUROPEPMC:MED:3", "", "Europe PMC"), record("OPENALEX:W4", "", "OpenAlex"), record("DOI:10.1000/five", "", "Crossref"), record("EUROPEPMC:MED:6", "", "Europe PMC")];
+    expect(interleaveStudiesBySource(studies, 10).map((study) => study.pmid)).toEqual(["1", "EUROPEPMC:MED:3", "OPENALEX:W4", "DOI:10.1000/five", "2", "EUROPEPMC:MED:6"]);
+  });
+  it("respects the requested result limit", () => {
+    const studies: Study[] = [record("1", "", "PubMed"), record("EUROPEPMC:MED:2", "", "Europe PMC"), record("OPENALEX:W3", "", "OpenAlex")];
+    expect(interleaveStudiesBySource(studies, 2)).toHaveLength(2);
   });
 });
