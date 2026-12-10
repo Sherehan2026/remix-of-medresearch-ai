@@ -2,7 +2,7 @@ import { studyIdentifierLabel, verifiedSourceRecordUrl, verifiedStudyDoiUrl, ver
 import { evidenceLabels, studyFields, type EvidenceAnalysis } from "@/lib/evidence";
 
 export function hasLinkedAbstractSource(study: Study): boolean {
-  if (!study.abstract.length || !study.abstractSource || !verifiedSourceRecordUrl(study.abstractSource)) return false;
+  if (!study.abstract.some((paragraph) => paragraph.text.trim()) || !study.abstractSource || !verifiedSourceRecordUrl(study.abstractSource)) return false;
   return Boolean(study.sourceReferences?.some((reference) =>
     reference.provider === study.abstractSource?.provider
     && reference.identifierType === study.abstractSource?.identifierType
