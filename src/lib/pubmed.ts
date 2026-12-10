@@ -1203,41 +1203,59 @@ export async function searchStudies(term: string, start = 0, max = 10, signal?: 
   const pageSize = Math.max(1, Math.min(MAX_UNIFIED_SEARCH_WINDOW, Math.floor(max) || 10));
   const page = Math.floor(Math.max(0, start) / pageSize) + 1;
   const windowLimit = MAX_UNIFIED_SEARCH_WINDOW;
-  let used = term;
-  let pubmed: { ids: string[]; total: number };
-  let pubmedError: string | undefined;
-  try {
-    // Every provider starts at its first result. Pages are sliced only after
-    // cross-provider identity merging, so a record cannot drift between pages.
-    pubmed = await esearch(term, 0, windowLimit, signal);
-    if (pubmed.total === 0) {
-      for (const alt of broaderQueries(term)) {
-        await abortableDelay(400, signal);
-        try {
-          const broader = await esearch(alt, 0, windowLimit, signal);
-          if (broader.total > 0) { pubmed = broader; used = alt; break; }
-        } catch (error) {
-          if (signal?.aborted) throw signal.reason ?? error;
-          // A failed optional broadening attempt must not overwrite a successful exact zero-result response.
-          break;
+  // Start all provider pipelines together. PubMed still performs its ID lookup
+  // before fetching details, but that sequence must not delay the other providers.
+  const pubmedPromise = (async () => {
+    let used = term;
+    let pubmed: { ids: string[]; total: number };
+    let pubmedError: string | undefined;
+    try {
+      pubmed = await esearch(term, 0, windowLimit, signal);
+      if (pubmed.total === 0) {
+        for (const alt of broaderQueries(term)) {
+          await abortableDelay(400, signal);
+          try {
+            const broader = await esearch(alt, 0, windowLimit, signal);
+            if (broader.total > 0) { pubmed = broader; used = alt; break; }
+          } catch (error) {
+            if (signal?.aborted) throw signal.reason ?? error;
+            // A failed optional broadening attempt must not overwrite a successful exact zero-result response.
+            break;
+          }
         }
       }
+    } catch (error) {
+      if (signal?.aborted) throw signal.reason ?? error;
+      pubmed = { ids: [], total: 0 };
+      pubmedError = "PubMed search request failed.";
     }
-  } catch (error) {
-    if (signal?.aborted) throw signal.reason ?? error;
-    pubmed = { ids: [], total: 0 };
-    pubmedError = "PubMed search request failed.";
-  }
+
+    let pubmedStudies: Study[] = [];
+    if (pubmed.ids.length > 0) {
+      try {
+        pubmedStudies = await fetchPubMedStudies(pubmed.ids, signal);
+      } catch (error) {
+        if (signal?.aborted) throw signal.reason ?? error;
+        pubmedError = error instanceof Error ? error.message : "PubMed details request failed.";
+      }
+    }
+    const missingPubMedDetails = countMissingPubMedDetails(pubmed.ids, pubmedStudies);
+    if (missingPubMedDetails > 0 && !pubmedError) {
+      pubmedError = `PubMed returned details for ${pubmedStudies.length} of ${new Set(pubmed.ids).size} requested records; ${missingPubMedDetails} record(s) were unavailable.`;
+    }
+    return { pubmed, pubmedStudies, pubmedError, missingPubMedDetails, used };
+  })();
 
   let europePmcError: string | undefined;
   let openAlexError: string | undefined;
   let crossrefSearchError: string | undefined;
-  const [pubmedStudies, europeResult, openAlexResult, crossrefResult] = await Promise.all([
-    fetchPubMedStudies(pubmed.ids, signal).catch((error) => { if (signal?.aborted) throw signal.reason ?? error; pubmedError = error instanceof Error ? error.message : "PubMed details request failed."; return [] as Study[]; }),
+  const [pubmedResult, europeResult, openAlexResult, crossrefResult] = await Promise.all([
+    pubmedPromise,
     searchEuropePmc(term, 0, windowLimit, signal).catch((error) => { if (signal?.aborted) throw signal.reason ?? error; europePmcError = error instanceof Error ? error.message : "Europe PMC request failed."; return null; }),
     searchOpenAlex(term, 0, windowLimit, signal).catch((error) => { if (signal?.aborted) throw signal.reason ?? error; openAlexError = error instanceof Error ? error.message : "OpenAlex request failed."; return null; }),
     searchCrossref(term, 0, windowLimit, signal).catch((error) => { if (signal?.aborted) throw signal.reason ?? error; crossrefSearchError = error instanceof Error ? error.message : "Crossref request failed."; return null; }),
   ]);
+  const { pubmed, pubmedStudies, pubmedError, missingPubMedDetails, used } = pubmedResult;
   throwIfAborted(signal);
   const missingPubMedDetails = countMissingPubMedDetails(pubmed.ids, pubmedStudies);
   if (missingPubMedDetails > 0 && !pubmedError) {
