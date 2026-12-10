@@ -32,3 +32,5 @@ jobs:
     - run: bunx tsc --noEmit
     - run: bun run test
     - run: bun run lint
+    - name: Check formatting of changed safety files
+      run: bunx prettier --check src/lib/evidence.ts src/lib/meta-analysis.ts src/test/evidence.test.ts src/test/meta-analysis.test.ts .github/workflows/node.js.yml package.json
