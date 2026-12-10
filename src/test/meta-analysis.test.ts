@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyVerifiedRow, importSchema, normalizeImportedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
+function legacyV1Row(value: VerifiedRow) { const { participantPopulation, sampleSource, unitOfAnalysis, ...legacy } = value; return legacy; }
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", participantPopulation: values.participantPopulation ?? values.population ?? "Adults enrolled in the trial", sampleSource: "Participant-level clinical measurements", unitOfAnalysis: "Individual participant", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
@@ -267,12 +268,12 @@ describe("Verified inverse-variance pooling", () => {
   it("accepts stable identifiers from non-PubMed sources and rejects blank identifiers", () => {
     const doi = row("DOI:10.1000/example", { estimate: "0.2", se: "0.1" });
     const pmcid = row("PMCID:PMC123456", { estimate: "0.3", se: "0.1" });
-    expect(importSchema.safeParse({ version: 1, rows: [doi, pmcid] }).success).toBe(true);
-    expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "   " }] }).success).toBe(false);
-    expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "x".repeat(201) }] }).success).toBe(false);
+    expect(importSchema.safeParse({ version: 1, rows: [legacyV1Row(doi), legacyV1Row(pmcid)] }).success).toBe(true);
+    expect(importSchema.safeParse({ version: 1, rows: [{ ...legacyV1Row(doi), pmid: "   " }] }).success).toBe(false);
+    expect(importSchema.safeParse({ version: 1, rows: [{ ...legacyV1Row(doi), pmid: "x".repeat(201) }] }).success).toBe(false);
   });
   it("accepts legacy v1 imports and preserves their old population field without inventing the separated fields", () => {
-    const legacy = row("legacy-v1", { population: "Adults with target condition", estimate: "1", se: "0.2" });
+    const legacy = legacyV1Row(row("legacy-v1", { population: "Adults with target condition", estimate: "1", se: "0.2" }));
     const parsed = importSchema.parse({ version: 1, rows: [legacy] });
     const migrated = normalizeImportedRow(parsed.rows[0]);
     expect(migrated.population).toBe("Adults with target condition");
