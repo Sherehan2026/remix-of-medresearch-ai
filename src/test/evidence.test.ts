@@ -140,6 +140,16 @@ describe("Evidence safeguards", () => {
     first.pmid = "123"; first.evidenceQuote = "A clinical trial proved benefit.";
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
+  it("rejects a quote that matches only part of a source word", () => {
+    const bad = output();
+    required(bad.studies[0]).methods = "ultured human cells";
+    expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
+  });
+  it("accepts an exact excerpt with intact word boundaries", () => {
+    const valid = output();
+    required(valid.studies[0]).methods = "Cultured human cells";
+    expect(validateEvidenceAnalysis(valid, studies).studies[0]?.methods).toBe("Cultured human cells");
+  });
   it("does not accept title-only claims as reported numerical results", () => {
     const bad = output(); Object.assign(required(bad.studies[0]), { numericalResults: "Cell study" });
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
