@@ -111,8 +111,20 @@ export const evidenceAnalysisSchema = z.object({
   clinicalImplications: z.array(interpretationSchema).max(3),
 }).strict();
 
-export type EvidenceAnalysis = z.infer<typeof evidenceAnalysisSchema> & { kind: "ai-interpretation"; publishedEvidence: false };
-export type EvidenceInterpretation = z.infer<typeof interpretationSchema>;
+export type EvidenceSource = z.infer<typeof sourceSchema> & { evidenceScope: "pubmed-abstract"; quoteVerification: "normalized-text-match" };
+export type EvidenceInterpretation = Omit<z.infer<typeof interpretationSchema>, "sources"> & {
+  sources: EvidenceSource[];
+  semanticSupport: "unverified";
+};
+type ParsedEvidenceAnalysis = z.infer<typeof evidenceAnalysisSchema>;
+export type EvidenceAnalysis = Omit<ParsedEvidenceAnalysis, "agreements" | "disagreements" | "limitations" | "clinicalImplications"> & {
+  agreements: EvidenceInterpretation[];
+  disagreements: EvidenceInterpretation[];
+  limitations: EvidenceInterpretation[];
+  clinicalImplications: EvidenceInterpretation[];
+  kind: "ai-interpretation";
+  publishedEvidence: false;
+};
 export const evidenceLabels = { "in-vitro": "In vitro · non-clinical", animal: "Animal · non-clinical", clinical: "Clinical · human participants", mixed: "Mixed evidence", review: "Review · not a primary trial", unclear: "Evidence setting unavailable" };
 export const studyFields = { objective: "Research objective", design: "Study design", population: "Population", sampleSize: "Sample size", inclusionCriteria: "Inclusion criteria", followUp: "Follow-up duration", intervention: "Intervention / exposure", comparator: "Comparator", outcomes: "Outcomes measured", methods: "Methods", numericalResults: "Numerical results", effectEstimates: "Effect estimates", confidenceIntervals: "Confidence intervals", pValues: "P-values", findings: "Key findings", reportedLimitations: "Reported limitations" } as const;
 
@@ -166,5 +178,22 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       if (clinicalRecommendationPattern.test(item.text)) fail();
     }
   }
-  return { ...parsed, kind: "ai-interpretation", publishedEvidence: false };
+  const annotate = (items: ParsedEvidenceAnalysis["agreements"]): EvidenceInterpretation[] => items.map((item) => ({
+    ...item,
+    semanticSupport: "unverified",
+    sources: item.sources.map((source) => ({
+      ...source,
+      evidenceScope: "pubmed-abstract",
+      quoteVerification: "normalized-text-match",
+    })),
+  }));
+  return {
+    ...parsed,
+    agreements: annotate(parsed.agreements),
+    disagreements: annotate(parsed.disagreements),
+    limitations: annotate(parsed.limitations),
+    clinicalImplications: annotate(parsed.clinicalImplications),
+    kind: "ai-interpretation",
+    publishedEvidence: false,
+  };
 }
