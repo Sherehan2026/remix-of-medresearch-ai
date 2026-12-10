@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizeCrossrefWorkType, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizeCrossrefWorkType, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 describe("Crossref publication year validation", () => {
   it("accepts only four-digit integer publication years and falls back to the next valid date", () => {
@@ -114,7 +114,7 @@ describe("OpenAlex full record mapping", () => {
     expect(study?.volume).toBe("");
     expect(study?.issue).toBe("");
     expect(study?.pages).toBe("12");
-    expect(study?.pubTypes).toEqual(["Article"]);
+    expect(study?.pubTypes).toEqual([]);
     expect(study?.authors).toEqual(["Example Author"]);
   });
 
@@ -1010,5 +1010,47 @@ describe("Crossref publication type normalization", () => {
     expect(normalizeCrossrefWorkType(null)).toEqual([]);
     expect(normalizeCrossrefWorkType("   ")).toEqual([]);
     expect(normalizeCrossrefWorkType({ type: "journal-article" })).toEqual([]);
+  });
+});
+
+
+describe("OpenAlex publication type handling", () => {
+  const baseRecord = {
+    id: "https://openalex.org/W1234567890",
+    title: "A clinical research record",
+    publication_year: 2024,
+    authorships: [],
+  };
+
+  it("does not infer Article when OpenAlex omits the work type", () => {
+    expect(mapOpenAlexRecord(baseRecord)?.pubTypes).toEqual([]);
+  });
+
+  it("preserves an explicitly supplied OpenAlex work type", () => {
+    expect(mapOpenAlexRecord({ ...baseRecord, type: "article" })?.pubTypes).toEqual(["article"]);
+  });
+});
+
+describe("publication type display labels", () => {
+  it("formats known provider types without changing their meaning", () => {
+    expect(formatPublicationTypeLabel("journal-article")).toBe("Journal article");
+    expect(formatPublicationTypeLabel("randomized-controlled-trial")).toBe("Randomized controlled trial");
+  });
+
+  it("keeps unknown provider types readable and missing types unclassified", () => {
+    expect(formatPublicationTypeLabel("new-provider-type")).toBe("new provider type");
+    expect(formatPublicationTypeLabel("")).toBe("Unclassified");
+  });
+});
+
+describe("source-diversified result ordering", () => {
+  it("interleaves providers while preserving each provider original order", () => {
+    const studies: Study[] = [record("1", "", "PubMed"), record("2", "", "PubMed"), record("EUROPEPMC:MED:3", "", "Europe PMC"), record("OPENALEX:W4", "", "OpenAlex"), record("DOI:10.1000/five", "", "Crossref"), record("EUROPEPMC:MED:6", "", "Europe PMC")];
+    expect(interleaveStudiesBySource(studies, 10).map((study) => study.pmid)).toEqual(["1", "EUROPEPMC:MED:3", "OPENALEX:W4", "DOI:10.1000/five", "2", "EUROPEPMC:MED:6"]);
+  });
+
+  it("respects the requested result limit", () => {
+    const studies: Study[] = [record("1", "", "PubMed"), record("EUROPEPMC:MED:2", "", "Europe PMC"), record("OPENALEX:W3", "", "OpenAlex"), record("DOI:10.1000/four", "", "Crossref")];
+    expect(interleaveStudiesBySource(studies, 2)).toHaveLength(2);
   });
 });
