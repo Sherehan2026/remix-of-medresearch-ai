@@ -7,7 +7,7 @@ on:
   push:
     branches: [ "main", "fix/evidence-safety-and-meta-analysis-guards" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "integration/verified-search-fallback-with-identity-guards" ]
 
 jobs:
   build:
