@@ -1257,10 +1257,6 @@ export async function searchStudies(term: string, start = 0, max = 10, signal?: 
   ]);
   const { pubmed, pubmedStudies, pubmedError, missingPubMedDetails, used } = pubmedResult;
   throwIfAborted(signal);
-  const missingPubMedDetails = countMissingPubMedDetails(pubmed.ids, pubmedStudies);
-  if (missingPubMedDetails > 0 && !pubmedError) {
-    pubmedError = `PubMed returned details for ${pubmedStudies.length} of ${new Set(pubmed.ids).size} requested records; ${missingPubMedDetails} record(s) were unavailable.`;
-  }
   const sourceWindows = [
     pubmedStudies,
     europeResult?.studies ?? [],
