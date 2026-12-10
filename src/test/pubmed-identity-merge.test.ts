@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 describe("Crossref publication year validation", () => {
   it("accepts only four-digit integer publication years and falls back to the next valid date", () => {
@@ -995,5 +995,21 @@ describe("publication identity merging", () => {
       record("222", "10.1000/two", "OpenAlex"),
     ]);
     expect(merged).toHaveLength(2);
+  });
+});
+
+
+describe("publication type display labels", () => {
+  it("formats common provider publication types without changing their meaning", () => {
+    expect(formatPublicationTypeLabel("journal-article")).toBe("Journal article");
+    expect(formatPublicationTypeLabel("book-chapter")).toBe("Book chapter");
+    expect(formatPublicationTypeLabel("systematic-review")).toBe("Systematic review");
+    expect(formatPublicationTypeLabel("randomized-controlled-trial")).toBe("Randomized controlled trial");
+  });
+
+  it("keeps unfamiliar provider types visible and does not infer a missing type", () => {
+    expect(formatPublicationTypeLabel("special-report")).toBe("special report");
+    expect(formatPublicationTypeLabel("")).toBe("Unclassified");
+    expect(formatPublicationTypeLabel("   ")).toBe("Unclassified");
   });
 });
