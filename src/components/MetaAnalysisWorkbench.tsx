@@ -40,13 +40,21 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       activeStorageKey.current = null;
       setRecords({});
       setResult(null);
-      const key = storageKey + "." + (userId ?? "anonymous");
+      const suffix = "." + (userId ?? "anonymous");
+      const key = storageKey + suffix;
       try {
-        const value = localStorage.getItem(key);
+        const currentValue = localStorage.getItem(key);
+        const legacyValue = currentValue ? null : localStorage.getItem(legacyStorageKey + suffix);
+        const value = currentValue ?? legacyValue;
         if (value) {
           const parsed = importSchema.parse(JSON.parse(value));
           if (generation !== storageGeneration.current || !alive) return;
-          setRecords(Object.fromEntries(parsed.rows.map((r) => [r.pmid, r.provenance === "imported" ? normalizeImportedRow(r) : r])));
+          const migratedRows = parsed.rows.map((r) => {
+            const shaped = { ...r, participantPopulation: r.participantPopulation ?? "", sampleSource: r.sampleSource ?? "", unitOfAnalysis: r.unitOfAnalysis ?? "" };
+            return r.provenance === "imported" ? normalizeImportedRow(shaped) : shaped as VerifiedRow;
+          });
+          setRecords(Object.fromEntries(migratedRows.map((r) => [r.pmid, r])));
+          if (legacyValue) localStorage.setItem(key, JSON.stringify({ version: 2, rows: migratedRows }));
         }
       } catch {
         if (generation === storageGeneration.current && alive) setError("Stored extraction data could not be read. Your saved research references are unchanged.");
@@ -155,7 +163,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     {step === "eligibility" && <>
       <p className="mt-3 text-sm text-muted-foreground">One independent, two-arm comparison per study and one compatible outcome per analysis. Repeated measurements, cluster/crossover designs, overlapping cohorts, time-to-event outcomes and zero-cell data require methods not implemented here. Harmonized labels do not establish scientific comparability.</p>
        <p className="mt-2 rounded-md border border-amber-500/30 p-3 text-sm" role="note">Participant-population screening uses only the text entered in the participant-population and design fields. It is a conservative warning, not independent classification: it cannot confirm human enrollment, detect every mixed human/animal dataset, or replace review of the original methods and participant flow. Verify the study population and unit of analysis against the full text before proceeding.</p>
-      {rows.map((r) => <fieldset key={r.pmid} disabled={!hydrated} className="mt-5 border-b pb-4"><legend className="font-semibold">{studyIdentifierLabel(studies.find((s) => s.pmid === r.pmid) ?? ({ pmid: r.pmid } as Study))}</legend><div className="mt-2 space-y-2 text-sm">{([["verified", "I verified the numerical values against the full-text table, supplement or original dataset — not just the abstract."], ["independent", "This comparison uses independent groups and does not duplicate participants in the other included studies."], ["compatible", "Populations, design, outcome construct/definition, contrast, direction, units and follow-up are scientifically compatible."]] as ["verified" | "independent" | "compatible", string][]).map(([key, label]) => <label key={key} className="flex items-start gap-2"><input type="checkbox" checked={r[key]} aria-label={`${key} — ${r.pmid}`} onChange={(e) => update(r, key, e.target.checked)} className="mt-1 shrink-0 accent-accent" /><span>{label}</span></label>)}</div></fieldset>)}
+      {rows.map((r) => <fieldset key={r.pmid} disabled={!hydrated} className="mt-5 border-b pb-4"><legend className="font-semibold">{studyIdentifierLabel(studies.find((s) => s.pmid === r.pmid) ?? ({ pmid: r.pmid } as Study))}</legend><div className="mt-2 space-y-2 text-sm">{([["verified", "I verified the numerical values against the full-text table, supplement or original dataset — not just the abstract."], ["independent", "This comparison uses independent groups and does not duplicate participants in the other included studies."], ["compatible", "Participant populations, units of analysis, design, outcome construct/definition, contrast, direction, and follow-up are scientifically compatible."]] as ["verified" | "independent" | "compatible", string][]).map(([key, label]) => <label key={key} className="flex items-start gap-2"><input type="checkbox" checked={r[key]} aria-label={`${key} — ${r.pmid}`} onChange={(e) => update(r, key, e.target.checked)} className="mt-1 shrink-0 accent-accent" /><span>{label}</span></label>)}</div></fieldset>)}
       <label className="mt-5 block text-sm font-medium">Scientific justification for {model === "random" ? "random-effects" : "fixed-effect"} pooling<textarea aria-label="Pooling justification" disabled={!hydrated} rows={3} value={justification} onChange={(e) => setJustification(e.target.value)} className="mt-1 w-full rounded-md border bg-background p-3 text-sm" /></label>
       <div className="mt-4" role="status"><h3 className="font-semibold">{issues.length ? "Insufficient / unverified data — narrative comparison remains available" : "Numerical eligibility checks passed · User verification required"}</h3>{issues.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">{issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">The app checks input completeness and mathematical compatibility, not risk of bias or review eligibility.</p>}</div>
       <div className="mt-5 flex flex-wrap gap-2"><Button variant="outline" onClick={() => onStep("data")} disabled={!hydrated}>Review / correct data</Button><Button onClick={calculate} disabled={!hydrated || issues.length > 0}><Calculator />Run meta-analysis</Button></div>
