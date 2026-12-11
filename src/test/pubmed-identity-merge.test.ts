@@ -495,6 +495,25 @@ describe("safe Crossref metadata application", () => {
     expect(study.metadataSources).not.toContain("Crossref");
   });
 
+  it("does not claim Crossref provenance when journal is copied from existing journalFull", () => {
+    const study: Study = {
+      ...record("123", "10.1000/ABC"),
+      title: "A Reliable Clinical Study",
+      journal: "",
+      journalFull: "Existing Verified Journal",
+    };
+
+    expect(applyCrossrefWorkMetadata(study, {
+      DOI: "10.1000/ABC",
+      title: "A Reliable Clinical Study",
+      "container-title": ["Different Crossref Journal"],
+    })).toBe(true);
+
+    expect(study.journal).toBe("Existing Verified Journal");
+    expect(study.metadataSources).not.toContain("Crossref");
+    expect(study.sourceReferences?.some((reference) => reference.provider === "Crossref")).toBe(false);
+  });
+
   it("accepts bounded text metadata and only a four-digit publication year", () => {
     const study = record("123", "10.1000/ABC");
     study.title = "A Reliable Clinical Study";
