@@ -953,10 +953,29 @@ export function buildDoiResolverUrl(doi: string): string {
 
 function normalizedPmcid(value: string): string {
   const trimmed = value.trim().replace(/\/+$/, "");
-  // Accept a bare PMCID or a PMCID as a complete URL path segment.
-  // Do not extract PMC digits from arbitrary malformed text.
-  const match = trimmed.match(/(?:^|[/:])(PMC\d+)(?:\/|$)/i);
-  return match?.[1]?.toUpperCase() ?? trimmed.toUpperCase();
+  const bare = trimmed.match(/^PMC[1-9]\d*$/i);
+  if (bare) return bare[0].toUpperCase();
+
+  // OpenAlex may provide the canonical NCBI PMCID URL. Do not extract an
+  // identifier from arbitrary hosts, schemes, or unrelated URL paths.
+  try {
+    const url = new URL(trimmed);
+    if (
+      url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      !url.search &&
+      !url.hash &&
+      ["ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov"].includes(url.hostname.toLowerCase())
+    ) {
+      const match = url.pathname.match(/^\/pmc\/articles\/(PMC[1-9]\d*)\/?$/i);
+      if (match) return match[1]!.toUpperCase();
+    }
+  } catch {
+    // Non-URL identifiers remain untrusted and fail the caller's PMCID check.
+  }
+  return trimmed.toUpperCase();
 }
 
 function isValidNormalizedDoi(value: string): boolean {
