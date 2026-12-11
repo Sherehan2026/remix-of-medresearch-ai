@@ -184,7 +184,8 @@ export function decodeStudy(row: SavedStudyRow): Study {
     try {
       const parsed: unknown = JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length));
       if (isStudyRecord(parsed)) {
-        const recoveredPmid = recoverStableIdentifier(parsed.pmid, parsed.doi, parsed.sourceUrl ?? sourceUrl);
+        const verifiedDoi = verifiedStudyDoiUrl(parsed) ? parsed.doi : "";
+        const recoveredPmid = recoverStableIdentifier(parsed.pmid, verifiedDoi, parsed.sourceUrl ?? sourceUrl);
         if (recoveredPmid) return sanitizeSavedProvenance({ ...parsed, pmid: recoveredPmid });
       }
     } catch { /* fall back to the database columns below */ }
