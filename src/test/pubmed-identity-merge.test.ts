@@ -1330,6 +1330,33 @@ describe("publication identity merging", () => {
     }
   });
 
+  it("does not attach a conflicting DOI-led record to a PMCID-primary record through a secondary PMCID", () => {
+    const pmcidReference = {
+      provider: "Europe PMC" as const,
+      identifierType: "pmcid" as const,
+      identifier: "PMC7654321",
+      recordUrl: "https://europepmc.org/article/PMC/PMC7654321",
+    };
+    const primary = record("PMCID:PMC7654321", "10.1000/primary", "Europe PMC");
+    const secondary = {
+      ...record("DOI:10.1000/secondary", "10.1000/secondary", "Crossref"),
+      sourceReferences: [
+        ...(record("DOI:10.1000/secondary", "10.1000/secondary", "Crossref").sourceReferences ?? []),
+        pmcidReference,
+      ],
+    };
+
+    for (const records of [[primary, secondary], [secondary, primary]]) {
+      const merged = mergeStudiesByIdentity(records);
+      expect(merged).toHaveLength(2);
+      const primaryRecord = merged.find((study) => study.pmid === "PMCID:PMC7654321");
+      const secondaryRecord = merged.find((study) => study.pmid === "DOI:10.1000/secondary");
+      expect(primaryRecord?.doi).toBe("");
+      expect(secondaryRecord?.identityStatus).toBe("unresolved");
+      expect(secondaryRecord?.doi).toBe("10.1000/secondary");
+    }
+  });
+
   it("does not let conflicting PMCID DOI aliases bridge a DOI-only record", () => {
     const merged = mergeStudiesByIdentity([
       record("PMCID:PMC7654321", "10.1000/first", "Europe PMC"),
