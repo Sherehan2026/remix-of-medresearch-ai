@@ -895,7 +895,15 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   const targetHasVerifiedAbstract = hasMatchingAbstractSource(target);
   const incomingHasVerifiedAbstract = hasMatchingAbstractSource(incoming);
   if (!targetHasVerifiedAbstract) delete target.abstractSource;
-  if (!target.doi && incoming.doi) target.doi = incoming.doi;
+  // A DOI field is display metadata, not proof. Retain it only when this
+  // same record carries a provider-validated DOI reference.
+  if (target.doi && !hasVerifiedDoiReference(target, target.doi)) {
+    target.doi = "";
+    if (target.sourceUrl && /^https?:\/\/doi\.org\//i.test(target.sourceUrl)) target.sourceUrl = "";
+  }
+  if (!target.doi && incoming.doi && hasVerifiedDoiReference(incoming, incoming.doi)) {
+    target.doi = incoming.doi;
+  }
   // Prefer source-backed abstract text over an existing abstract whose
   // provenance is missing or mismatched. Never attach the incoming source to
   // the target's old text: replace both together as one provenance unit.
