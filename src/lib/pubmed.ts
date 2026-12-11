@@ -1266,17 +1266,20 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       const primaryPmcid = normalizedPmcid(id.slice(6));
       if (/^PMC[1-9]\d*$/i.test(primaryPmcid)) primaryPmcidIdentities.add(primaryPmcid);
     }
-    const doi = normalizedDoi(record.doi);
-    if (!hasVerifiedDoiReference(record, doi)) continue;
-    // PMCID may be a secondary alias on a PMID- or DOI-led record. Inspect
-    // every independently verified PMCID reference, not only PMCID-primary
-    // records, or a shared PMCID could merge two DOI-led records silently.
-    for (const key of studyIdentityKeys(record)) {
-      if (!key.startsWith("pmcid:")) continue;
-      const pmcid = key.slice("pmcid:".length);
-      const values = conflictingDoisByPmcid.get(pmcid) ?? new Set<string>();
-      values.add(doi);
-      conflictingDoisByPmcid.set(pmcid, values);
+    // Read DOI aliases from the validated identity keys, not only the
+    // display DOI field. A source record may carry a verified DOI reference
+    // while its display field is empty; ignoring that alias could let a shared
+    // PMCID silently bridge two different DOI-led publications.
+    const verifiedDoiAliases = studyIdentityKeys(record).filter((key) => key.startsWith("doi:"));
+    const verifiedPmcidAliases = studyIdentityKeys(record).filter((key) => key.startsWith("pmcid:"));
+    for (const doiKey of verifiedDoiAliases) {
+      const doi = doiKey.slice("doi:".length);
+      for (const pmcidKey of verifiedPmcidAliases) {
+        const pmcid = pmcidKey.slice("pmcid:".length);
+        const values = conflictingDoisByPmcid.get(pmcid) ?? new Set<string>();
+        values.add(doi);
+        conflictingDoisByPmcid.set(pmcid, values);
+      }
     }
   }
   const conflictingDoiAliases = new Set<string>();

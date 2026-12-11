@@ -1021,6 +1021,36 @@ describe("publication identity merging", () => {
     expect(merged[0]?.metadataSources).toEqual(expect.arrayContaining(["PubMed", "Europe PMC"]));
   });
 
+  it("does not merge DOI-led records through a shared PMCID when DOI display fields are empty", () => {
+    const pmcidReference = {
+      provider: "Europe PMC" as const,
+      identifierType: "pmcid" as const,
+      identifier: "PMC7654321",
+      recordUrl: "https://europepmc.org/article/PMC/PMC7654321",
+    };
+    const first = {
+      ...record("DOI:10.1000/empty-field-first", "", "Crossref"),
+      sourceReferences: [
+        ...(record("DOI:10.1000/empty-field-first", "", "Crossref").sourceReferences ?? []),
+        pmcidReference,
+      ],
+    };
+    const second = {
+      ...record("DOI:10.1000/empty-field-second", "", "Crossref"),
+      sourceReferences: [
+        ...(record("DOI:10.1000/empty-field-second", "", "Crossref").sourceReferences ?? []),
+        pmcidReference,
+      ],
+    };
+
+    const merged = mergeStudiesByIdentity([first, second]);
+
+    expect(merged).toHaveLength(2);
+    expect(merged.every((study) => study.identityStatus === "unresolved")).toBe(true);
+    expect(merged.map((study) => study.sourceReferences?.find((ref) => ref.identifierType === "doi")?.identifier).sort())
+      .toEqual(["10.1000/empty-field-first", "10.1000/empty-field-second"]);
+  });
+
   it("keeps DOI-led records unresolved when one verified PMCID points to conflicting DOIs", () => {
     const pmcidReference = {
       provider: "Europe PMC" as const,
