@@ -681,6 +681,8 @@ export function applyCrossrefWorkMetadata(
   },
 ): boolean {
   if (typeof work.title !== "string" || !isMatchingCrossrefWork(study, { DOI: work.DOI, title: work.title })) return false;
+  const requestedDoi = normalizedDoi(study.doi);
+  if (!requestedDoi) return false;
   const safeField = (value: unknown): string => {
     if (typeof value !== "string" && typeof value !== "number") return "";
     const normalized = String(value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
