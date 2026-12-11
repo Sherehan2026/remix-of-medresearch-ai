@@ -601,11 +601,11 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
   };
 }
 
-function parseProviderCount(value: unknown, provider: string): number {
+function parseProviderCount(value: unknown, provider: string, returnedRecords: number): number {
   const count = typeof value === "number"
     ? value
     : typeof value === "string" && /^\d+$/.test(value) ? Number(value) : Number.NaN;
-  if (!Number.isSafeInteger(count) || count < 0) {
+  if (!Number.isSafeInteger(count) || count < 0 || count < returnedRecords) {
     throw new Error(`${provider} returned an invalid result count.`);
   }
   return count;
@@ -623,7 +623,7 @@ export function normalizeEuropePmcSearchResponse(payload: unknown): { records: E
   if (!Array.isArray(rawRecords) || rawRecords.some((record) => !record || typeof record !== "object" || Array.isArray(record))) {
     throw new Error("Europe PMC returned an invalid record collection.");
   }
-  return { records: rawRecords as EuropePmcRecord[], total: parseProviderCount(data.hitCount, "Europe PMC") };
+  return { records: rawRecords as EuropePmcRecord[], total: parseProviderCount(data.hitCount, "Europe PMC", rawRecords.length) };
 }
 
 export function normalizeOpenAlexSearchResponse(payload: unknown): { records: OpenAlexRecord[]; total: number } {
@@ -639,7 +639,7 @@ export function normalizeOpenAlexSearchResponse(payload: unknown): { records: Op
   }
   return {
     records: data.results as OpenAlexRecord[],
-    total: parseProviderCount((data.meta as { count?: unknown }).count, "OpenAlex"),
+    total: parseProviderCount((data.meta as { count?: unknown }).count, "OpenAlex", data.results.length),
   };
 }
 
@@ -657,7 +657,7 @@ export function normalizeCrossrefSearchResponse(payload: unknown): { records: Cr
   }
   return {
     records: data.items as CrossrefRecord[],
-    total: parseProviderCount(data["total-results"], "Crossref"),
+    total: parseProviderCount(data["total-results"], "Crossref", data.items.length),
   };
 }
 
