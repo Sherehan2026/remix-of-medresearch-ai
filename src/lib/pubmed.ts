@@ -533,27 +533,40 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
   const res = await fetchWithTimeout(`${CROSSREF}?${q}`, { headers: { Accept: "application/json" }, ...(signal ? { signal } : {}) });
   if (!res.ok) throw new Error(`Crossref search failed (HTTP ${res.status}).`);
   const data = (await res.json()) as { message?: { items?: CrossrefRecord[]; "total-results"?: number } };
-  const rawRecords: CrossrefRecord[] = data.message?.items ?? [];
+  const rawRecords: CrossrefRecord[] = Array.isArray(data.message?.items) ? data.message.items : [];
+  const safeCrossrefText = (value: unknown): string =>
+    (typeof value === "string" || typeof value === "number")
+      ? String(value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
+      : "";
   const studies: Study[] = rawRecords
-    .filter((r) => hasValidCrossrefWorkIdentity(r) && Array.isArray(r.title) && r.title[0])
+    // Crossref JSON is external input: reject malformed titles rather than stringify objects as publication titles.
+    .filter((r) => hasValidCrossrefWorkIdentity(r) && Array.isArray(r.title) && typeof r.title[0] === "string" && Boolean(r.title[0].trim()))
     .map((r) => {
-      const doi = String(r.DOI).toLowerCase();
-      const authors = (r.author ?? []).map((a) => a.family && a.given ? `${a.family}, ${a.given}` : String(a.family ?? a.given ?? "")).filter(Boolean);
-      const abstract = String(r.abstract ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+      const doi = normalizedDoi(r.DOI);
+      const authors = (Array.isArray(r.author) ? r.author : []).flatMap((author) => {
+        if (!author || typeof author !== "object") return [];
+        const family = safeCrossrefText(author.family);
+        const given = safeCrossrefText(author.given);
+        const name = family && given ? family + ", " + given : family || given;
+        return name ? [name] : [];
+      });
+      const abstract = typeof r.abstract === "string" ? r.abstract.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() : "";
+      const journal = Array.isArray(r["container-title"]) ? safeCrossrefText(r["container-title"][0]) : "";
+      const page = safeCrossrefText(r.page) || safeCrossrefText(r["article-number"]);
       return {
-        pmid: "DOI:" + doi, title: String(r.title?.[0] ?? ""), authors,
-        journal: String(r["container-title"]?.[0] ?? ""), journalFull: String(r["container-title"]?.[0] ?? ""),
+        pmid: "DOI:" + doi, title: r.title![0].trim(), authors,
+        journal, journalFull: journal,
         year: normalizeCrossrefPublicationYear(
           r.published?.["date-parts"]?.[0]?.[0],
           r["published-print"]?.["date-parts"]?.[0]?.[0],
           r["published-online"]?.["date-parts"]?.[0]?.[0],
-        ), volume: String(r.volume ?? ""), issue: String(r.issue ?? ""),
-        pages: String(r.page ?? r["article-number"] ?? ""), doi,
+        ), volume: safeCrossrefText(r.volume), issue: safeCrossrefText(r.issue),
+        pages: page, doi,
         abstract: abstract ? [{ label: "", text: abstract }] : [],
         pubTypes: normalizeCrossrefWorkType(r.type), source: "Crossref" as const,
         sourceUrl: buildDoiResolverUrl(doi), metadataSources: ["Crossref"],
-        sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: doi, recordUrl: `${CROSSREF}/${encodeURIComponent(doi)}` }],
-        ...(abstract ? { abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: doi, recordUrl: `${CROSSREF}/${encodeURIComponent(doi)}` } } : {}),
+        sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: doi, recordUrl: CROSSREF + "/" + encodeURIComponent(doi) }],
+        ...(abstract ? { abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: doi, recordUrl: CROSSREF + "/" + encodeURIComponent(doi) } } : {}),
       };
     });
   return { total: Number(data?.message?.["total-results"] ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
