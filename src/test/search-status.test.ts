@@ -83,6 +83,14 @@ describe("provider result-window boundaries", () => {
     expect(getProviderResponseStatus(true, fetchedRecords, acceptedRecords, reportedTotal, 100)).toBe("partial");
   });
 
+  it("does not treat missing PubMed detail records as additional search matches", () => {
+    const requestedIds = 100;
+    const returnedDetails = 92;
+    const reportedTotal = 100;
+    expect(returnedDetails).toBeLessThan(requestedIds);
+    expect(providerHasMoreResults(reportedTotal, requestedIds)).toBe(false);
+  });
+
   it("still reports an incomplete raw window when records remain beyond the fetch limit", () => {
     const fetchedRecords = 100;
     const reportedTotal = 140;

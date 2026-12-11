@@ -1692,8 +1692,7 @@ export async function searchStudies(term: string, start = 0, max = 10, signal?: 
     crossrefResult?.studies ?? [],
   ];
   const sourceWindowMayHaveMore = Boolean(
-    (pubmed.total > pubmed.ids.length)
-    || (missingPubMedDetails > 0)
+    providerHasMoreResults(pubmed.total, pubmed.ids.length)
     || (europeResult && providerHasMoreResults(europeResult.total, europeResult.fetchedRecords))
     || (openAlexResult && providerHasMoreResults(openAlexResult.total, openAlexResult.fetchedRecords))
     || (crossrefResult && providerHasMoreResults(crossrefResult.total, crossrefResult.fetchedRecords)),
