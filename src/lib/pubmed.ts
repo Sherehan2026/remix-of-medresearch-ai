@@ -836,6 +836,16 @@ function isValidNormalizedDoi(value: string): boolean {
   return /^10\.\d{4,9}\/\S+$/i.test(value);
 }
 
+function hasVerifiedDoiReference(study: Study, doiValue: string): boolean {
+  const doi = normalizedDoi(doiValue);
+  if (!isValidNormalizedDoi(doi)) return false;
+  return (study.sourceReferences ?? []).some((reference) =>
+    reference.identifierType === "doi" &&
+    normalizedDoi(reference.identifier) === doi &&
+    Boolean(verifiedSourceRecordUrl(reference))
+  );
+}
+
 function studyIdentityKeys(study: Study): string[] {
   const keys: string[] = [];
   const id = study.pmid.trim();
@@ -846,11 +856,11 @@ function studyIdentityKeys(study: Study): string[] {
   }
   else if (/^DOI:/i.test(id)) {
     const doi = normalizedDoi(id.slice(4));
-    if (isValidNormalizedDoi(doi)) keys.push("doi:" + doi);
+    if (hasVerifiedDoiReference(study, doi)) keys.push("doi:" + doi);
     else if (id) keys.push("id:" + id.toLowerCase());
   } else if (id) keys.push("id:" + id.toLowerCase());
   const doi = normalizedDoi(study.doi);
-  if (isValidNormalizedDoi(doi)) keys.push("doi:" + doi);
+  if (hasVerifiedDoiReference(study, doi)) keys.push("doi:" + doi);
 
   // Secondary identifiers are aliases only when their original provider URL
   // independently validates against the declared provider and identifier.
@@ -927,7 +937,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   for (const record of records) {
     if (!/^[1-9]\d*$/.test(record.pmid)) continue;
     const doi = normalizedDoi(record.doi);
-    if (!isValidNormalizedDoi(doi)) continue;
+    if (!hasVerifiedDoiReference(record, doi)) continue;
     const values = conflictingDoisByPmid.get(record.pmid) ?? new Set<string>();
     values.add(doi);
     conflictingDoisByPmid.set(record.pmid, values);
@@ -939,7 +949,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     const pmcid = normalizedPmcid(id.slice(6));
     if (!/^PMC[1-9]\d*$/i.test(pmcid)) continue;
     const doi = normalizedDoi(record.doi);
-    if (!isValidNormalizedDoi(doi)) continue;
+    if (!hasVerifiedDoiReference(record, doi)) continue;
     const values = conflictingDoisByPmcid.get(pmcid) ?? new Set<string>();
     values.add(doi);
     conflictingDoisByPmcid.set(pmcid, values);
@@ -951,7 +961,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   for (const record of records) {
     if (!/^[1-9]\d*$/.test(record.pmid)) continue;
     const doi = normalizedDoi(record.doi);
-    if (!isValidNormalizedDoi(doi)) continue;
+    if (!hasVerifiedDoiReference(record, doi)) continue;
     const pmids = pmidsByDoi.get(doi) ?? new Set<string>();
     pmids.add(record.pmid);
     pmidsByDoi.set(doi, pmids);
