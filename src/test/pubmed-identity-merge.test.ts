@@ -757,8 +757,6 @@ describe("publication identity merging", () => {
     expect(merged).toHaveLength(1);
     expect(merged[0]?.pmid).toBe("123");
     expect(merged[0]?.doi).toBe("");
-    expect(merged[0]?.metadataConflicts).toContain("doi");
-    expect(merged[0]?.fieldSources?.doi).toBeUndefined();
     expect(merged[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi")).toBe(false);
   });
 
@@ -1301,6 +1299,8 @@ describe("publication identity merging", () => {
     expect(merged).toHaveLength(1);
     expect(merged[0]?.pmid).toBe("PMCID:PMC7654321");
     expect(merged[0]?.doi).toBe("");
+    expect(merged[0]?.metadataConflicts).toContain("doi");
+    expect(merged[0]?.fieldSources?.doi).toBeUndefined();
     expect(merged[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi")).toBe(false);
   });
 
