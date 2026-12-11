@@ -1074,7 +1074,8 @@ function isExactDoiResolverUrl(recordUrl: string | undefined, doiValue: string):
       !["doi.org", "dx.doi.org"].includes(url.hostname.toLowerCase()) ||
       url.username || url.password || url.port || url.search || url.hash
     ) return false;
-    return normalizedDoi(decodeURIComponent(url.pathname).replace(/^\\/+/, "")) === normalizedDoi(doiValue);
+    const pathDoi = decodeURIComponent(url.pathname.startsWith("/") ? url.pathname.slice(1) : url.pathname);
+    return normalizedDoi(pathDoi) === normalizedDoi(doiValue);
   } catch {
     return false;
   }
