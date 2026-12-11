@@ -120,6 +120,27 @@ function recoverStableIdentifier(pmid: string | null | undefined, doi: string, s
   return "";
 }
 
+function sanitizeSavedProvenance(study: Study): Study {
+  const sourceReferences = (study.sourceReferences ?? []).filter((reference) =>
+    Boolean(verifiedSourceRecordUrl(reference))
+  );
+  const abstractSource = study.abstractSource
+    && sourceReferences.some((reference) =>
+      reference.provider === study.abstractSource?.provider
+      && reference.identifierType === study.abstractSource?.identifierType
+      && reference.identifier === study.abstractSource?.identifier
+      && reference.recordUrl === study.abstractSource?.recordUrl
+    )
+    && study.abstract.some((part) => part.text.trim())
+    ? study.abstractSource
+    : undefined;
+  return {
+    ...study,
+    ...(sourceReferences.length ? { sourceReferences } : { sourceReferences: undefined }),
+    ...(abstractSource ? { abstractSource } : { abstractSource: undefined }),
+  };
+}
+
 export function decodeStudy(row: SavedStudyRow): Study {
   const sourceUrl = row.url ?? "";
   if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
@@ -127,7 +148,7 @@ export function decodeStudy(row: SavedStudyRow): Study {
       const parsed: unknown = JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length));
       if (isStudyRecord(parsed)) {
         const recoveredPmid = recoverStableIdentifier(parsed.pmid, parsed.doi, parsed.sourceUrl ?? sourceUrl);
-        if (recoveredPmid) return { ...parsed, pmid: recoveredPmid };
+        if (recoveredPmid) return sanitizeSavedProvenance({ ...parsed, pmid: recoveredPmid });
       }
     } catch { /* fall back to the database columns below */ }
   }
