@@ -931,6 +931,19 @@ describe("publication identity merging", () => {
     }
   });
 
+  it("keeps unresolved provider records with the same display DOI as separate rows", () => {
+    const merged = mergeStudiesByIdentity([
+      record("123", "10.1000/first", "PubMed"),
+      record("123", "10.1000/second", "Europe PMC"),
+      record("DOI:10.1000/first", "10.1000/first", "Crossref"),
+      record("DOI:10.1000/first", "10.1000/first", "OpenAlex"),
+    ]);
+    const unresolved = merged.filter((study) => study.identityStatus === "unresolved");
+    expect(unresolved).toHaveLength(2);
+    expect(unresolved.map((study) => study.pmid)).toEqual(["DOI:10.1000/first", "DOI:10.1000/first"]);
+    expect(unresolved.map((study) => study.source).sort()).toEqual(["Crossref", "OpenAlex"]);
+  });
+
   it("does not merge different verified PMIDs through a shared DOI", () => {
     const merged = mergeStudiesByIdentity([
       record("111", "10.1000/reused"),
