@@ -261,6 +261,63 @@ describe("Europe PMC full record mapping", () => {
   });
 });
 
+describe("field-level bibliographic provenance", () => {
+  it("attributes Europe PMC populated fields to its verified source record", () => {
+    const study = mapEuropePmcRecord({
+      title: "Europe PMC attributed title",
+      pmid: "12345",
+      source: "MED",
+      id: "12345",
+      authorString: "Example Author",
+      firstPublicationDate: "2024-03-01",
+      journalTitle: "Verified Journal",
+      pageInfo: "10-18",
+      abstractText: "Verified abstract",
+    });
+    expect(study?.fieldSources?.title).toEqual(expect.objectContaining({
+      provider: "Europe PMC",
+      identifierType: "europepmc",
+      identifier: "MED:12345",
+    }));
+    expect(study?.fieldSources?.authors?.provider).toBe("Europe PMC");
+    expect(study?.fieldSources?.year?.provider).toBe("Europe PMC");
+    expect(study?.fieldSources?.pages?.provider).toBe("Europe PMC");
+    expect(study?.fieldSources?.abstract).toBeUndefined();
+  });
+
+  it("attributes OpenAlex populated fields to its canonical work record", () => {
+    const study = mapOpenAlexRecord({
+      id: "https://openalex.org/W1234567890",
+      title: "OpenAlex attributed title",
+      publication_year: 2024,
+      authorships: [{ author: { display_name: "Example Author" } }],
+      biblio: { volume: "12", issue: "3", first_page: "10" },
+    });
+    expect(study?.fieldSources?.title).toEqual(expect.objectContaining({
+      provider: "OpenAlex",
+      identifierType: "openalex",
+      identifier: "https://openalex.org/W1234567890",
+    }));
+    expect(study?.fieldSources?.authors?.provider).toBe("OpenAlex");
+    expect(study?.fieldSources?.year?.provider).toBe("OpenAlex");
+    expect(study?.fieldSources?.volume?.provider).toBe("OpenAlex");
+    expect(study?.fieldSources?.pages?.provider).toBe("OpenAlex");
+  });
+
+  it("does not invent field provenance for empty values", () => {
+    const study = mapOpenAlexRecord({
+      id: "https://openalex.org/W1234567890",
+      title: "Title only",
+    });
+    expect(study?.fieldSources).toEqual({
+      title: expect.objectContaining({ provider: "OpenAlex" }),
+    });
+    expect(study?.fieldSources?.authors).toBeUndefined();
+    expect(study?.fieldSources?.year).toBeUndefined();
+    expect(study?.fieldSources?.journal).toBeUndefined();
+  });
+});
+
 describe("Europe PMC record mapper identifier parsing", () => {
   it("accepts valid numeric PMID and PMCID values using the mapper's exact patterns", () => {
     expect(/^\d+$/.test("123")).toBe(true);
