@@ -1021,6 +1021,7 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
     return typeof value === "string" ? value.trim().replace(/\\s+/g, " ").toLocaleLowerCase() : "";
   };
   const conflicts = new Set(target.metadataConflicts ?? []);
+  for (const field of incoming.metadataConflicts ?? []) conflicts.add(field);
   for (const field of comparableFields) {
     const existingValue = target[field];
     const incomingValue = incoming[field];
