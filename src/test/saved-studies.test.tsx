@@ -451,6 +451,20 @@ describe("Saved PubMed records", () => {
     expect(recovered.title).toBe("Trusted database identity");
   });
 
+  it("withholds an unverified DOI from a saved record even when its PMID is valid", () => {
+    const recovered = decodeStudy({
+      pmid: "123456", title: "Saved record with unverified DOI", authors: "Smith AB",
+      journal: "Journal", publication_year: "2024", abstract: null, url: null,
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "123456", title: "Saved record with unverified DOI", authors: ["Smith AB"],
+        journal: "Journal", journalFull: "Journal", year: "2024", volume: "",
+        issue: "", pages: "", doi: "10.1000/unverified", abstract: [], pubTypes: [],
+      }),
+    });
+    expect(recovered.pmid).toBe("123456");
+    expect(recovered.doi).toBe("");
+  });
+
   it("does not promote an unverified DOI field in saved JSON into a stable identity", () => {
     const recovered = decodeStudy({
       pmid: "", title: "Unverified saved DOI", authors: "Smith AB",
