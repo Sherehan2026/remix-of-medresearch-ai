@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyCrossrefWorkMetadata, interleaveStudiesBySource, mapEuropePmcRecord, searchStudies, verifiedSourceRecordUrl, verifiedStudyFieldSourceUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, interleaveStudiesBySource, mapEuropePmcRecord, normalizePubMedSearchResponse, searchStudies, verifiedSourceRecordUrl, verifiedStudyFieldSourceUrl, type Study } from "@/lib/pubmed";
 
 function study(id: string, source: NonNullable<Study["source"]>): Study {
   return {
@@ -7,6 +7,33 @@ function study(id: string, source: NonNullable<Study["source"]>): Study {
     volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [], source,
   };
 }
+
+describe("PubMed ESearch response validation", () => {
+  it("accepts a valid response and filters malformed PMID values", () => {
+    expect(normalizePubMedSearchResponse({
+      esearchresult: { idlist: ["123", "0", "bad", 456, "789"], count: "12" },
+    })).toEqual({ ids: ["123", "789"], total: 12 });
+  });
+
+  it("accepts a numeric non-negative result count", () => {
+    expect(normalizePubMedSearchResponse({
+      esearchresult: { idlist: [], count: 0 },
+    })).toEqual({ ids: [], total: 0 });
+  });
+
+  it.each([
+    null,
+    [],
+    {},
+    { esearchresult: null },
+    { esearchresult: { count: "0" } },
+    { esearchresult: { idlist: [], count: "not-a-number" } },
+    { esearchresult: { idlist: [], count: -1 } },
+    { esearchresult: { idlist: [], count: 1.5 } },
+  ])("rejects malformed search payloads: %j", (payload) => {
+    expect(() => normalizePubMedSearchResponse(payload)).toThrow();
+  });
+});
 
 describe("Europe PMC bibliographic field provenance", () => {
   it("does not attribute fields to Europe PMC through a DOI resolver alone", () => {
