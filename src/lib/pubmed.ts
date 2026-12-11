@@ -751,7 +751,7 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
   const rawPmidValue = typeof r.ids?.pmid === "string" ? r.ids.pmid.trim() : "";
   const rawPmid = /^[1-9]\d*$/.test(rawPmidValue)
     ? rawPmidValue
-    : rawPmidValue.match(/^https?:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/([1-9]\d*)\/?$/i)?.[1] ?? "";
+    : rawPmidValue.match(/^https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/([1-9]\d*)\/?$/i)?.[1] ?? "";
   const rawPmcid = typeof r.ids?.pmcid === "string" ? normalizedPmcid(r.ids.pmcid) : "";
   const pmcid = /^PMC[1-9]\d*$/i.test(rawPmcid) ? rawPmcid : "";
   const rawDoi = typeof r.doi === "string" ? normalizedDoi(r.doi) : "";
