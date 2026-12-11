@@ -265,9 +265,10 @@ describe("Saved PubMed records", () => {
       notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
         pmid: "123456", title: "Saved reference", authors: ["Smith AB"],
         journal: "Journal", journalFull: "Journal", year: "2024", volume: "", issue: "", pages: "", doi: "",
-        abstract: [], pubTypes: [],
+        abstract: [], pubTypes: [], doi: "10.1000/example", source: "PubMed", metadataSources: ["PubMed"],
         sourceReferences: [
           { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
+          { provider: "PubMed", identifierType: "doi", identifier: "10.1000/example", recordUrl: "https://doi.org/10.1000/example" },
           { provider: "OpenAlex", identifierType: "openalex", identifier: "W1234567890" },
           { provider: "Europe PMC", identifierType: "pmcid", identifier: "PMC123456", recordUrl: "https://attacker.example/article/PMC/PMC123456" },
         ],
@@ -276,6 +277,7 @@ describe("Saved PubMed records", () => {
     expect(restored.title).toBe("Saved reference");
     expect(restored.sourceReferences).toEqual([
       { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
+      { provider: "PubMed", identifierType: "doi", identifier: "10.1000/example", recordUrl: "https://doi.org/10.1000/example" },
     ]);
     expect(restored.abstractSource).toBeUndefined();
   });
