@@ -1117,6 +1117,28 @@ describe("publication identity merging", () => {
     expect(JSON.stringify(second)).toBe(secondBefore);
   });
 
+  it("records bibliographic disagreements between records with the same verified PMID", () => {
+    const first = {
+      ...record("123", "10.1000/shared", "PubMed"),
+      title: "Immediate dentine sealing in indirect restorations",
+      year: "2022",
+      authors: ["Smith AB"],
+    };
+    const second = {
+      ...record("123", "10.1000/shared", "Europe PMC"),
+      title: "Immediate dentin sealing for indirect restorations",
+      year: "2023",
+      authors: ["Jones CD"],
+    };
+
+    const merged = mergeStudiesByIdentity([first, second]);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.pmid).toBe("123");
+    expect(merged[0]?.metadataConflicts).toEqual(expect.arrayContaining(["title", "authors", "year"]));
+    expect(merged[0]?.identityStatus).toBeUndefined();
+  });
+
   it("does not use identical or similar titles to merge distinct verified PMIDs", () => {
     const first = { ...record("111", "", "PubMed"), title: "Immediate dentine sealing in indirect restorations" };
     const second = { ...record("222", "", "OpenAlex"), title: "Immediate dentin sealing for indirect restorations" };
