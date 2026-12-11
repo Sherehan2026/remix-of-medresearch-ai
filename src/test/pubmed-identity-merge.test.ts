@@ -917,7 +917,7 @@ describe("publication identity merging", () => {
 
   it("uses independently verified PMCID source references as identity aliases", () => {
     const pmcidReference = {
-      provider: "OpenAlex" as const,
+      provider: "Europe PMC" as const,
       identifierType: "pmcid" as const,
       identifier: "PMC7654321",
       recordUrl: "https://europepmc.org/article/PMC/PMC7654321",
