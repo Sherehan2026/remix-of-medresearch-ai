@@ -164,6 +164,23 @@ describe("OpenAlex full record mapping", () => {
     expect(study?.pmid).toBe("OPENALEX:W1234567890");
     expect(study?.sourceReferences?.some((reference) => reference.identifierType === "pmid")).toBe(false);
   });
+  it.each([
+    "http://pubmed.ncbi.nlm.nih.gov/12345/",
+    "https://pubmed.ncbi.nlm.nih.gov.attacker.example/12345/",
+    "https://user:pass@pubmed.ncbi.nlm.nih.gov/12345/",
+    "https://pubmed.ncbi.nlm.nih.gov:443/12345/",
+    "https://pubmed.ncbi.nlm.nih.gov/12345/?redirect=attacker",
+    "https://pubmed.ncbi.nlm.nih.gov/12345/#fragment",
+  ])("does not trust a non-canonical or insecure OpenAlex PMID URL: %s", (pmidUrl) => {
+    const study = mapOpenAlexRecord({
+      id: "https://openalex.org/W1234567890",
+      title: "OpenAlex record with untrusted PMID URL",
+      ids: { pmid: pmidUrl },
+    });
+    expect(study?.pmid).toBe("OPENALEX:W1234567890");
+    expect(study?.sourceReferences?.some((reference) => reference.identifierType === "pmid")).toBe(false);
+  });
+
 
   it("rejects a record without a canonical OpenAlex work identity", () => {
     expect(mapOpenAlexRecord({
