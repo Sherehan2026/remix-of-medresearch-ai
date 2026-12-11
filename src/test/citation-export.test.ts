@@ -65,7 +65,7 @@ describe("citation export", () => {
     expect(ris).toContain("N1  - Source record URL: OpenAlex: https://openalex.org/W1234567890");
     expect(ris).toContain("N1  - Source record URL: Crossref: https://api.crossref.org/works/10.1000%2Fexample");
     expect(bib).toContain("Source records: PubMed:pmid:123456; OpenAlex:openalex:https://openalex.org/W1234567890; Crossref:doi:10.1000/example");
-    expect(bib).toContain("Source record URLs: PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/; OpenAlex: https://openalex.org/W1234567890; Crossref: https://api.crossref.org/works/10.1000%2Fexample");
+    expect(bib).toContain("note = {Source records: PubMed:pmid:123456; OpenAlex:openalex:https://openalex.org/W1234567890; Crossref:doi:10.1000/example; Source record URLs: PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/; OpenAlex: https://openalex.org/W1234567890; Crossref: https://api.crossref.org/works/10.1000%2Fexample}");
   });
 
   it("preserves PMCID and non-DOI source identifiers in BibTeX", () => {
