@@ -226,7 +226,8 @@ describe("Saved PubMed records", () => {
       notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({ pmid: "DOI:10.1000/recovered", title: 42, authors: "not-an-array" }),
     });
     expect(recovered).toMatchObject({
-      pmid: "DOI:10.1000/recovered",
+      pmid: "",
+      doi: "",
       title: "Recovered database reference",
       authors: ["Jones AB", "Smith CD"],
       abstract: [{ label: "", text: "Fallback abstract text" }],
