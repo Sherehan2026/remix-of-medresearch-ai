@@ -192,12 +192,14 @@ describe("parallel provider search orchestration", () => {
     const result = await searchStudies("crossref validation", 0, 10);
     const crossrefStudies = result.studies.filter((item) => item.source === "Crossref");
     expect(crossrefStudies).toHaveLength(1);
-    expect(crossrefStudies[0].title).toBe("Valid Crossref title");
-    expect(crossrefStudies[0].authors).toEqual(["A. Researcher"]);
-    expect(crossrefStudies[0].volume).toBe("");
-    expect(crossrefStudies[0].issue).toBe("");
-    expect(crossrefStudies[0].pages).toBe("");
-    expect(crossrefStudies[0].journal).toBe("");
+    const crossrefStudy = crossrefStudies[0];
+    if (!crossrefStudy) throw new Error("Expected one valid Crossref study");
+    expect(crossrefStudy.title).toBe("Valid Crossref title");
+    expect(crossrefStudy.authors).toEqual(["A. Researcher"]);
+    expect(crossrefStudy.volume).toBe("");
+    expect(crossrefStudy.issue).toBe("");
+    expect(crossrefStudy.pages).toBe("");
+    expect(crossrefStudy.journal).toBe("");
   });
   it("keeps healthy provider results available when one provider fails", async () => {
     const fetchMock = vi.fn<typeof fetch>((input) => {
