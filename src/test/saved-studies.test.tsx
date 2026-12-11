@@ -489,6 +489,26 @@ describe("Saved PubMed records", () => {
     expect(recovered.doi).toBe("10.1000/legacy-valid");
   });
 
+  it("does not trust a DOI-prefixed database identifier when its source URL is unsafe", () => {
+    const recovered = decodeStudy({
+      pmid: "DOI:10.1000/recovered", title: "Unverified DOI identity", authors: null,
+      journal: null, publication_year: null, abstract: null, notes: null,
+      url: "https://doi.org/10.1000/recovered?redirect=https://example.com",
+    });
+    expect(recovered.pmid).toBe("");
+    expect(recovered.doi).toBe("");
+  });
+
+  it("does not replace a conflicting stored DOI identity with a different verified URL DOI", () => {
+    const recovered = decodeStudy({
+      pmid: "DOI:10.1000/first", title: "Conflicting DOI identity", authors: null,
+      journal: null, publication_year: null, abstract: null, notes: null,
+      url: "https://doi.org/10.1000/second",
+    });
+    expect(recovered.pmid).toBe("");
+    expect(recovered.doi).toBe("10.1000/second");
+  });
+
   it("does not recover a malformed DOI as a stable saved identifier", () => {
     const recovered = decodeStudy({
       pmid: null, title: "Malformed DOI row", authors: null, journal: null,
@@ -578,7 +598,7 @@ describe("Saved PubMed records", () => {
       notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({ pmid: "DOI:10.1000/recovered", title: null }),
     });
     expect(recovered).toMatchObject({
-      pmid: "DOI:10.1000/recovered",
+      pmid: "",
       doi: "",
       sourceUrl: "https://doi.org/10.1000/recovered?tracking=1#section",
     });
