@@ -987,6 +987,34 @@ describe("publication identity merging", () => {
     expect(merged[0]?.metadataSources).toEqual(expect.arrayContaining(["PubMed", "Europe PMC"]));
   });
 
+  it("keeps DOI-led records unresolved when one verified PMCID points to conflicting DOIs", () => {
+    const pmcidReference = {
+      provider: "Europe PMC" as const,
+      identifierType: "pmcid" as const,
+      identifier: "PMC7654321",
+      recordUrl: "https://europepmc.org/article/PMC/PMC7654321",
+    };
+    const first = record("DOI:10.1000/pmcid-first", "10.1000/pmcid-first", "Crossref");
+    const second = record("DOI:10.1000/pmcid-second", "10.1000/pmcid-second", "Crossref");
+    const withPmcid = (study: Study) => ({
+      ...study,
+      sourceReferences: [...(study.sourceReferences ?? []), pmcidReference],
+    });
+
+    for (const records of [
+      [withPmcid(first), withPmcid(second)],
+      [withPmcid(second), withPmcid(first)],
+    ]) {
+      const merged = mergeStudiesByIdentity(records);
+      expect(merged).toHaveLength(2);
+      expect(merged.every((study) => study.identityStatus === "unresolved")).toBe(true);
+      expect(merged.map((study) => study.doi).sort()).toEqual([
+        "10.1000/pmcid-first",
+        "10.1000/pmcid-second",
+      ]);
+    }
+  });
+
   it("does not use an unverified PMCID source reference as an identity alias", () => {
     const merged = mergeStudiesByIdentity([
       {
