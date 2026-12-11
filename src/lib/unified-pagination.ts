@@ -14,12 +14,17 @@ export type UnifiedStudyPage = {
 };
 
 /**
- * Paginates a single, already-collected prefix window from every available provider.
+ * Paginates the bounded result prefixes collected from the available providers.
  *
- * Callers must fetch each provider from its first result through the same bounded
- * candidate window before calling this function. Passing independently offset
- * provider pages does not provide cross-page deduplication and is intentionally
- * not treated as a globally consistent result set.
+ * Provider APIs can impose different page-size limits, so their fetched prefixes
+ * may contain different numbers of records even when the caller requests the
+ * same overall window. The caller must pass sourceWindowMayHaveMore=true whenever
+ * any provider reports more matches than it returned in its fetched prefix.
+ *
+ * This function deduplicates only the records actually supplied. It does not
+ * claim global cross-database pagination or deduplication beyond those prefixes.
+ * Passing independently offset provider pages is not a globally consistent
+ * result set and must not be represented as one.
  */
 export function paginateUnifiedStudyWindow(
   sourceWindows: readonly (readonly Study[])[],
