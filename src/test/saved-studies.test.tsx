@@ -462,7 +462,7 @@ describe("Saved PubMed records", () => {
       }),
     });
     expect(recovered.pmid).toBe("");
-    expect(recovered.doi).toBe("10.1000/unverified");
+    expect(recovered.doi).toBe("");
   });
 
   it("rejects an unsupported database identifier and recovers a valid DOI from its URL", () => {
