@@ -1302,6 +1302,34 @@ describe("publication identity merging", () => {
     expect(merged[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi")).toBe(false);
   });
 
+  it("keeps DOI-led records separate when a shared secondary PMCID has conflicting DOIs", () => {
+    const pmcidReference = {
+      provider: "Europe PMC" as const,
+      identifierType: "pmcid" as const,
+      identifier: "PMC7654321",
+      recordUrl: "https://europepmc.org/article/PMC/PMC7654321",
+    };
+    const first = record("DOI:10.1000/pmcid-first", "10.1000/pmcid-first", "Crossref");
+    const second = record("DOI:10.1000/pmcid-second", "10.1000/pmcid-second", "Crossref");
+    const withPmcid = (study: Study) => ({
+      ...study,
+      sourceReferences: [...(study.sourceReferences ?? []), pmcidReference],
+    });
+
+    for (const records of [
+      [withPmcid(first), withPmcid(second)],
+      [withPmcid(second), withPmcid(first)],
+    ]) {
+      const merged = mergeStudiesByIdentity(records);
+      expect(merged).toHaveLength(2);
+      expect(merged.every((study) => study.identityStatus === "unresolved")).toBe(true);
+      expect(merged.map((study) => study.doi).sort()).toEqual([
+        "10.1000/pmcid-first",
+        "10.1000/pmcid-second",
+      ]);
+    }
+  });
+
   it("does not let conflicting PMCID DOI aliases bridge a DOI-only record", () => {
     const merged = mergeStudiesByIdentity([
       record("PMCID:PMC7654321", "10.1000/first", "Europe PMC"),
