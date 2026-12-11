@@ -341,7 +341,20 @@ export function countMissingPubMedDetails(expectedIds: readonly string[], studie
   return new Set(expectedIds).size - [...new Set(expectedIds)].filter((id) => returnedIds.has(id)).length;
 }
 
-export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): Promise<Study[]> {
+export async /** Accept a PubMed publication year only when its source value starts with a valid four-digit year. */
+export function normalizePubMedPublicationYear(yearValue: unknown, medlineDate: unknown): string {
+  const parseYear = (value: unknown): string => {
+    if (typeof value !== "string" && typeof value !== "number") return "";
+    const raw = String(value).trim();
+    const match = raw.match(/^(\d{4})(?:$|[\s-])/);
+    if (!match) return "";
+    const year = Number(match[1]);
+    return year >= 1000 && year <= 9999 ? String(year) : "";
+  };
+  return parseYear(yearValue) || parseYear(medlineDate);
+}
+
+function fetchPubMedStudies(ids: string[], signal?: AbortSignal): Promise<Study[]> {
   if (!ids.length) return [];
   const res = await fetchWithTimeout(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`Could not load PubMed study details (HTTP ${res.status}).`);
@@ -351,7 +364,7 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
   const parsedStudies = Array.from(doc.querySelectorAll("PubmedArticle")).map((a) => {
     const art = a.querySelector("Article");
     const pd = art?.querySelector("JournalIssue PubDate");
-    const year = txt(pd, "Year") || (txt(pd, "MedlineDate").match(/\d{4}/)?.[0] ?? "");
+    const year = normalizePubMedPublicationYear(txt(pd, "Year"), txt(pd, "MedlineDate"));
     const authors = Array.from(art?.querySelectorAll("AuthorList Author") ?? []).map((au) => {
       const coll = txt(au, "CollectiveName");
       return coll || `${txt(au, "LastName")} ${txt(au, "Initials")}`.trim();
