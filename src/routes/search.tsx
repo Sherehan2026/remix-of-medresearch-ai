@@ -127,7 +127,7 @@ function SearchPage() {
               <p className="mt-1 text-sm text-muted-foreground">Try fewer or broader terms, check spelling, or use synonyms (e.g. “MI” → “myocardial infarction”).</p>
             </div>
           ) : (
-            <div className="space-y-4">{visibleStudies.map((s) => <StudyCard key={s.pmid} s={s} />)}</div>
+            <div className="space-y-4">{visibleStudies.map((s, index) => <StudyCard key={`${s.pmid}:${s.source ?? "unknown"}:${index}`} s={s} />)}</div>
           )}
           {data.windowTruncated && (
             <p className="mt-4 rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-muted-foreground">Showing a bounded window of up to {SEARCH_WINDOW} unique records. One or more sources have additional matching records; results beyond this window are not included in these pages.</p>
