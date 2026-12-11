@@ -1139,6 +1139,28 @@ describe("publication identity merging", () => {
     expect(merged[0]?.identityStatus).toBeUndefined();
   });
 
+  it("preserves metadata conflict flags across chained source merges", () => {
+    const first = {
+      ...record("123", "10.1000/shared", "PubMed"),
+      title: "Title A",
+      metadataConflicts: ["year" as const],
+    };
+    const second = {
+      ...record("123", "10.1000/shared", "Europe PMC"),
+      title: "Title B",
+      metadataConflicts: ["authors" as const],
+    };
+    const third = {
+      ...record("123", "10.1000/shared", "OpenAlex"),
+      title: "Title A",
+    };
+
+    const merged = mergeStudiesByIdentity([first, second, third]);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.metadataConflicts).toEqual(expect.arrayContaining(["year", "authors", "title"]));
+  });
+
   it("does not use identical or similar titles to merge distinct verified PMIDs", () => {
     const first = { ...record("111", "", "PubMed"), title: "Immediate dentine sealing in indirect restorations" };
     const second = { ...record("222", "", "OpenAlex"), title: "Immediate dentin sealing for indirect restorations" };
