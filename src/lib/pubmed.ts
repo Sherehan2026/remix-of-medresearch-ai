@@ -67,6 +67,17 @@ function buildFieldSources(
   return Object.fromEntries(fields.map((field) => [field, { ...sourceReference }])) as Partial<Record<StudyField, SourceReference>>;
 }
 
+function buildPopulatedFieldSources(
+  references: SourceReference[],
+  provider: SourceProvider,
+  values: Partial<Record<StudyField, unknown>>,
+): Partial<Record<StudyField, SourceReference>> {
+  const populated = Object.entries(values).filter(([, value]) =>
+    Array.isArray(value) ? value.length > 0 : typeof value === "string" ? Boolean(value.trim()) : value !== undefined && value !== null
+  ).map(([field]) => field as StudyField);
+  return buildFieldSources(references, provider, populated);
+}
+
 
 const SOURCE_RECORD_HOSTS: Record<SourceProvider, Partial<Record<SourceIdentifierType, readonly string[]>>> = {
   PubMed: { pmid: ["pubmed.ncbi.nlm.nih.gov"], doi: ["doi.org"] },
@@ -322,18 +333,24 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
     const doi = Array.from(a.querySelectorAll("PubmedData ArticleIdList ArticleId")).find((e) => e.getAttribute("IdType") === "doi")?.textContent?.trim()
       ?? Array.from(art?.querySelectorAll("ELocationID") ?? []).find((e) => e.getAttribute("EIdType") === "doi")?.textContent?.trim() ?? "";
     const pmid = txt(a, "MedlineCitation > PMID");
+    const title = art?.querySelector("ArticleTitle")?.textContent?.trim() ?? "";
+    const journal = txt(art, "Journal ISOAbbreviation") || txt(art, "Journal Title");
+    const journalFull = txt(art, "Journal Title");
+    const volume = txt(art, "JournalIssue Volume");
+    const issue = txt(art, "JournalIssue Issue");
+    const pages = txt(art, "Pagination MedlinePgn");
+    const pubTypes = Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).map((e) => e.textContent ?? "").filter(Boolean);
+    const abstract = Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((e) => ({ label: e.getAttribute("Label") ?? "", text: e.textContent?.trim() ?? "" }));
+    const sourceReferences: SourceReference[] = [
+      { provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` },
+      ...(doi ? [{ provider: "PubMed" as const, identifierType: "doi" as const, identifier: doi, recordUrl: buildDoiResolverUrl(doi) }] : []),
+    ];
+    const fieldSources = buildPopulatedFieldSources(sourceReferences, "PubMed", { title, authors, journal, journalFull, year, volume, issue, pages, doi, pubTypes });
     return {
-      pmid, title: art?.querySelector("ArticleTitle")?.textContent?.trim() ?? "(No title)", authors,
-      journal: txt(art, "Journal ISOAbbreviation") || txt(art, "Journal Title"),
-      journalFull: txt(art, "Journal Title"), year, volume: txt(art, "JournalIssue Volume"),
-      issue: txt(art, "JournalIssue Issue"), pages: txt(art, "Pagination MedlinePgn"), doi,
-      abstract: Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((e) => ({ label: e.getAttribute("Label") ?? "", text: e.textContent?.trim() ?? "" })),
-      pubTypes: Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).map((e) => e.textContent ?? ""),
+      pmid, title, authors, journal, journalFull, year, volume, issue, pages, doi,
+      abstract, pubTypes,
       source: "PubMed" as const, sourceUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, metadataSources: ["PubMed"],
-      sourceReferences: [
-        { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` },
-        ...(doi ? [{ provider: "PubMed" as const, identifierType: "doi" as const, identifier: doi, recordUrl: buildDoiResolverUrl(doi) }] : []),
-      ],
+      sourceReferences, fieldSources,
       ...(Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).some((e) => Boolean(e.textContent?.trim()))
         ? { abstractSource: { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` } }
         : {}),
@@ -504,6 +521,14 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
       recordUrl: buildDoiResolverUrl(doi),
     }] : []),
   ];
+  const journal = safeField(r.journalInfo?.journal?.medlineAbbreviation)
+    || safeField(r.journalInfo?.journal?.title) || safeField(r.journalTitle);
+  const journalFull = safeField(r.journalTitle) || safeField(r.journalInfo?.journal?.title);
+  const authors = authorString.split(",").map((author) => author.trim()).filter(Boolean);
+  const fieldSources = buildPopulatedFieldSources(sourceReferences, "Europe PMC", {
+    title, authors, journal, journalFull, year, volume: safeField(r.journalInfo?.volume),
+    issue: safeField(r.journalInfo?.issue), pages: safeField(r.pageInfo), doi, pubTypes,
+  });
   const verifiedAbstractSource = sourceReferences.find((reference) =>
     reference.identifierType !== "doi" && Boolean(verifiedSourceRecordUrl(reference))
   );
@@ -523,17 +548,12 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
     ? r.pubTypeList.pubType.filter((value): value is string => typeof value === "string" && Boolean(value.trim())).map((value) => value.trim())
     : [];
   return {
-    pmid: recordId, title, authors: authorString.split(",").map((author) => author.trim()).filter(Boolean),
-    journal: safeField(r.journalInfo?.journal?.medlineAbbreviation)
-      || safeField(r.journalInfo?.journal?.title)
-      || safeField(r.journalTitle),
-    journalFull: safeField(r.journalTitle) || safeField(r.journalInfo?.journal?.title),
-    year,
+    pmid: recordId, title, authors, journal, journalFull, year,
     volume: safeField(r.journalInfo?.volume), issue: safeField(r.journalInfo?.issue),
     pages: safeField(r.pageInfo), doi,
     abstract: abstractText ? [{ label: "", text: abstractText }] : [],
     pubTypes,
-    source: "Europe PMC" as const, sourceUrl: recordUrl, metadataSources: ["Europe PMC"], sourceReferences,
+    source: "Europe PMC" as const, sourceUrl: recordUrl, metadataSources: ["Europe PMC"], sourceReferences, fieldSources,
     ...(abstractText && verifiedAbstractSource ? { abstractSource: verifiedAbstractSource } : {}),
   };
 }
