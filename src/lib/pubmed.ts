@@ -895,7 +895,6 @@ async function enrichFromCrossref(studies: Study[], signal?: AbortSignal) {
   let success = 0;
   await Promise.all(candidates.map(async (study) => {
     try {
-      const before = [study.volume, study.issue, study.pages, study.journal, study.journalFull, study.year];
       throwIfAborted(signal);
       const res = await fetchWithTimeout(`${CROSSREF}/${encodeURIComponent(normalizedDoi(study.doi))}`, { headers: { Accept: "application/json" }, ...(signal ? { signal } : {}) });
       if (!res.ok) return;
@@ -911,8 +910,9 @@ async function enrichFromCrossref(studies: Study[], signal?: AbortSignal) {
         "container-title": work["container-title"],
         published: work.published,
       })) return;
-      const after = [study.volume, study.issue, study.pages, study.journal, study.journalFull, study.year];
-      if (after.some((value, index) => value !== before[index])) success++;
+      // Count a verified DOI+title match as a successful lookup even when no fields
+      // needed filling; status must describe lookup availability, not mutation count.
+      success++;
     } catch (error) {
       if (signal?.aborted) throw signal.reason ?? error;
       /* Crossref is enrichment only; preserve source records if it is unavailable. */
