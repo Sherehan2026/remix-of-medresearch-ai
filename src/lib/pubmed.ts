@@ -341,7 +341,7 @@ export function countMissingPubMedDetails(expectedIds: readonly string[], studie
   return new Set(expectedIds).size - [...new Set(expectedIds)].filter((id) => returnedIds.has(id)).length;
 }
 
-export async /** Accept a PubMed publication year only when its source value starts with a valid four-digit year. */
+/** Accept a PubMed publication year only when its source value starts with a valid four-digit year. */
 export function normalizePubMedPublicationYear(yearValue: unknown, medlineDate: unknown): string {
   const parseYear = (value: unknown): string => {
     if (typeof value !== "string" && typeof value !== "number") return "";
@@ -354,7 +354,7 @@ export function normalizePubMedPublicationYear(yearValue: unknown, medlineDate: 
   return parseYear(yearValue) || parseYear(medlineDate);
 }
 
-function fetchPubMedStudies(ids: string[], signal?: AbortSignal): Promise<Study[]> {
+export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): Promise<Study[]> {
   if (!ids.length) return [];
   const res = await fetchWithTimeout(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`Could not load PubMed study details (HTTP ${res.status}).`);
