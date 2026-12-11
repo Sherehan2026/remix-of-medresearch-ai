@@ -82,7 +82,8 @@ describe("external provider search response validation", () => {
     expect(() => normalizeCrossrefSearchResponse(payload)).toThrow();
   });
 });
-\ndescribe("Europe PMC bibliographic field provenance", () => {
+
+describe("Europe PMC bibliographic field provenance", () => {
   it("does not attribute fields to Europe PMC through a DOI resolver alone", () => {
     const mapped = mapEuropePmcRecord({
       title: "DOI-only Europe PMC record",
