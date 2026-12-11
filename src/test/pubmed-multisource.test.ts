@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { interleaveStudiesBySource, searchStudies, type Study } from "@/lib/pubmed";
+import { interleaveStudiesBySource, searchStudies, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 function study(id: string, source: NonNullable<Study["source"]>): Study {
   return {
@@ -78,6 +78,9 @@ describe("multi-source result ordering", () => {
       identifier: "10.1000/provenance-check",
       recordUrl: "https://api.crossref.org/works/10.1000%2Fprovenance-check",
     });
+    expect(verifiedSourceRecordUrl(crossrefStudy?.sourceReferences?.[0])).toBe(
+      "https://api.crossref.org/works/10.1000%2Fprovenance-check",
+    );
   });
 
 });
