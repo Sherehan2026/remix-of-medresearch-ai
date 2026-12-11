@@ -599,19 +599,26 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
       const abstract = typeof r.abstract === "string" ? r.abstract.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() : "";
       const journal = Array.isArray(r["container-title"]) ? safeCrossrefText(r["container-title"][0]) : "";
       const page = safeCrossrefText(r.page) || safeCrossrefText(r["article-number"]);
+      const year = normalizeCrossrefPublicationYear(
+        r.published?.["date-parts"]?.[0]?.[0],
+        r["published-print"]?.["date-parts"]?.[0]?.[0],
+        r["published-online"]?.["date-parts"]?.[0]?.[0],
+      );
+      const pubTypes = normalizeCrossrefWorkType(r.type);
+      const sourceReferences: SourceReference[] = [{ provider: "Crossref", identifierType: "doi", identifier: doi, recordUrl: CROSSREF + "/" + encodeURIComponent(doi) }];
+      const fieldSources = buildPopulatedFieldSources(sourceReferences, "Crossref", {
+        title: r.title[0].trim(), authors, journal, journalFull: journal, year,
+        volume: safeCrossrefText(r.volume), issue: safeCrossrefText(r.issue), pages: page, doi, pubTypes,
+      });
       return {
         pmid: "DOI:" + doi, title: typeof r.title?.[0] === "string" ? r.title[0].trim() : "", authors,
         journal, journalFull: journal,
-        year: normalizeCrossrefPublicationYear(
-          r.published?.["date-parts"]?.[0]?.[0],
-          r["published-print"]?.["date-parts"]?.[0]?.[0],
-          r["published-online"]?.["date-parts"]?.[0]?.[0],
-        ), volume: safeCrossrefText(r.volume), issue: safeCrossrefText(r.issue),
+        year, volume: safeCrossrefText(r.volume), issue: safeCrossrefText(r.issue),
         pages: page, doi,
         abstract: abstract ? [{ label: "", text: abstract }] : [],
-        pubTypes: normalizeCrossrefWorkType(r.type), source: "Crossref" as const,
+        pubTypes, source: "Crossref" as const,
         sourceUrl: buildDoiResolverUrl(doi), metadataSources: ["Crossref"],
-        sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: doi, recordUrl: CROSSREF + "/" + encodeURIComponent(doi) }],
+        sourceReferences, fieldSources,
         ...(abstract ? { abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: doi, recordUrl: CROSSREF + "/" + encodeURIComponent(doi) } } : {}),
       };
     });
@@ -688,6 +695,10 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
     ...(doi ? [{ provider: "OpenAlex" as const, identifierType: "doi" as const, identifier: doi, recordUrl: buildDoiResolverUrl(doi) }] : []),
   ];
   const openAlexReference = sourceReferences[0];
+  const fieldSources = buildPopulatedFieldSources(sourceReferences, "OpenAlex", {
+    title, authors, journal, journalFull: journal, year, volume, issue, pages, doi,
+    pubTypes: pubType ? [pubType] : [],
+  });
   return {
     pmid, title, authors, journal, journalFull: journal,
     year, volume, issue, pages,
@@ -695,7 +706,7 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
     pubTypes: pubType ? [pubType] : [],
     source: "OpenAlex" as const,
     sourceUrl: rawPmid ? "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" : doi ? buildDoiResolverUrl(doi) : openAlexId,
-    metadataSources: ["OpenAlex"], sourceReferences,
+    metadataSources: ["OpenAlex"], sourceReferences, fieldSources,
     ...(abstractText ? { abstractSource: openAlexReference } : {}),
   };
 }
