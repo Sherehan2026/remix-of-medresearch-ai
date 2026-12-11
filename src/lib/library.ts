@@ -138,6 +138,11 @@ function sanitizeSavedProvenance(study: Study): Study {
     ? study.abstractSource
     : undefined;
   const allowedFields: StudyField[] = ["title", "authors", "journal", "journalFull", "year", "volume", "issue", "pages", "doi", "pubTypes"];
+  const metadataConflicts = Array.isArray(study.metadataConflicts)
+    ? [...new Set(study.metadataConflicts.filter((field): field is StudyField =>
+      typeof field === "string" && allowedFields.includes(field as StudyField)
+    ))]
+    : [];
   const fieldSources = Object.fromEntries(
     Object.entries(study.fieldSources ?? {}).filter(([field, reference]) =>
       allowedFields.includes(field as StudyField)
@@ -159,6 +164,7 @@ function sanitizeSavedProvenance(study: Study): Study {
     ...(sourceReferences.length ? { sourceReferences } : {}),
     ...(abstractSource ? { abstractSource } : {}),
     ...(Object.keys(fieldSources).length ? { fieldSources } : {}),
+    ...(metadataConflicts.length ? { metadataConflicts } : {}),
   };
 }
 
