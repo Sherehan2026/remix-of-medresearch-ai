@@ -1155,16 +1155,22 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   // Work on isolated records: identity merging mutates canonical metadata, but
   // must never mutate provider-owned input objects or affect a later merge pass.
   // Clone nested arrays as well because metadata enrichment updates these fields.
-  const recordsToMerge = records.map((record): Study => ({
-    ...record,
-    authors: [...record.authors],
-    abstract: [...record.abstract],
-    pubTypes: [...record.pubTypes],
-    ...(record.metadataSources ? { metadataSources: [...record.metadataSources] } : {}),
-    ...(record.sourceReferences ? { sourceReferences: record.sourceReferences.map((reference) => ({ ...reference })) } : {}),
-    ...(record.fieldSources ? { fieldSources: Object.fromEntries(Object.entries(record.fieldSources).filter((entry): entry is [string, SourceReference] => Boolean(entry[1])).map(([field, reference]) => [field, { ...reference }])) as NonNullable<Study["fieldSources"]> } : {}),
-    ...(record.abstractSource ? { abstractSource: { ...record.abstractSource } } : {}),
-  }));
+  const recordsToMerge = records.map((record): Study => {
+    const cloned: Study = {
+      ...record,
+      authors: [...record.authors],
+      abstract: [...record.abstract],
+      pubTypes: [...record.pubTypes],
+      ...(record.metadataSources ? { metadataSources: [...record.metadataSources] } : {}),
+      ...(record.sourceReferences ? { sourceReferences: record.sourceReferences.map((reference) => ({ ...reference })) } : {}),
+      ...(record.fieldSources ? { fieldSources: Object.fromEntries(Object.entries(record.fieldSources).filter((entry): entry is [string, SourceReference] => Boolean(entry[1])).map(([field, reference]) => [field, { ...reference }])) as NonNullable<Study["fieldSources"]> } : {}),
+      ...(record.abstractSource ? { abstractSource: { ...record.abstractSource } } : {}),
+    };
+    for (const field of Object.keys(cloned.fieldSources ?? {}) as StudyField[]) {
+      if (!hasMatchingFieldSource(cloned, field)) delete cloned.fieldSources![field];
+    }
+    return cloned;
+  });
 
   // Process verified PMID records first. DOI/PMCID-only records are then
   // attached only when their aliases resolve unambiguously, making results
