@@ -295,10 +295,15 @@ describe("Europe PMC source identity requirements", () => {
 });
 
 function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "PubMed"): Study {
+  const normalized = doi.trim().toLowerCase().replace(/^doi:/i, "").replace(/^https?:\\/\\/(?:dx\\.)?doi\\.org\\//i, "");
+  const sourceReferences = /^10\\.\\d{4,9}\\/\\S+$/i.test(normalized)
+    ? [{ provider: source, identifierType: "doi" as const, identifier: normalized, recordUrl: "https://doi.org/" + normalized }]
+    : undefined;
   return {
     pmid, doi, title: pmid, authors: [], journal: "", journalFull: "", year: "",
     volume: "", issue: "", pages: "", abstract: [], pubTypes: [], source,
     metadataSources: [source],
+    ...(sourceReferences ? { sourceReferences } : {}),
   };
 }
 
