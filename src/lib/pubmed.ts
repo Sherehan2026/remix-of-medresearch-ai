@@ -139,7 +139,7 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
   if (!allowedHosts) return "";
   try {
     const url = new URL(reference.recordUrl);
-    if (url.protocol !== "https:" || url.username || url.password || url.port) return "";
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash) return "";
     const host = url.hostname.toLowerCase();
     if (!allowedHosts.includes(host)) return "";
 
