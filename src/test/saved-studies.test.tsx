@@ -330,6 +330,57 @@ describe("Saved PubMed records", () => {
     expect(restored.doi).toBe("10.1000/example");
   });
 
+  it("round-trips verified study identity and field provenance through save, restore, and citation export", async () => {
+    const references: NonNullable<Study["sourceReferences"]> = [
+      {
+        provider: "PubMed",
+        identifierType: "pmid",
+        identifier: "123456",
+        recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+      },
+      {
+        provider: "Crossref",
+        identifierType: "doi",
+        identifier: "10.1000/roundtrip",
+        recordUrl: "https://api.crossref.org/works/10.1000%2Froundtrip",
+      },
+    ];
+    const completeStudy: Study = {
+      ...study,
+      doi: "10.1000/roundtrip",
+      source: "PubMed",
+      sourceUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+      metadataSources: ["PubMed", "Crossref"],
+      abstract: [{ label: "Background", text: "Verified abstract text." }],
+      sourceReferences: references,
+      abstractSource: references[0],
+      fieldSources: { title: references[0], doi: references[1] },
+    };
+
+    await toggleSaved(completeStudy);
+    expect(mockState.rows).toHaveLength(1);
+    const row = mockState.rows[0]!;
+    const restored = decodeStudy({
+      pmid: String(row["pmid"]),
+      title: String(row["title"]),
+      authors: String(row["authors"]),
+      journal: String(row["journal"]),
+      publication_year: String(row["publication_year"]),
+      abstract: String(row["abstract"]),
+      notes: String(row["notes"]),
+      url: typeof row["url"] === "string" ? row["url"] : null,
+    });
+
+    expect(restored.pmid).toBe("123456");
+    expect(restored.doi).toBe("10.1000/roundtrip");
+    expect(restored.sourceReferences).toEqual(references);
+    expect(restored.abstractSource).toEqual(references[0]);
+    expect(restored.fieldSources).toEqual({ title: references[0], doi: references[1] });
+    expect(toRis([restored])).toContain("DO  - 10.1000/roundtrip");
+    expect(toBibTeX([restored])).toContain("doi = {10.1000/roundtrip}");
+    expect(toRis([restored])).toContain("Source record URL: PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/");
+  });
+
   it("preserves validated provider and abstract provenance in saved study JSON", () => {
     const sourceReferences = [
       { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
