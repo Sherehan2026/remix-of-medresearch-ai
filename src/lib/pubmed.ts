@@ -552,7 +552,7 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
         abstract: abstract ? [{ label: "", text: abstract }] : [],
         pubTypes: normalizeCrossrefWorkType(r.type), source: "Crossref" as const,
         sourceUrl: buildDoiResolverUrl(doi), metadataSources: ["Crossref"],
-        sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: doi, recordUrl: buildDoiResolverUrl(doi) }],
+        sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: doi, recordUrl: `${CROSSREF}/${encodeURIComponent(doi)}` }],
         ...(abstract ? { abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: doi, recordUrl: `${CROSSREF}/${encodeURIComponent(doi)}` } } : {}),
       };
     });
