@@ -21,10 +21,16 @@ describe("PubMed ESearch response validation", () => {
     })).toThrow("PubMed returned an invalid result count.");
   });
 
-  it("rejects duplicate identifiers when they exceed the reported total", () => {
+  it("rejects duplicate valid identifiers even when the reported total is large enough", () => {
     expect(() => normalizePubMedSearchResponse({
-      esearchresult: { idlist: ["123", "123"], count: "1" },
-    })).toThrow("PubMed returned an invalid result count.");
+      esearchresult: { idlist: ["123", "123"], count: "2" },
+    })).toThrow("PubMed returned an inconsistent identifier list or result count.");
+  });
+
+  it("compares the total with valid identifiers after filtering malformed values", () => {
+    expect(normalizePubMedSearchResponse({
+      esearchresult: { idlist: ["123", "bad", 456], count: "1" },
+    })).toEqual({ ids: ["123"], total: 1 });
   });
 
   it("accepts a numeric non-negative result count", () => {
