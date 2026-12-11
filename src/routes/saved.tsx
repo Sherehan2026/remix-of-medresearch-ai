@@ -76,7 +76,7 @@ function Saved() {
             {saved.map((s, i) => (
               <li key={s.pmid} className="flex gap-3 rounded-lg border bg-card p-4 text-sm">
                 <span className="font-semibold text-accent">{i + 1}.</span>
-                <p className="flex-1 leading-relaxed">{vancouver(s)}</p>
+                <div className="flex-1"><p className="leading-relaxed">{vancouver(s)}</p>{s.identityStatus === "unresolved" && <p role="alert" className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">Identity unresolved — this is a retained source record, not a verified study citation. Check the original records before use.</p>}</div>
                 <div className="flex flex-col gap-1">
                   <button aria-label="Copy citation" onClick={() => copy(s.pmid, vancouver(s))} className="p-1 text-muted-foreground hover:text-accent">
                     {copied === s.pmid ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}

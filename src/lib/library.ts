@@ -146,7 +146,9 @@ function sanitizeSavedProvenance(study: Study): Study {
     || (hasVerifiedDoi && reference.identifierType === "doi"
       && reference.identifier.trim().toLowerCase() === study.doi.trim().toLowerCase())
   );
-  const abstractSource = study.abstractSource
+  const identityUnresolved = study.identityStatus === "unresolved";
+  const abstractSource = !identityUnresolved
+    && study.abstractSource
     && sourceReferences.some((reference) =>
       reference.provider === study.abstractSource?.provider
       && reference.identifierType === study.abstractSource?.identifierType
@@ -164,7 +166,8 @@ function sanitizeSavedProvenance(study: Study): Study {
     : [];
   const fieldSources = Object.fromEntries(
     Object.entries(study.fieldSources ?? {}).filter(([field, reference]) =>
-      allowedFields.includes(field as StudyField)
+      !identityUnresolved
+      && allowedFields.includes(field as StudyField)
       && Boolean(reference && verifiedSourceRecordUrl(reference))
       && sourceReferences.some((candidate) =>
         candidate.provider === reference?.provider

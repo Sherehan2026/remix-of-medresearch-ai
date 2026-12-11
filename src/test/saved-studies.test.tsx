@@ -2,7 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudyCard } from "@/components/StudyCard";
 import { decodeStudy, removeSaved, retrySavedLoad, toggleSaved, useSaved, useSavedLoaded, useSavedStatus } from "@/lib/library";
-import type { Study } from "@/lib/pubmed";
+import { vancouver, type Study } from "@/lib/pubmed";
+import { toBibTeX, toRis } from "@/lib/citation-export";
 
 const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, nextOrderError: false, authListener: null as null | ((event: string, session: unknown) => void), authSubscribeCount: 0, authActiveCount: 0, maxAuthActiveCount: 0, authUserId: "test-user", nextOrderPromise: null as null | Promise<{ data: Array<Record<string, unknown>>; error: null }>, orderCallCount: 0, pendingOrderResolve: null as null | ((value: { data: Array<Record<string, unknown>>; error: null }) => void), nextInsertPromise: null as null | Promise<{ error: null }>, nextInsertError: null as null | { code: string; message: string }, nextInsertRaceRow: null as null | Record<string, unknown>, insertCallCount: 0, nextDeletePromise: null as null | Promise<{ error: null }>, deleteCallCount: 0 }));
 vi.mock("@/integrations/supabase/client", () => ({
@@ -227,9 +228,12 @@ describe("Saved PubMed records", () => {
     expect(decoded.identityStatus).toBe("unresolved");
     expect(decoded.pmid).toBe("OPENALEX:W123456789");
     expect(decoded.doi).toBe("");
-    expect(decoded.sourceReferences).toBeUndefined();
+    expect(decoded.sourceReferences).toEqual([unresolved.sourceReferences![0]]);
     expect(decoded.abstractSource).toBeUndefined();
     expect(decoded.fieldSources).toBeUndefined();
+    expect(vancouver(decoded)).toContain("IDENTITY UNRESOLVED — VERIFY BEFORE CITATION");
+    expect(toRis([decoded])).toContain("Identity unresolved; verify before citation.");
+    expect(toBibTeX([decoded])).toContain("Identity unresolved; verify before citation.");
   });
 
   it("rejects unresolved identity records at the persistence boundary", async () => {

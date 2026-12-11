@@ -1770,5 +1770,6 @@ export function vancouver(s: Study): string {
   if (s.pages) src += `:${s.pages}`;
   const sourceId = /^[1-9]\d*$/.test(s.pmid) ? ` PMID: ${s.pmid}.` : s.pmid ? ` Source ID: ${s.pmid}.` : "";
   const verifiedDoi = verifiedStudyDoiUrl(s) ? ` doi:${normalizedDoi(s.doi)}.` : "";
-  return `${au ? au + ". " : ""}${title}. ${src}.${verifiedDoi}${sourceId}`;
+  const identityWarning = s.identityStatus === "unresolved" ? " [IDENTITY UNRESOLVED — VERIFY BEFORE CITATION]" : "";
+  return `${au ? au + ". " : ""}${title}. ${src}.${verifiedDoi}${sourceId}${identityWarning}`;
 }
