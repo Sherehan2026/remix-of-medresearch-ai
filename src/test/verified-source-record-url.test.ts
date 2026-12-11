@@ -214,7 +214,7 @@ describe("verified study field source links", () => {
     const unresolved: Study = {
       ...study,
       identityStatus: "unresolved",
-      abstract: ["Verified abstract text."],
+      abstract: [{ label: "", text: "Verified abstract text." }],
       abstractSource: reference,
     };
     expect(verifiedStudyAbstractSourceUrl(unresolved)).toBe("");
