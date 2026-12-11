@@ -302,6 +302,7 @@ describe("field-level bibliographic provenance", () => {
     expect(study?.fieldSources?.year?.provider).toBe("OpenAlex");
     expect(study?.fieldSources?.volume?.provider).toBe("OpenAlex");
     expect(study?.fieldSources?.pages?.provider).toBe("OpenAlex");
+    expect(study?.fieldSources?.pubTypes?.provider).toBeUndefined();
   });
 
   it("does not invent field provenance for empty values", () => {
