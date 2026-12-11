@@ -345,6 +345,8 @@ describe("Saved PubMed records", () => {
         recordUrl: "https://api.crossref.org/works/10.1000%2Froundtrip",
       },
     ];
+    const pubmedReference = references[0]!;
+    const crossrefReference = references[1]!;
     const completeStudy: Study = {
       ...study,
       doi: "10.1000/roundtrip",
@@ -353,8 +355,8 @@ describe("Saved PubMed records", () => {
       metadataSources: ["PubMed", "Crossref"],
       abstract: [{ label: "Background", text: "Verified abstract text." }],
       sourceReferences: references,
-      abstractSource: references[0],
-      fieldSources: { title: references[0], doi: references[1] },
+      abstractSource: pubmedReference,
+      fieldSources: { title: pubmedReference, doi: crossrefReference },
     };
 
     await toggleSaved(completeStudy);
@@ -374,8 +376,8 @@ describe("Saved PubMed records", () => {
     expect(restored.pmid).toBe("123456");
     expect(restored.doi).toBe("10.1000/roundtrip");
     expect(restored.sourceReferences).toEqual(references);
-    expect(restored.abstractSource).toEqual(references[0]);
-    expect(restored.fieldSources).toEqual({ title: references[0], doi: references[1] });
+    expect(restored.abstractSource).toEqual(pubmedReference);
+    expect(restored.fieldSources).toEqual({ title: pubmedReference, doi: crossrefReference });
     expect(toRis([restored])).toContain("DO  - 10.1000/roundtrip");
     expect(toBibTeX([restored])).toContain("doi = {10.1000/roundtrip}");
     expect(toRis([restored])).toContain("Source record URL: PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/");
