@@ -1,5 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, type Study } from "@/lib/pubmed";
+import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, type Study } from "@/lib/pubmed";
+
+describe("PubMed publication year validation", () => {
+  it("accepts valid four-digit years from Year and MedlineDate fields", () => {
+    expect(normalizePubMedPublicationYear("2024", "")).toBe("2024");
+    expect(normalizePubMedPublicationYear("", "2024 Jan-Feb")).toBe("2024");
+    expect(normalizePubMedPublicationYear("", "1998-1999")).toBe("1998");
+  });
+
+  it("rejects malformed, out-of-range, and embedded years", () => {
+    expect(normalizePubMedPublicationYear("20245", "2024 Jan")).toBe("2024");
+    expect(normalizePubMedPublicationYear("0999", "0999")).toBe("");
+    expect(normalizePubMedPublicationYear("20A4", "published in 2024")).toBe("");
+    expect(normalizePubMedPublicationYear("", "Vol 12, 2024")).toBe("");
+    expect(normalizePubMedPublicationYear(null, undefined)).toBe("");
+  });
+
+  it("uses a valid MedlineDate when the Year field is malformed", () => {
+    expect(normalizePubMedPublicationYear("20245", "2023 Dec")).toBe("2023");
+  });
+});
 
 describe("Crossref publication year validation", () => {
   it("accepts only four-digit integer publication years and falls back to the next valid date", () => {
