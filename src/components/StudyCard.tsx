@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
-import { formatPublicationTypeLabel, studyIdentifierLabel, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type Study, type StudyField } from "@/lib/pubmed";
+import { formatPublicationTypeLabel, studyIdentifierLabel, verifiedStudyFieldSourceUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type Study, type StudyField } from "@/lib/pubmed";
 import { toggleSaved, useSaved } from "@/lib/library";
 import { Button } from "@/components/ui/button";
 
@@ -55,7 +55,7 @@ export function StudyCard({ s }: { s: Study }) {
         <ul className="space-y-1">
           {populatedFields.map((field) => {
             const reference = s.fieldSources?.[field];
-            const sourceUrl = verifiedSourceRecordUrl(reference);
+            const sourceUrl = verifiedStudyFieldSourceUrl(s, field);
             return (
               <li key={field} className="flex flex-wrap gap-x-1">
                 <span className="text-muted-foreground">{fieldLabels[field]}:</span>
