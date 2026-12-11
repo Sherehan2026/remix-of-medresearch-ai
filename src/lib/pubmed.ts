@@ -902,6 +902,9 @@ function mergeSourceReferences(...groups: Array<SourceReference[] | undefined>):
 }
 
 function hasMatchingFieldSource(study: Study, field: StudyField): boolean {
+  // An unresolved identity must not expose any bibliographic field as verified,
+  // even when its provider URL is individually valid and present in references.
+  if (study.identityStatus === "unresolved") return false;
   const source = study.fieldSources?.[field];
   if (!source || !verifiedSourceRecordUrl(source)) return false;
   if (!study.sourceReferences?.some((reference) =>
