@@ -236,7 +236,7 @@ describe("Saved PubMed records", () => {
   it("preserves validated provider and abstract provenance in saved study JSON", () => {
     const sourceReferences = [
       { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
-      { provider: "OpenAlex", identifierType: "openalex", identifier: "https://openalex.org/W1234567890" },
+      { provider: "OpenAlex", identifierType: "openalex", identifier: "https://openalex.org/W1234567890", recordUrl: "https://openalex.org/W1234567890" },
     ];
     const restored = decodeStudy({
       pmid: "123456",
@@ -256,6 +256,28 @@ describe("Saved PubMed records", () => {
     expect(restored.sourceReferences).toEqual(sourceReferences);
     expect(restored.abstractSource).toEqual(sourceReferences[0]);
     expect(restored.metadataSources).toEqual(["PubMed", "OpenAlex"]);
+  });
+
+  it("strips saved provider provenance that has no matching verified record URL", () => {
+    const restored = decodeStudy({
+      pmid: "123456", title: "Saved reference", authors: "Smith AB", journal: "Journal",
+      publication_year: "2024", abstract: null, url: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "123456", title: "Saved reference", authors: ["Smith AB"],
+        journal: "Journal", journalFull: "Journal", year: "2024", volume: "", issue: "", pages: "", doi: "",
+        abstract: [], pubTypes: [],
+        sourceReferences: [
+          { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
+          { provider: "OpenAlex", identifierType: "openalex", identifier: "W1234567890" },
+          { provider: "Europe PMC", identifierType: "pmcid", identifier: "PMC123456", recordUrl: "https://attacker.example/article/PMC/PMC123456" },
+        ],
+      }),
+    });
+    expect(restored.title).toBe("Saved reference");
+    expect(restored.sourceReferences).toEqual([
+      { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
+    ]);
+    expect(restored.abstractSource).toBeUndefined();
   });
 
   it("rejects an abstract source that is not present in saved source references", () => {
