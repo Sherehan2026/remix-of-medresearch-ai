@@ -306,6 +306,19 @@ describe("Saved PubMed records", () => {
     });
   });
 
+  it("removes malformed and unsupported saved metadata conflict entries", () => {
+    const restored = decodeStudy({
+      pmid: "123456", title: "Saved reference", authors: "Smith AB", journal: "Journal",
+      publication_year: "2024", abstract: null, url: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "123456", title: "Saved reference", authors: ["Smith AB"],
+        journal: "Journal", journalFull: "Journal", year: "2024", volume: "", issue: "", pages: "", doi: "",
+        abstract: [], pubTypes: [], metadataConflicts: ["doi", "year", "invented-field", 42, null],
+      }),
+    });
+    expect(restored.metadataConflicts).toEqual(["doi", "year"]);
+  });
+
   it("rejects an abstract source that is not present in saved source references", () => {
     const recovered = decodeStudy({
       pmid: "123456", title: "Database fallback reference", authors: "Jones AB",
