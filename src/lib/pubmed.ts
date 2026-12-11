@@ -298,12 +298,35 @@ export function broaderQueries(term: string): string[] {
   return out;
 }
 
+/** Validate the ESearch payload before allowing provider IDs or totals into search state. */
+export function normalizePubMedSearchResponse(payload: unknown): { ids: string[]; total: number } {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("PubMed returned an invalid search response.");
+  }
+  const result = (payload as { esearchresult?: unknown }).esearchresult;
+  if (!result || typeof result !== "object" || Array.isArray(result)) {
+    throw new Error("PubMed returned an invalid search response.");
+  }
+  const { idlist, count } = result as { idlist?: unknown; count?: unknown };
+  if (!Array.isArray(idlist)) {
+    throw new Error("PubMed returned an invalid identifier list.");
+  }
+  const parsedTotal = typeof count === "number"
+    ? count
+    : typeof count === "string" && /^\\d+$/.test(count) ? Number(count) : Number.NaN;
+  if (!Number.isSafeInteger(parsedTotal) || parsedTotal < 0) {
+    throw new Error("PubMed returned an invalid result count.");
+  }
+  // Only real positive numeric PMIDs may proceed to the EFetch request.
+  const ids = idlist.filter((id): id is string => typeof id === "string" && /^[1-9]\\d*$/.test(id));
+  return { ids, total: parsedTotal };
+}
+
 async function esearch(term: string, start: number, max: number, signal?: AbortSignal) {
   const q = new URLSearchParams({ db: "pubmed", term, retmode: "json", retstart: String(start), retmax: String(max), sort: "relevance" });
   const res = await fetchWithTimeout(`${BASE}/esearch.fcgi?${q}&${TOOL}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`PubMed search failed (HTTP ${res.status}).`);
-  const data = await res.json();
-  return { ids: (data?.esearchresult?.idlist ?? []) as string[], total: Number(data?.esearchresult?.count ?? 0) };
+  return normalizePubMedSearchResponse(await res.json());
 }
 
 /** Retains only PubMed detail records whose PMID was requested in the current fetch. */
