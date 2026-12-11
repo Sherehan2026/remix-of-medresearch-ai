@@ -15,6 +15,18 @@ describe("PubMed ESearch response validation", () => {
     })).toEqual({ ids: ["123", "789"], total: 12 });
   });
 
+  it("rejects a total smaller than the returned identifier page", () => {
+    expect(() => normalizePubMedSearchResponse({
+      esearchresult: { idlist: ["123", "456"], count: "1" },
+    })).toThrow("PubMed returned an invalid result count.");
+  });
+
+  it("rejects duplicate identifiers when they exceed the reported total", () => {
+    expect(() => normalizePubMedSearchResponse({
+      esearchresult: { idlist: ["123", "123"], count: "1" },
+    })).toThrow("PubMed returned an invalid result count.");
+  });
+
   it("accepts a numeric non-negative result count", () => {
     expect(normalizePubMedSearchResponse({
       esearchresult: { idlist: [], count: 0 },
