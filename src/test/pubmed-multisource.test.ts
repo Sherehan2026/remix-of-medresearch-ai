@@ -474,7 +474,7 @@ describe("parallel provider search orchestration", () => {
       europePmc: "ok",
       openAlex: "ok",
       crossrefSearch: "ok",
-      crossref: "ok",
+      crossref: "unavailable",
     });
     expect(result.sourceErrors?.pubmed).toContain("PubMed");
     expect(result.pubmedTotal).toBe(0);
