@@ -78,9 +78,9 @@ export function StudyCard({ s }: { s: Study }) {
         </ul>
       </div>
       {s.abstract.length > 0 && (
-        s.abstractSource ? (
+        abstractSourceUrl && s.abstractSource ? (
           <p className="mt-2 text-xs text-muted-foreground">
-            Abstract source record: {abstractSourceUrl ? <a className="font-medium text-accent underline" href={abstractSourceUrl} target="_blank" rel="noreferrer">{s.abstractSource.provider} · {s.abstractSource.identifierType.toUpperCase()}: {s.abstractSource.identifier}</a> : <span>{s.abstractSource.provider} · {s.abstractSource.identifierType.toUpperCase()}: {s.abstractSource.identifier}</span>}
+            Abstract source record: <a className="font-medium text-accent underline" href={abstractSourceUrl} target="_blank" rel="noreferrer">{s.abstractSource.provider} · {s.abstractSource.identifierType.toUpperCase()}: {s.abstractSource.identifier}</a>
           </p>
         ) : (
           <p role="note" className="mt-2 text-xs text-amber-700 dark:text-amber-300">Abstract source attribution unavailable. Verify this text against the original record before using it as evidence.</p>
