@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, type Study } from "@/lib/pubmed";
+import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, type Study } from "@/lib/pubmed";
 
 describe("PubMed publication year validation", () => {
   it("accepts valid four-digit years from Year and MedlineDate fields", () => {
@@ -18,6 +18,28 @@ describe("PubMed publication year validation", () => {
 
   it("uses a valid MedlineDate when the Year field is malformed", () => {
     expect(normalizePubMedPublicationYear("20245", "2023 Dec")).toBe("2023");
+  });
+});
+
+describe("provider search response validation", () => {
+  it("accepts structurally valid zero-result responses and safe numeric counts", () => {
+    expect(normalizeEuropePmcSearchResponse({ resultList: { result: [] }, hitCount: "0" })).toEqual({ records: [], total: 0 });
+    expect(normalizeOpenAlexSearchResponse({ results: [], meta: { count: 12 } })).toEqual({ records: [], total: 12 });
+    expect(normalizeCrossrefSearchResponse({ message: { items: [], "total-results": "24" } })).toEqual({ records: [], total: 24 });
+  });
+
+  it("rejects invalid, negative, fractional, and unsafe provider hit counts", () => {
+    for (const invalid of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, "1.5", "-1", "many", null]) {
+      expect(() => normalizeEuropePmcSearchResponse({ resultList: { result: [] }, hitCount: invalid })).toThrow();
+      expect(() => normalizeOpenAlexSearchResponse({ results: [], meta: { count: invalid } })).toThrow();
+      expect(() => normalizeCrossrefSearchResponse({ message: { items: [], "total-results": invalid } })).toThrow();
+    }
+  });
+
+  it("rejects malformed provider response envelopes and record collections", () => {
+    expect(() => normalizeEuropePmcSearchResponse({ resultList: {}, hitCount: 0 })).toThrow();
+    expect(() => normalizeOpenAlexSearchResponse({ results: [null], meta: { count: 1 } })).toThrow();
+    expect(() => normalizeCrossrefSearchResponse({ message: { items: [{}] } })).toThrow();
   });
 });
 
