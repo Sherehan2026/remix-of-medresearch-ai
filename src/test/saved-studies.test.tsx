@@ -282,6 +282,30 @@ describe("Saved PubMed records", () => {
     expect(restored.abstractSource).toBeUndefined();
   });
 
+  it("removes saved field provenance unless it matches a verified retained source reference", () => {
+    const restored = decodeStudy({
+      pmid: "123456", title: "Verified title", authors: "Smith AB", journal: "Journal",
+      publication_year: "2024", abstract: null, url: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "123456", title: "Verified title", authors: ["Smith AB"],
+        journal: "Journal", journalFull: "Journal", year: "2024", volume: "", issue: "", pages: "", doi: "",
+        abstract: [], pubTypes: [], source: "PubMed",
+        sourceReferences: [
+          { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
+          { provider: "OpenAlex", identifierType: "openalex", identifier: "W1234567890" },
+        ],
+        fieldSources: {
+          title: { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
+          journal: { provider: "OpenAlex", identifierType: "openalex", identifier: "W1234567890", recordUrl: "https://attacker.example/W1234567890" },
+          year: { provider: "PubMed", identifierType: "pmid", identifier: "999999", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/999999/" },
+        },
+      }),
+    });
+    expect(restored.fieldSources).toEqual({
+      title: { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
+    });
+  });
+
   it("rejects an abstract source that is not present in saved source references", () => {
     const recovered = decodeStudy({
       pmid: "123456", title: "Database fallback reference", authors: "Jones AB",
