@@ -524,11 +524,6 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
   const journal = safeField(r.journalInfo?.journal?.medlineAbbreviation)
     || safeField(r.journalInfo?.journal?.title) || safeField(r.journalTitle);
   const journalFull = safeField(r.journalTitle) || safeField(r.journalInfo?.journal?.title);
-  const authors = authorString.split(",").map((author) => author.trim()).filter(Boolean);
-  const fieldSources = buildPopulatedFieldSources(sourceReferences, "Europe PMC", {
-    title, authors, journal, journalFull, year, volume: safeField(r.journalInfo?.volume),
-    issue: safeField(r.journalInfo?.issue), pages: safeField(r.pageInfo), doi, pubTypes,
-  });
   const verifiedAbstractSource = sourceReferences.find((reference) =>
     reference.identifierType !== "doi" && Boolean(verifiedSourceRecordUrl(reference))
   );
@@ -547,6 +542,11 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
   const pubTypes = Array.isArray(r.pubTypeList?.pubType)
     ? r.pubTypeList.pubType.filter((value): value is string => typeof value === "string" && Boolean(value.trim())).map((value) => value.trim())
     : [];
+  const authors = authorString.split(",").map((author) => author.trim()).filter(Boolean);
+  const fieldSources = buildPopulatedFieldSources(sourceReferences, "Europe PMC", {
+    title, authors, journal, journalFull, year, volume: safeField(r.journalInfo?.volume),
+    issue: safeField(r.journalInfo?.issue), pages: safeField(r.pageInfo), doi, pubTypes,
+  });
   return {
     pmid: recordId, title, authors, journal, journalFull, year,
     volume: safeField(r.journalInfo?.volume), issue: safeField(r.journalInfo?.issue),
@@ -607,7 +607,7 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
       const pubTypes = normalizeCrossrefWorkType(r.type);
       const sourceReferences: SourceReference[] = [{ provider: "Crossref", identifierType: "doi", identifier: doi, recordUrl: CROSSREF + "/" + encodeURIComponent(doi) }];
       const fieldSources = buildPopulatedFieldSources(sourceReferences, "Crossref", {
-        title: r.title[0].trim(), authors, journal, journalFull: journal, year,
+        title: typeof r.title?.[0] === "string" ? r.title[0].trim() : "", authors, journal, journalFull: journal, year,
         volume: safeCrossrefText(r.volume), issue: safeCrossrefText(r.issue), pages: page, doi, pubTypes,
       });
       return {
@@ -1144,7 +1144,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     pubTypes: [...record.pubTypes],
     ...(record.metadataSources ? { metadataSources: [...record.metadataSources] } : {}),
     ...(record.sourceReferences ? { sourceReferences: record.sourceReferences.map((reference) => ({ ...reference })) } : {}),
-    ...(record.fieldSources ? { fieldSources: Object.fromEntries(Object.entries(record.fieldSources).map(([field, reference]) => [field, reference ? { ...reference } : undefined])) as Study["fieldSources"] } : {}),
+    ...(record.fieldSources ? { fieldSources: Object.fromEntries(Object.entries(record.fieldSources).filter((entry): entry is [string, SourceReference] => Boolean(entry[1])).map(([field, reference]) => [field, { ...reference }])) as NonNullable<Study["fieldSources"]> } : {}),
     ...(record.abstractSource ? { abstractSource: { ...record.abstractSource } } : {}),
   }));
 
