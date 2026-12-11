@@ -25,7 +25,7 @@ export function StudyCard({ s }: { s: Study }) {
       {saveError && <p role="alert" className="mt-2 text-xs text-destructive">{saveError} <Link to="/auth" className="underline">Sign in</Link></p>}
       <p className="mt-1 text-sm text-muted-foreground">{authors || "No authors listed"}</p>
       {s.identityStatus === "unresolved" && <p role="status" className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Unresolved identity conflict: this provider record is preserved for review and is not linked to a verified PMID publication.</p>}
-      <div className="mt-2 flex flex-wrap gap-1">{(s.metadataSources ?? [s.source ?? "PubMed"]).map((source) => <span key={source} className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{source}</span>)}</div>
+      <div className="mt-2" aria-label="Metadata contributing records"><p className="mb-1 text-xs text-muted-foreground">Records contributing metadata (not field-by-field attribution):</p><div className="flex flex-wrap gap-1">{(s.metadataSources ?? [s.source ?? "PubMed"]).map((source) => <span key={source} className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{source}</span>)}</div></div>
       {s.abstract.length > 0 && (
         s.abstractSource ? (
           <p className="mt-2 text-xs text-muted-foreground">
