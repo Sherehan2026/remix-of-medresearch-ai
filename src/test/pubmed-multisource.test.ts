@@ -12,7 +12,7 @@ describe("PubMed ESearch response validation", () => {
   it("accepts a valid response and filters malformed PMID values", () => {
     expect(normalizePubMedSearchResponse({
       esearchresult: { idlist: ["123", "0", "bad", 456, "789"], count: "12" },
-    })).toEqual({ ids: ["123", "789"], total: 12 });
+    })).toEqual({ ids: ["123", "789"], total: 12, fetchedCount: 5, rejectedCount: 3 });
   });
 
   it("rejects a total smaller than the returned identifier page", () => {
@@ -30,7 +30,7 @@ describe("PubMed ESearch response validation", () => {
   it("compares the total with valid identifiers after filtering malformed values", () => {
     expect(normalizePubMedSearchResponse({
       esearchresult: { idlist: ["123", "bad", 456], count: "1" },
-    })).toEqual({ ids: ["123"], total: 1 });
+    })).toEqual({ ids: ["123"], total: 1, fetchedCount: 3, rejectedCount: 2 });
   });
 
   it("accepts a numeric non-negative result count", () => {
@@ -53,6 +53,41 @@ describe("PubMed ESearch response validation", () => {
   });
 });
 
+
+describe("PubMed malformed identifier accounting", () => {
+  it("marks filtered identifiers as partial without inventing another result page", async () => {
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.includes("esearch.fcgi")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          esearchresult: { idlist: ["malformed-id"], count: "1" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("ebi.ac.uk/europepmc")) {
+        return Promise.resolve(new Response(JSON.stringify({ resultList: { result: [] }, hitCount: 0 }), { status: 200 }));
+      }
+      if (url.includes("api.openalex.org")) {
+        return Promise.resolve(new Response(JSON.stringify({ results: [], meta: { count: 0 } }), { status: 200 }));
+      }
+      if (url.includes("api.crossref.org")) {
+        return Promise.resolve(new Response(JSON.stringify({ message: { items: [], "total-results": 0 } }), { status: 200 }));
+      }
+      throw new Error("Unexpected provider URL: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await searchStudies("malformed identifier", 0, 10);
+
+    expect(result.sourceStatus.pubmed).toBe("partial");
+    expect(result.sourceErrors?.pubmed).toContain("1 malformed identifier");
+    expect(result.sourceDiagnostics.pubmed).toMatchObject({
+      fetchedIds: 1, requestedIds: 0, rejectedIds: 1, returnedDetails: 0, missingDetails: 0,
+    });
+    expect(result.windowTruncated).toBe(false);
+    expect(result.hasNextPage).toBe(false);
+    expect(result.studies).toHaveLength(0);
+  });
+});
 
 describe("external provider search response validation", () => {
   it("accepts structurally valid Europe PMC responses", () => {

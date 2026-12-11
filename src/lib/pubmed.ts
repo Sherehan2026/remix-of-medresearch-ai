@@ -255,7 +255,7 @@ export type SearchResult = {
   sourceStatus: { pubmed: "ok" | "partial" | "error"; europePmc: "ok" | "partial" | "error"; openAlex: "ok" | "partial" | "error"; crossrefSearch: "ok" | "partial" | "error"; crossref: "ok" | "partial" | "unavailable" | "not-needed" };
   sourceErrors?: { pubmed?: string; europePmc?: string; openAlex?: string; crossrefSearch?: string };
   sourceDiagnostics: {
-    pubmed: { requestedIds: number; returnedDetails: number; missingDetails: number };
+    pubmed: { fetchedIds: number; requestedIds: number; rejectedIds: number; returnedDetails: number; missingDetails: number };
     europePmc: { fetchedRecords: number; acceptedRecords: number; rejectedRecords: number };
     openAlex: { fetchedRecords: number; acceptedRecords: number; rejectedRecords: number };
     crossrefSearch: { fetchedRecords: number; acceptedRecords: number; rejectedRecords: number };
@@ -303,7 +303,7 @@ export function broaderQueries(term: string): string[] {
 }
 
 /** Validate the ESearch payload before allowing provider IDs or totals into search state. */
-export function normalizePubMedSearchResponse(payload: unknown): { ids: string[]; total: number } {
+export function normalizePubMedSearchResponse(payload: unknown): { ids: string[]; total: number; fetchedCount: number; rejectedCount: number } {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     throw new Error("PubMed returned an invalid search response.");
   }
@@ -326,7 +326,7 @@ export function normalizePubMedSearchResponse(payload: unknown): { ids: string[]
   if (new Set(ids).size !== ids.length || parsedTotal < ids.length) {
     throw new Error("PubMed returned an inconsistent identifier list or result count.");
   }
-  return { ids, total: parsedTotal };
+  return { ids, total: parsedTotal, fetchedCount: idlist.length, rejectedCount: idlist.length - ids.length };
 }
 
 async function esearch(term: string, start: number, max: number, signal?: AbortSignal) {
@@ -1635,7 +1635,7 @@ export async function searchStudies(term: string, start = 0, max = 10, signal?: 
   // before fetching details, but that sequence must not delay the other providers.
   const pubmedPromise = (async () => {
     let used = term;
-    let pubmed: { ids: string[]; total: number };
+    let pubmed: { ids: string[]; total: number; fetchedCount: number; rejectedCount: number };
     let pubmedError: string | undefined;
     try {
       pubmed = await esearch(term, 0, windowLimit, signal);
@@ -1654,7 +1654,7 @@ export async function searchStudies(term: string, start = 0, max = 10, signal?: 
       }
     } catch (error) {
       if (signal?.aborted) throw signal.reason ?? error;
-      pubmed = { ids: [], total: 0 };
+      pubmed = { ids: [], total: 0, fetchedCount: 0, rejectedCount: 0 };
       pubmedError = "PubMed search request failed.";
     }
 
@@ -1668,8 +1668,12 @@ export async function searchStudies(term: string, start = 0, max = 10, signal?: 
       }
     }
     const missingPubMedDetails = countMissingPubMedDetails(pubmed.ids, pubmedStudies);
-    if (missingPubMedDetails > 0 && !pubmedError) {
-      pubmedError = `PubMed returned details for ${pubmedStudies.length} of ${new Set(pubmed.ids).size} requested records; ${missingPubMedDetails} record(s) were unavailable.`;
+    if (pubmed.rejectedCount > 0 && !pubmedError) {
+      pubmedError = `PubMed returned ${pubmed.rejectedCount} malformed identifier(s); ${pubmed.ids.length} valid identifier(s) were retained.`;
+    }
+    if (missingPubMedDetails > 0) {
+      const detailWarning = `PubMed returned details for ${pubmedStudies.length} of ${new Set(pubmed.ids).size} requested records; ${missingPubMedDetails} record(s) were unavailable.`;
+      pubmedError = pubmedError ? `${pubmedError} ${detailWarning}` : detailWarning;
     }
     return { pubmed, pubmedStudies, pubmedError, missingPubMedDetails, used };
   })();
@@ -1692,7 +1696,7 @@ export async function searchStudies(term: string, start = 0, max = 10, signal?: 
     crossrefResult?.studies ?? [],
   ];
   const sourceWindowMayHaveMore = Boolean(
-    providerHasMoreResults(pubmed.total, pubmed.ids.length)
+    providerHasMoreResults(pubmed.total, pubmed.fetchedCount)
     || (europeResult && providerHasMoreResults(europeResult.total, europeResult.fetchedRecords))
     || (openAlexResult && providerHasMoreResults(openAlexResult.total, openAlexResult.fetchedRecords))
     || (crossrefResult && providerHasMoreResults(crossrefResult.total, crossrefResult.fetchedRecords)),
@@ -1724,7 +1728,7 @@ export async function searchStudies(term: string, start = 0, max = 10, signal?: 
     sourceStatus: {
       // A failed PubMed detail fetch after a successful ID search is partial availability,
       // not a total provider outage. A failed ID search remains an error.
-      pubmed: pubmedError ? (pubmed.ids.length > 0 ? "partial" : "error") : getProviderResponseStatus(true, pubmed.ids.length, pubmedStudies.length, pubmed.total, windowLimit),
+      pubmed: pubmedError ? (pubmed.ids.length > 0 || pubmed.rejectedCount > 0 ? "partial" : "error") : getProviderResponseStatus(true, pubmed.ids.length, pubmedStudies.length, pubmed.total, windowLimit),
       europePmc: getProviderResponseStatus(Boolean(europeResult), europeResult?.fetchedRecords ?? 0, europeResult?.studies.length ?? 0, europeResult?.total ?? 0, windowLimit),
       openAlex: getProviderResponseStatus(Boolean(openAlexResult), openAlexResult?.fetchedRecords ?? 0, openAlexResult?.studies.length ?? 0, openAlexResult?.total ?? 0, 25),
       crossrefSearch: getProviderResponseStatus(Boolean(crossrefResult), crossrefResult?.fetchedRecords ?? 0, crossrefResult?.studies.length ?? 0, crossrefResult?.total ?? 0, 50),
@@ -1737,7 +1741,7 @@ export async function searchStudies(term: string, start = 0, max = 10, signal?: 
       ...(crossrefSearchError ? { crossrefSearch: crossrefSearchError } : {}),
     },
     sourceDiagnostics: {
-      pubmed: { requestedIds: new Set(pubmed.ids).size, returnedDetails: new Set(pubmed.ids).size - missingPubMedDetails, missingDetails: missingPubMedDetails },
+      pubmed: { fetchedIds: pubmed.fetchedCount, requestedIds: new Set(pubmed.ids).size, rejectedIds: pubmed.rejectedCount, returnedDetails: new Set(pubmed.ids).size - missingPubMedDetails, missingDetails: missingPubMedDetails },
       europePmc: { fetchedRecords: europeResult?.fetchedRecords ?? 0, acceptedRecords: europeResult?.studies.length ?? 0, rejectedRecords: europeResult?.rejectedRecords ?? 0 },
       openAlex: { fetchedRecords: openAlexResult?.fetchedRecords ?? 0, acceptedRecords: openAlexResult?.studies.length ?? 0, rejectedRecords: openAlexResult?.rejectedRecords ?? 0 },
       crossrefSearch: { fetchedRecords: crossrefResult?.fetchedRecords ?? 0, acceptedRecords: crossrefResult?.studies.length ?? 0, rejectedRecords: crossrefResult?.rejectedRecords ?? 0 },
