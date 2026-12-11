@@ -120,6 +120,8 @@ describe("verified source record URLs", () => {
       "https://pubmed.ncbi.nlm.nih.gov.evil.example/123456/",
       "https://user:pass@pubmed.ncbi.nlm.nih.gov/123456/",
       "https://pubmed.ncbi.nlm.nih.gov:8443/123456/",
+      "https://pubmed.ncbi.nlm.nih.gov/123456/?redirect=https://evil.example",
+      "https://pubmed.ncbi.nlm.nih.gov/123456/#fragment",
       "https://evil.example/123456/",
     ]) {
       expect(verifiedSourceRecordUrl({ ...base, recordUrl })).toBe("");
