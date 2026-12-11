@@ -904,7 +904,9 @@ function mergeSourceReferences(...groups: Array<SourceReference[] | undefined>):
 function hasMatchingFieldSource(study: Study, field: StudyField): boolean {
   const source = study.fieldSources?.[field];
   if (!source || !verifiedSourceRecordUrl(source)) return false;
-  if (!study.sourceReferences?.some((reference) => sourceReferenceKey(reference) === sourceReferenceKey(source))) return false;
+  if (!study.sourceReferences?.some((reference) =>
+    sourceReferenceKey(reference) === sourceReferenceKey(source) && Boolean(verifiedSourceRecordUrl(reference))
+  )) return false;
   const value = study[field];
   return Array.isArray(value) ? value.length > 0 : typeof value === "string" && Boolean(value.trim());
 }
