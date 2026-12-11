@@ -901,6 +901,14 @@ function mergeSourceReferences(...groups: Array<SourceReference[] | undefined>):
   return [...unique.values()];
 }
 
+function hasMatchingFieldSource(study: Study, field: StudyField): boolean {
+  const source = study.fieldSources?.[field];
+  if (!source || !verifiedSourceRecordUrl(source)) return false;
+  if (!study.sourceReferences?.some((reference) => sourceReferenceKey(reference) === sourceReferenceKey(source))) return false;
+  const value = study[field];
+  return Array.isArray(value) ? value.length > 0 : typeof value === "string" && Boolean(value.trim());
+}
+
 function hasMatchingAbstractSource(study: Study): boolean {
   if (!study.abstract.length || !study.abstractSource) return false;
   // Matching labels/IDs alone are not enough: the abstract's own record URL
@@ -996,8 +1004,17 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
     target.doi = "";
     if (target.sourceUrl && /^https?:\/\/doi\.org\//i.test(target.sourceUrl)) target.sourceUrl = "";
   }
+  if (target.doi && !hasVerifiedDoiReference(target, target.doi)) {
+    target.doi = "";
+    if (target.fieldSources) delete target.fieldSources.doi;
+  }
   if (!target.doi && incoming.doi && hasVerifiedDoiReference(incoming, incoming.doi)) {
     target.doi = incoming.doi;
+    if (hasMatchingFieldSource(incoming, "doi")) {
+      target.fieldSources = { ...(target.fieldSources ?? {}), doi: { ...incoming.fieldSources!.doi! } };
+    } else if (target.fieldSources) {
+      delete target.fieldSources.doi;
+    }
   }
   // Prefer source-backed abstract text over an existing abstract whose
   // provenance is missing or mismatched. Never attach the incoming source to
@@ -1011,14 +1028,16 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   }
   target.sourceReferences = mergeSourceReferences(target.sourceReferences, incoming.sourceReferences);
   if (!hasMatchingAbstractSource(target)) delete target.abstractSource;
+  for (const field of Object.keys(target.fieldSources ?? {}) as StudyField[]) {
+    if (!hasMatchingFieldSource(target, field)) delete target.fieldSources![field];
+  }
   const mergeField = (field: StudyField, isEmpty: (value: unknown) => boolean) => {
     const targetValue = target[field];
     const incomingValue = incoming[field];
     if (!isEmpty(targetValue) || isEmpty(incomingValue)) return;
     (target as unknown as Record<StudyField, unknown>)[field] = Array.isArray(incomingValue) ? [...incomingValue] : incomingValue;
-    const source = incoming.fieldSources?.[field];
-    if (source && verifiedSourceRecordUrl(source)) {
-      target.fieldSources = { ...(target.fieldSources ?? {}), [field]: { ...source } };
+    if (hasMatchingFieldSource(incoming, field)) {
+      target.fieldSources = { ...(target.fieldSources ?? {}), [field]: { ...incoming.fieldSources![field]! } };
     }
   };
   mergeField("authors", (value) => !Array.isArray(value) || value.length === 0);
