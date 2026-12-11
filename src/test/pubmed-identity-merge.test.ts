@@ -242,7 +242,7 @@ describe("Europe PMC full record mapping", () => {
       pageInfo: "45-52",
     });
     expect(study?.year).toBe("2024");
-    expect(study?.abstract).toEqual([{ label: "", text: "Verified abstract" }]);
+    expect(study?.abstract).toEqual([{ label: "", text: "Verified abstract text." }]);
     expect(study?.volume).toBe("12");
     expect(study?.issue).toBe("3");
     expect(study?.pages).toBe("45-52");
