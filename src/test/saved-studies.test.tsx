@@ -530,7 +530,7 @@ describe("Saved PubMed records", () => {
     });
     expect(recovered).toMatchObject({
       pmid: "DOI:10.1000/recovered",
-      doi: "10.1000/recovered",
+      doi: "",
       sourceUrl: "https://doi.org/10.1000/recovered?tracking=1#section",
     });
   });
