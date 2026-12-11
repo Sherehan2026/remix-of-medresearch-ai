@@ -466,6 +466,27 @@ describe("provider record URL validation", () => {
     expect(verifiedSourceRecordUrl({ provider: "Crossref", identifierType: "doi", identifier: "10.1000/x", recordUrl: "https://attacker.example/doi" })).toBe("");
   });
 
+  it("rejects percent-encoded path separators in non-DOI provider record URLs", () => {
+    expect(verifiedSourceRecordUrl({
+      provider: "PubMed",
+      identifierType: "pmid",
+      identifier: "123",
+      recordUrl: "https://pubmed.ncbi.nlm.nih.gov/%31%32%33/",
+    })).toBe("");
+    expect(verifiedSourceRecordUrl({
+      provider: "Europe PMC",
+      identifierType: "pmid",
+      identifier: "123",
+      recordUrl: "https://europepmc.org/article/MED%2F123",
+    })).toBe("");
+    expect(verifiedSourceRecordUrl({
+      provider: "OpenAlex",
+      identifierType: "openalex",
+      identifier: "W123",
+      recordUrl: "https://openalex.org/%57%31%32%33",
+    })).toBe("");
+  });
+
   it("returns empty for missing or malformed links", () => {
     expect(verifiedSourceRecordUrl(undefined)).toBe("");
     expect(verifiedSourceRecordUrl({ provider: "PubMed", identifierType: "pmid", identifier: "123" })).toBe("");
