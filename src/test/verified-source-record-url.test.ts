@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { verifiedSourceRecordUrl, verifiedStudyDoiUrl, verifiedStudyFieldSourceUrl, type SourceReference, type Study } from "@/lib/pubmed";
+import { verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyFieldSourceUrl, verifiedStudyPrimarySourceUrl, type SourceReference, type Study } from "@/lib/pubmed";
 
 describe("verified source record URLs", () => {
   it("accepts an exact PubMed PMID record URL", () => {
@@ -207,6 +207,18 @@ describe("verified study field source links", () => {
   it("rejects field sources whose bibliographic value is empty", () => {
     expect(verifiedStudyFieldSourceUrl({ ...study, title: "" }, "title")).toBe("");
     expect(verifiedStudyFieldSourceUrl({ ...study, year: "" }, "year")).toBe("");
+  });
+
+
+  it("rejects abstract and primary source links for unresolved identities", () => {
+    const unresolved: Study = {
+      ...study,
+      identityStatus: "unresolved",
+      abstract: ["Verified abstract text."],
+      abstractSource: reference,
+    };
+    expect(verifiedStudyAbstractSourceUrl(unresolved)).toBe("");
+    expect(verifiedStudyPrimarySourceUrl(unresolved)).toBe("");
   });
 
   it("rejects missing field provenance and unresolved identities", () => {
