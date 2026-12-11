@@ -233,6 +233,46 @@ describe("Saved PubMed records", () => {
     });
   });
 
+  it("does not recover a legacy DOI identity from an unsafe resolver URL", () => {
+    const base = {
+      pmid: null,
+      title: "Legacy DOI row",
+      authors: "Smith AB",
+      journal: "Journal",
+      publication_year: "2024",
+      abstract: null,
+      notes: null,
+    };
+    for (const url of [
+      "http://doi.org/10.1000/example",
+      "https://doi.org.evil.example/10.1000/example",
+      "https://user:pass@doi.org/10.1000/example",
+      "https://doi.org:8443/10.1000/example",
+      "https://doi.org/10.1000/example?redirect=https://evil.example",
+      "https://doi.org/10.1000/example#fragment",
+      "https://doi.org/not-a-doi",
+    ]) {
+      const restored = decodeStudy({ ...base, url });
+      expect(restored.pmid).toBe("");
+      expect(restored.doi).toBe("");
+    }
+  });
+
+  it("recovers a legacy DOI identity only from an exact HTTPS DOI resolver URL", () => {
+    const restored = decodeStudy({
+      pmid: null,
+      title: "Legacy DOI row",
+      authors: "Smith AB",
+      journal: "Journal",
+      publication_year: "2024",
+      abstract: null,
+      notes: null,
+      url: "https://doi.org/10.1000/example",
+    });
+    expect(restored.pmid).toBe("DOI:10.1000/example");
+    expect(restored.doi).toBe("10.1000/example");
+  });
+
   it("preserves validated provider and abstract provenance in saved study JSON", () => {
     const sourceReferences = [
       { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
