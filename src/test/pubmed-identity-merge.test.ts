@@ -560,6 +560,16 @@ describe("publication identity merging", () => {
     expect(merged[0]?.metadataSources).toEqual(expect.arrayContaining(["PubMed", "Crossref", "Europe PMC"]));
   });
 
+  it("does not copy an unverified DOI into a PMID-matched record", () => {
+    const verifiedPmid = record("123", "", "PubMed");
+    const { sourceReferences: _references, ...orphanDoi } = record("123", "10.1000/orphan", "OpenAlex");
+    const merged = mergeStudiesByIdentity([verifiedPmid, orphanDoi]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.pmid).toBe("123");
+    expect(merged[0]?.doi).toBe("");
+    expect(merged[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi")).toBe(false);
+  });
+
   it("preserves and deduplicates original provider references across merged records", () => {
     const pubmed = {
       ...record("123", "10.1000/source", "PubMed"),
