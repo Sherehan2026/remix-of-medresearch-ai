@@ -703,8 +703,8 @@ export function applyCrossrefWorkMetadata(
   if (!study.pages && pages) { study.pages = pages; enriched = true; }
   if (!study.journalFull && journal) { study.journalFull = journal; enriched = true; }
   if (!study.journal && study.journalFull) {
+    // This copies a value already present on the study; it is not a Crossref enrichment.
     study.journal = study.journalFull;
-    if (journal) enriched = true;
   }
   if (!study.year && year) { study.year = year; enriched = true; }
   if (enriched) {
