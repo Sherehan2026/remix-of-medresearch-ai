@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
-import { formatPublicationTypeLabel, studyIdentifierLabel, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
+import { formatPublicationTypeLabel, studyIdentifierLabel, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type Study, type StudyField } from "@/lib/pubmed";
 import { toggleSaved, useSaved } from "@/lib/library";
 import { Button } from "@/components/ui/button";
 
@@ -14,6 +14,30 @@ export function StudyCard({ s }: { s: Study }) {
   const authors = s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
   const abstractSourceUrl = verifiedStudyAbstractSourceUrl(s);
   const originalSourceUrl = verifiedStudyPrimarySourceUrl(s);
+  const fieldLabels: Partial<Record<StudyField, string>> = {
+    title: "Title",
+    authors: "Authors",
+    journal: "Journal",
+    journalFull: "Full journal name",
+    year: "Publication year",
+    volume: "Volume",
+    issue: "Issue",
+    pages: "Pages",
+    doi: "DOI",
+    pubTypes: "Publication type",
+  };
+  const populatedFields: StudyField[] = [
+    ...(s.title ? ["title" as const] : []),
+    ...(s.authors.length ? ["authors" as const] : []),
+    ...(s.journal ? ["journal" as const] : []),
+    ...(s.journalFull && s.journalFull !== s.journal ? ["journalFull" as const] : []),
+    ...(s.year ? ["year" as const] : []),
+    ...(s.volume ? ["volume" as const] : []),
+    ...(s.issue ? ["issue" as const] : []),
+    ...(s.pages ? ["pages" as const] : []),
+    ...(s.doi ? ["doi" as const] : []),
+    ...(s.pubTypes.length ? ["pubTypes" as const] : []),
+  ];
   return (
     <article className="rounded-lg border bg-card p-4 md:p-5">
       <div className="flex gap-3">
@@ -26,6 +50,27 @@ export function StudyCard({ s }: { s: Study }) {
       <p className="mt-1 text-sm text-muted-foreground">{authors || "No authors listed"}</p>
       {s.identityStatus === "unresolved" && <p role="status" className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Unresolved identity conflict: this provider record is preserved for review and is not linked to a verified PMID publication.</p>}
       <div className="mt-2" aria-label="Metadata contributing records"><p className="mb-1 text-xs text-muted-foreground">Records contributing metadata (not field-by-field attribution):</p><div className="flex flex-wrap gap-1">{(s.metadataSources ?? [s.source ?? "PubMed"]).map((source) => <span key={source} className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{source}</span>)}</div></div>
+      <div className="mt-2 rounded-md border p-3 text-xs" aria-label="Field-level source attribution">
+        <p className="mb-2 font-medium">Bibliographic field sources</p>
+        <ul className="space-y-1">
+          {populatedFields.map((field) => {
+            const reference = s.fieldSources?.[field];
+            const sourceUrl = verifiedSourceRecordUrl(reference);
+            return (
+              <li key={field} className="flex flex-wrap gap-x-1">
+                <span className="text-muted-foreground">{fieldLabels[field]}:</span>
+                {reference && sourceUrl ? (
+                  <a className="font-medium text-accent underline" href={sourceUrl} target="_blank" rel="noreferrer">
+                    {reference.provider} · {reference.identifierType.toUpperCase()}: {reference.identifier}
+                  </a>
+                ) : (
+                  <span role="note" className="text-amber-700 dark:text-amber-300">Source attribution unavailable — verify against the original record.</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
       {s.abstract.length > 0 && (
         s.abstractSource ? (
           <p className="mt-2 text-xs text-muted-foreground">
