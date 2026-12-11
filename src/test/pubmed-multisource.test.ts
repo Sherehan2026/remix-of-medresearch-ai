@@ -93,6 +93,20 @@ describe("Crossref record provenance validation", () => {
     })).toBe("");
   });
 
+
+  it.each([
+    ["PubMed", "pmid"],
+    ["Europe PMC", "europepmc"],
+    ["OpenAlex", "openalex"],
+  ] as const)("does not treat a DOI resolver as a %s source record", (provider, identifierType) => {
+    expect(verifiedSourceRecordUrl({
+      provider,
+      identifierType: "doi",
+      identifier: "10.1000/provenance-check",
+      recordUrl: "https://doi.org/10.1000/provenance-check",
+    })).toBe("");
+  });
+
   it("accepts the matching Crossref API work record", () => {
     expect(verifiedSourceRecordUrl({
       provider: "Crossref",
