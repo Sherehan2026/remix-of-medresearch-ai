@@ -9,7 +9,7 @@ const study: Study = {
   journal: "J Test", journalFull: "Journal of Tests", year: "2024", volume: "12", issue: "3",
   pages: "45-52", doi: "10.1000/example", abstract: [], pubTypes: [],
   sourceUrl: "https://doi.org/10.1000/example",
-  sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: "10.1000/example", recordUrl: "https://doi.org/10.1000/example" }],
+  sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: "10.1000/example", recordUrl: "https://api.crossref.org/works/10.1000%2Fexample" }],
 };
 
 describe("citation export", () => {
@@ -53,7 +53,7 @@ describe("citation export", () => {
       sourceReferences: [
         { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
         { provider: "OpenAlex", identifierType: "openalex", identifier: "https://openalex.org/W1234567890", recordUrl: "https://openalex.org/W1234567890" },
-        { provider: "Crossref", identifierType: "doi", identifier: "10.1000/example", recordUrl: "https://doi.org/10.1000/example" },
+        { provider: "Crossref", identifierType: "doi", identifier: "10.1000/example", recordUrl: "https://api.crossref.org/works/10.1000%2Fexample" },
       ],
     };
     const ris = toRis([linked]);
@@ -63,9 +63,9 @@ describe("citation export", () => {
     expect(ris).toContain("N1  - Source record: Crossref:doi:10.1000/example");
     expect(ris).toContain("N1  - Source record URL: PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/");
     expect(ris).toContain("N1  - Source record URL: OpenAlex: https://openalex.org/W1234567890");
-    expect(ris).toContain("N1  - Source record URL: Crossref: https://doi.org/10.1000/example");
+    expect(ris).toContain("N1  - Source record URL: Crossref: https://api.crossref.org/works/10.1000%2Fexample");
     expect(bib).toContain("Source records: PubMed:pmid:123456; OpenAlex:openalex:https://openalex.org/W1234567890; Crossref:doi:10.1000/example");
-    expect(bib).toContain("Source record URLs: PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/; OpenAlex: https://openalex.org/W1234567890; Crossref: https://doi.org/10.1000/example");
+    expect(bib).toContain("Source record URLs: PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/; OpenAlex: https://openalex.org/W1234567890; Crossref: https://api.crossref.org/works/10.1000%2Fexample");
   });
 
   it("preserves PMCID and non-DOI source identifiers in BibTeX", () => {
