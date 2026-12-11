@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { verifiedSourceRecordUrl, verifiedStudyDoiUrl, type SourceReference, type Study } from "@/lib/pubmed";
+import { verifiedSourceRecordUrl, verifiedStudyDoiUrl, verifiedStudyFieldSourceUrl, type SourceReference, type Study } from "@/lib/pubmed";
 
 describe("verified source record URLs", () => {
   it("accepts an exact PubMed PMID record URL", () => {
@@ -178,5 +178,39 @@ describe("verified study DOI links", () => {
 
   it("rejects malformed DOI values even when an unrelated source reference exists", () => {
     expect(verifiedStudyDoiUrl({ ...base, doi: "not-a-doi" })).toBe("");
+  });
+});
+
+
+describe("verified study field source links", () => {
+  const reference: SourceReference = {
+    provider: "PubMed", identifierType: "pmid", identifier: "123456",
+    recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+  };
+  const study: Study = {
+    pmid: "123456", title: "Verified field fixture", authors: ["Smith AB"], journal: "", journalFull: "",
+    year: "2024", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [],
+    sourceReferences: [reference],
+    fieldSources: { title: reference, year: reference },
+  };
+
+  it("returns a source only when field provenance matches a verified record on the study", () => {
+    expect(verifiedStudyFieldSourceUrl(study, "title")).toBe(reference.recordUrl);
+    expect(verifiedStudyFieldSourceUrl(study, "year")).toBe(reference.recordUrl);
+  });
+
+  it("rejects field provenance absent from the study source references", () => {
+    const other: SourceReference = { ...reference, identifier: "654321", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/654321/" };
+    expect(verifiedStudyFieldSourceUrl({ ...study, fieldSources: { title: other } }, "title")).toBe("");
+  });
+
+  it("rejects field sources whose bibliographic value is empty", () => {
+    expect(verifiedStudyFieldSourceUrl({ ...study, title: "" }, "title")).toBe("");
+    expect(verifiedStudyFieldSourceUrl({ ...study, year: "" }, "year")).toBe("");
+  });
+
+  it("rejects missing field provenance and unresolved identities", () => {
+    expect(verifiedStudyFieldSourceUrl({ ...study, fieldSources: {} }, "title")).toBe("");
+    expect(verifiedStudyFieldSourceUrl({ ...study, identityStatus: "unresolved" }, "title")).toBe("");
   });
 });
