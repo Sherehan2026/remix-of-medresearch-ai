@@ -1257,15 +1257,18 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   }
   const conflictingDoisByPmcid = new Map<string, Set<string>>();
   for (const record of records) {
-    const id = record.pmid.trim();
-    if (!/^PMCID:/i.test(id)) continue;
-    const pmcid = normalizedPmcid(id.slice(6));
-    if (!/^PMC[1-9]\d*$/i.test(pmcid)) continue;
     const doi = normalizedDoi(record.doi);
     if (!hasVerifiedDoiReference(record, doi)) continue;
-    const values = conflictingDoisByPmcid.get(pmcid) ?? new Set<string>();
-    values.add(doi);
-    conflictingDoisByPmcid.set(pmcid, values);
+    // PMCID may be a secondary alias on a PMID- or DOI-led record. Inspect
+    // every independently verified PMCID reference, not only PMCID-primary
+    // records, or a shared PMCID could merge two DOI-led records silently.
+    for (const key of studyIdentityKeys(record)) {
+      if (!key.startsWith("pmcid:")) continue;
+      const pmcid = key.slice("pmcid:".length);
+      const values = conflictingDoisByPmcid.get(pmcid) ?? new Set<string>();
+      values.add(doi);
+      conflictingDoisByPmcid.set(pmcid, values);
+    }
   }
   const conflictingDoiAliases = new Set<string>();
   // A DOI shared by distinct verified PMIDs is globally ambiguous. It must
@@ -1314,8 +1317,11 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
   }
   // A PMCID is a stable publication identifier too. If records for the
   // same PMCID disagree on DOI, quarantine every candidate DOI alias.
-  for (const values of conflictingDoisByPmcid.values()) {
+  for (const [pmcid, values] of conflictingDoisByPmcid) {
     if (values.size > 1) {
+      // Quarantine the PMCID bridge as well as every conflicting DOI. This
+      // prevents DOI-led records from merging through a PMCID alias.
+      ambiguousAliases.add("pmcid:" + pmcid);
       for (const doi of values) ambiguousAliases.add("doi:" + doi);
     }
   }
