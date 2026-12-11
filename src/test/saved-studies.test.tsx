@@ -467,7 +467,7 @@ describe("Saved PubMed records", () => {
       publication_year: null, abstract: null, notes: null, url: "https://doi.org/not-a-doi",
     });
     expect(recovered.pmid).toBe("");
-    expect(recovered.doi).toBe("not-a-doi");
+    expect(recovered.doi).toBe("");
   });
 
   it("does not recover zero-valued PMID or PMCID identifiers from legacy URLs", () => {
