@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { verifiedSourceRecordUrl, verifiedStudyDoiUrl, type Study } from "./pubmed";
+import { verifiedSourceRecordUrl, verifiedStudyDoiUrl, type Study, type StudyField } from "./pubmed";
 
 const listeners = new Set<() => void>();
 let cache: Study[] = [];
@@ -137,11 +137,28 @@ function sanitizeSavedProvenance(study: Study): Study {
     && study.abstract.some((part) => part.text.trim())
     ? study.abstractSource
     : undefined;
-  const { sourceReferences: _savedReferences, abstractSource: _savedAbstractSource, ...base } = study;
+  const allowedFields: StudyField[] = ["title", "authors", "journal", "journalFull", "year", "volume", "issue", "pages", "doi", "pubTypes"];
+  const fieldSources = Object.fromEntries(
+    Object.entries(study.fieldSources ?? {}).filter(([field, reference]) =>
+      allowedFields.includes(field as StudyField)
+      && Boolean(reference && verifiedSourceRecordUrl(reference))
+      && sourceReferences.some((candidate) =>
+        candidate.provider === reference?.provider
+        && candidate.identifierType === reference?.identifierType
+        && candidate.identifier === reference?.identifier
+        && candidate.recordUrl === reference?.recordUrl
+      )
+      && (Array.isArray(study[field as StudyField])
+        ? (study[field as StudyField] as string[]).length > 0
+        : typeof study[field as StudyField] === "string" && Boolean((study[field as StudyField] as string).trim()))
+    )
+  ) as NonNullable<Study["fieldSources"]>;
+  const { sourceReferences: _savedReferences, abstractSource: _savedAbstractSource, fieldSources: _savedFieldSources, ...base } = study;
   return {
     ...base,
     ...(sourceReferences.length ? { sourceReferences } : {}),
     ...(abstractSource ? { abstractSource } : {}),
+    ...(Object.keys(fieldSources).length ? { fieldSources } : {}),
   };
 }
 
