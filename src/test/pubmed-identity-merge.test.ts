@@ -989,6 +989,16 @@ describe("publication identity merging", () => {
     expect(merged).toHaveLength(2);
   });
 
+  it("does not extract PMCID identifiers from untrusted or non-HTTPS URLs", () => {
+    const merged = mergeStudiesByIdentity([
+      record("PMCID:https://evil.example/pmc/articles/PMC123456", "", "OpenAlex"),
+      record("PMCID:http://www.ncbi.nlm.nih.gov/pmc/articles/PMC123456", "", "OpenAlex"),
+      record("PMCID:https://www.ncbi.nlm.nih.gov/other/PMC123456", "", "OpenAlex"),
+      record("PMCID:PMC123456", "", "Europe PMC"),
+    ]);
+    expect(merged).toHaveLength(4);
+  });
+
   it("does not merge malformed DOI identifiers after URL-prefix normalization", () => {
     const merged = mergeStudiesByIdentity([
       record("DOI:https://doi.org/not-a-valid-doi", "", "Crossref"),
