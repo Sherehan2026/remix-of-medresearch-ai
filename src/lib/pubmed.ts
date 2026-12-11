@@ -584,15 +584,74 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
   };
 }
 
+function parseProviderCount(value: unknown, provider: string): number {
+  const count = typeof value === "number"
+    ? value
+    : typeof value === "string" && /^\\d+$/.test(value) ? Number(value) : Number.NaN;
+  if (!Number.isSafeInteger(count) || count < 0) {
+    throw new Error(`${provider} returned an invalid result count.`);
+  }
+  return count;
+}
+
+export function normalizeEuropePmcSearchResponse(payload: unknown): { records: EuropePmcRecord[]; total: number } {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("Europe PMC returned an invalid search response.");
+  }
+  const data = payload as { resultList?: unknown; hitCount?: unknown };
+  if (!data.resultList || typeof data.resultList !== "object" || Array.isArray(data.resultList)) {
+    throw new Error("Europe PMC returned an invalid result list.");
+  }
+  const rawRecords = (data.resultList as { result?: unknown }).result;
+  if (!Array.isArray(rawRecords) || rawRecords.some((record) => !record || typeof record !== "object" || Array.isArray(record))) {
+    throw new Error("Europe PMC returned an invalid record collection.");
+  }
+  return { records: rawRecords as EuropePmcRecord[], total: parseProviderCount(data.hitCount, "Europe PMC") };
+}
+
+export function normalizeOpenAlexSearchResponse(payload: unknown): { records: OpenAlexRecord[]; total: number } {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("OpenAlex returned an invalid search response.");
+  }
+  const data = payload as { results?: unknown; meta?: unknown };
+  if (!Array.isArray(data.results) || data.results.some((record) => !record || typeof record !== "object" || Array.isArray(record))) {
+    throw new Error("OpenAlex returned an invalid result collection.");
+  }
+  if (!data.meta || typeof data.meta !== "object" || Array.isArray(data.meta)) {
+    throw new Error("OpenAlex returned invalid result metadata.");
+  }
+  return {
+    records: data.results as OpenAlexRecord[],
+    total: parseProviderCount((data.meta as { count?: unknown }).count, "OpenAlex"),
+  };
+}
+
+export function normalizeCrossrefSearchResponse(payload: unknown): { records: CrossrefRecord[]; total: number } {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("Crossref returned an invalid search response.");
+  }
+  const message = (payload as { message?: unknown }).message;
+  if (!message || typeof message !== "object" || Array.isArray(message)) {
+    throw new Error("Crossref returned an invalid message envelope.");
+  }
+  const data = message as { items?: unknown; "total-results"?: unknown };
+  if (!Array.isArray(data.items) || data.items.some((record) => !record || typeof record !== "object" || Array.isArray(record))) {
+    throw new Error("Crossref returned an invalid work collection.");
+  }
+  return {
+    records: data.items as CrossrefRecord[],
+    total: parseProviderCount(data["total-results"], "Crossref"),
+  };
+}
+
 async function searchEuropePmc(term: string, start: number, max: number, signal?: AbortSignal) {
   const q = new URLSearchParams({ query: plainSearchTerm(term), format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
   const res = await fetchEuropePmcWithRetry(`${EUROPE_PMC}/search?${q}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
-  const data = (await res.json()) as { resultList?: { result?: EuropePmcRecord[] }; hitCount?: number };
-  const rawRecords: EuropePmcRecord[] = data.resultList?.result ?? [];
+  const { records: rawRecords, total } = normalizeEuropePmcSearchResponse(await res.json());
   const mapped = rawRecords.map(mapEuropePmcRecord);
   const studies = mapped.filter((study): study is Study => study !== null);
-  return { total: Number(data?.hitCount ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
+  return { total, fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
 }
 
 async function searchCrossref(term: string, start: number, max: number, signal?: AbortSignal) {
@@ -604,8 +663,7 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
   });
   const res = await fetchWithTimeout(`${CROSSREF}?${q}`, { headers: { Accept: "application/json" }, ...(signal ? { signal } : {}) });
   if (!res.ok) throw new Error(`Crossref search failed (HTTP ${res.status}).`);
-  const data = (await res.json()) as { message?: { items?: CrossrefRecord[]; "total-results"?: number } };
-  const rawRecords: CrossrefRecord[] = Array.isArray(data.message?.items) ? data.message.items : [];
+  const { records: rawRecords, total } = normalizeCrossrefSearchResponse(await res.json());
   const safeCrossrefText = (value: unknown): string =>
     (typeof value === "string" || typeof value === "number")
       ? (() => { const normalized = String(value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(); return normalized.length <= 120 ? normalized : ""; })()
@@ -648,7 +706,7 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
         ...(abstract ? { abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: doi, recordUrl: CROSSREF + "/" + encodeURIComponent(doi) } } : {}),
       };
     });
-  return { total: Number(data?.message?.["total-results"] ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
+  return { total, fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
 }
 
 /**
@@ -742,11 +800,10 @@ async function searchOpenAlex(term: string, start: number, max: number, signal?:
     select: "id,doi,title,publication_year,authorships,primary_location,ids,biblio,abstract_inverted_index,type" });
   const res = await fetchWithTimeout(`${OPENALEX}?${q}`, { headers: { Accept: "application/json" }, ...(signal ? { signal } : {}) });
   if (!res.ok) throw new Error(`OpenAlex search failed (HTTP ${res.status}).`);
-  const data = (await res.json()) as { results?: OpenAlexRecord[]; meta?: { count?: number } };
-  const rawRecords: OpenAlexRecord[] = data.results ?? [];
+  const { records: rawRecords, total } = normalizeOpenAlexSearchResponse(await res.json());
   const mapped = rawRecords.map(mapOpenAlexRecord);
   const studies = mapped.filter((study): study is Study => study !== null);
-  return { total: Number(data?.meta?.count ?? 0), fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
+  return { total, fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
 }
 
 /** Accept Crossref enrichment only when both the requested DOI and publication title match. */
