@@ -486,6 +486,27 @@ describe("Saved PubMed records", () => {
     expect(zeroPmcRow.pmid).toBe("");
   });
 
+  it("rejects non-canonical or unsafe legacy PubMed and PMC source URLs", () => {
+    const invalidUrls = [
+      "http://pubmed.ncbi.nlm.nih.gov/123456/",
+      "https://user:pass@pubmed.ncbi.nlm.nih.gov/123456/",
+      "https://pubmed.ncbi.nlm.nih.gov:8443/123456/",
+      "https://pubmed.ncbi.nlm.nih.gov/123456/?tracking=1",
+      "https://pubmed.ncbi.nlm.nih.gov/123456/#abstract",
+      "https://pubmed.ncbi.nlm.nih.gov.evil.example/123456/",
+      "https://www.ncbi.nlm.nih.gov/other/path/PMC7654321/",
+      "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7654321/?tracking=1",
+      "http://www.ncbi.nlm.nih.gov/pmc/articles/PMC7654321/",
+    ];
+    for (const url of invalidUrls) {
+      const recovered = decodeStudy({
+        pmid: null, title: "Untrusted legacy URL", authors: null, journal: null,
+        publication_year: null, abstract: null, notes: null, url,
+      });
+      expect(recovered.pmid).toBe("");
+    }
+  });
+
   it("recovers stable identifiers for legacy rows with a null PMID", () => {
     const doiRow = decodeStudy({
       pmid: null, title: "Legacy DOI row", authors: "Smith AB", journal: "Journal",
