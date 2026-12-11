@@ -41,3 +41,9 @@ export function getProviderResponseStatus(
   // indicate validation/parsing loss. Deduplication happens later and is not counted here.
   return fetchedRecords < expectedInWindow || acceptedRecords < fetchedRecords ? "partial" : "ok";
 }
+
+
+/** True only when the provider reports raw records beyond the fetched response window. */
+export function providerHasMoreResults(reportedTotal: number, fetchedRecords: number): boolean {
+  return reportedTotal > fetchedRecords;
+}

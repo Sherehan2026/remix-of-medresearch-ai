@@ -1,4 +1,4 @@
-import { getCrossrefEnrichmentStatus, getProviderResponseStatus } from "./search-status";
+import { getCrossrefEnrichmentStatus, getProviderResponseStatus, providerHasMoreResults } from "./search-status";
 import { MAX_UNIFIED_SEARCH_WINDOW, paginateUnifiedStudyWindow } from "./unified-pagination";
 
 // Multi-source literature search: PubMed, Europe PMC and OpenAlex, with supplementary discovery and DOI metadata enrichment from Crossref.
@@ -1694,9 +1694,9 @@ export async function searchStudies(term: string, start = 0, max = 10, signal?: 
   const sourceWindowMayHaveMore = Boolean(
     (pubmed.total > pubmed.ids.length)
     || (missingPubMedDetails > 0)
-    || (europeResult && europeResult.total > europeResult.studies.length)
-    || (openAlexResult && openAlexResult.total > openAlexResult.studies.length)
-    || (crossrefResult && crossrefResult.total > crossrefResult.studies.length),
+    || (europeResult && providerHasMoreResults(europeResult.total, europeResult.fetchedRecords))
+    || (openAlexResult && providerHasMoreResults(openAlexResult.total, openAlexResult.fetchedRecords))
+    || (crossrefResult && providerHasMoreResults(crossrefResult.total, crossrefResult.fetchedRecords)),
   );
   const pageResult = paginateUnifiedStudyWindow(
     sourceWindows,

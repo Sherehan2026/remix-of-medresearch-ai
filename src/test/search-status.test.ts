@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areAllSearchProvidersUnavailable, getCrossrefEnrichmentStatus, getSearchProviderStatusLabel, getProviderResponseStatus, type SearchProviderStatus } from "@/lib/search-status";
+import { areAllSearchProvidersUnavailable, getCrossrefEnrichmentStatus, getSearchProviderStatusLabel, getProviderResponseStatus, providerHasMoreResults, type SearchProviderStatus } from "@/lib/search-status";
 
 const healthy: SearchProviderStatus = {
   pubmed: "ok",
@@ -62,6 +62,32 @@ describe("provider response completeness", () => {
 
   it("keeps a successful zero-result response as available", () => {
     expect(getProviderResponseStatus(true, 0, 0, 0, 100)).toBe("ok");
+  });
+});
+
+describe("provider result-window boundaries", () => {
+  it("reports more results only when the provider total exceeds raw records fetched", () => {
+    expect(providerHasMoreResults(101, 100)).toBe(true);
+    expect(providerHasMoreResults(100, 100)).toBe(false);
+    expect(providerHasMoreResults(7, 7)).toBe(false);
+    expect(providerHasMoreResults(0, 0)).toBe(false);
+  });
+
+  it("does not mistake rejected records for unfetched records", () => {
+    const fetchedRecords = 100;
+    const acceptedRecords = 90;
+    const reportedTotal = 100;
+
+    expect(acceptedRecords).toBeLessThan(fetchedRecords);
+    expect(providerHasMoreResults(reportedTotal, fetchedRecords)).toBe(false);
+    expect(getProviderResponseStatus(true, fetchedRecords, acceptedRecords, reportedTotal, 100)).toBe("partial");
+  });
+
+  it("still reports an incomplete raw window when records remain beyond the fetch limit", () => {
+    const fetchedRecords = 100;
+    const reportedTotal = 140;
+
+    expect(providerHasMoreResults(reportedTotal, fetchedRecords)).toBe(true);
   });
 });
 
