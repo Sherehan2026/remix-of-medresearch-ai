@@ -542,7 +542,7 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
     // Crossref JSON is external input: reject malformed titles rather than stringify objects as publication titles.
     .filter((r) => hasValidCrossrefWorkIdentity(r) && Array.isArray(r.title) && typeof r.title[0] === "string" && Boolean(r.title[0].trim()))
     .map((r) => {
-      const doi = normalizedDoi(r.DOI);
+      const doi = normalizedDoi(r.DOI ?? "");
       const authors = (Array.isArray(r.author) ? r.author : []).flatMap((author) => {
         if (!author || typeof author !== "object") return [];
         const family = safeCrossrefText(author.family);
@@ -554,7 +554,7 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
       const journal = Array.isArray(r["container-title"]) ? safeCrossrefText(r["container-title"][0]) : "";
       const page = safeCrossrefText(r.page) || safeCrossrefText(r["article-number"]);
       return {
-        pmid: "DOI:" + doi, title: r.title![0].trim(), authors,
+        pmid: "DOI:" + doi, title: typeof r.title?.[0] === "string" ? r.title[0].trim() : "", authors,
         journal, journalFull: journal,
         year: normalizeCrossrefPublicationYear(
           r.published?.["date-parts"]?.[0]?.[0],
