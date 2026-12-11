@@ -512,6 +512,10 @@ describe("Crossref enrichment identity validation", () => {
     expect(isMatchingCrossrefWork(study, { title: "A Reliable Clinical Study" })).toBe(false);
     expect(isMatchingCrossrefWork(study, { DOI: "10.1000/ABC" })).toBe(false);
     expect(isMatchingCrossrefWork(study, { DOI: "", title: "A Reliable Clinical Study" })).toBe(false);
+    expect(isMatchingCrossrefWork(
+      { ...study, doi: "not-a-doi" },
+      { DOI: "not-a-doi", title: "A Reliable Clinical Study" },
+    )).toBe(false);
   });
 });
 
