@@ -95,11 +95,11 @@ describe("verified source record URLs", () => {
   });
 
   it("rejects provider and identifier-type mismatches", () => {
-    // PubMed may supply a DOI as metadata; its resolver is valid only for the exact DOI.
+    // A DOI resolver identifies the work but does not prove that the record came from PubMed.
     expect(verifiedSourceRecordUrl({
       provider: "PubMed", identifierType: "doi", identifier: "10.1000/example",
       recordUrl: "https://doi.org/10.1000/example",
-    })).toBe("https://doi.org/10.1000/example");
+    })).toBe("");
     expect(verifiedSourceRecordUrl({
       provider: "PubMed", identifierType: "doi", identifier: "10.1000/example",
       recordUrl: "https://doi.org/10.1000/another",
