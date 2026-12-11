@@ -589,7 +589,7 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
 function parseProviderCount(value: unknown, provider: string): number {
   const count = typeof value === "number"
     ? value
-    : typeof value === "string" && /^\\d+$/.test(value) ? Number(value) : Number.NaN;
+    : typeof value === "string" && /^\d+$/.test(value) ? Number(value) : Number.NaN;
   if (!Number.isSafeInteger(count) || count < 0) {
     throw new Error(`${provider} returned an invalid result count.`);
   }
@@ -1117,11 +1117,11 @@ function studyIdentityKeys(study: Study): string[] {
       continue;
     }
     if (!verifiedSourceRecordUrl(reference)) continue;
-    if (reference.identifierType === "pmid" && /^[1-9]\\d*$/.test(reference.identifier.trim())) {
+    if (reference.identifierType === "pmid" && /^[1-9]\d*$/.test(reference.identifier.trim())) {
       keys.push("pmid:" + reference.identifier.trim());
     } else if (reference.identifierType === "pmcid") {
       const pmcid = normalizedPmcid(reference.identifier);
-      if (/^PMC[1-9]\\d*$/.test(pmcid)) keys.push("pmcid:" + pmcid);
+      if (/^PMC[1-9]\d*$/.test(pmcid)) keys.push("pmcid:" + pmcid);
     }
   }
   return [...new Set(keys)];
@@ -1139,7 +1139,7 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
       const values = value.map((item) => String(item).trim().toLocaleLowerCase());
       return (field === "pubTypes" ? values.sort() : values).join("|");
     }
-    return typeof value === "string" ? value.trim().replace(/\\s+/g, " ").toLocaleLowerCase() : "";
+    return typeof value === "string" ? value.trim().replace(/\s+/g, " ").toLocaleLowerCase() : "";
   };
   const conflicts = new Set(target.metadataConflicts ?? []);
   for (const field of incoming.metadataConflicts ?? []) conflicts.add(field);
