@@ -31,17 +31,17 @@ describe("verified source record URLs", () => {
     expect(verifiedSourceRecordUrl({ ...med, recordUrl: "https://europepmc.org/article/MED/999" })).toBe("");
   });
 
-  it("accepts DOI resolver and Crossref API URLs only for the exact DOI", () => {
+  it("accepts Crossref API record URLs only for the exact DOI, not DOI resolver URLs", () => {
     const doi: SourceReference = {
       provider: "Crossref", identifierType: "doi", identifier: "10.1000/example",
       recordUrl: "https://doi.org/10.1000/example",
     };
-    expect(verifiedSourceRecordUrl(doi)).toBe(doi.recordUrl);
+    expect(verifiedSourceRecordUrl(doi)).toBe("");
     expect(verifiedSourceRecordUrl({
       ...doi, recordUrl: "https://api.crossref.org/works/10.1000/example",
     })).toBe("https://api.crossref.org/works/10.1000/example");
     expect(verifiedSourceRecordUrl({
-      ...doi, recordUrl: "https://doi.org/10.1000/another",
+      ...doi, recordUrl: "https://api.crossref.org/works/10.1000/another",
     })).toBe("");
   });
 
