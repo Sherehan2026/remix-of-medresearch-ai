@@ -32,6 +32,11 @@ describe("Crossref enrichment availability", () => {
   it("reports complete success when every attempted DOI lookup succeeds", () => {
     expect(getCrossrefEnrichmentStatus(4, 4)).toBe("ok");
   });
+
+  it("reports a successful verified lookup even when it adds no new metadata", () => {
+    // The success count represents verified DOI+title lookup, not field mutation.
+    expect(getCrossrefEnrichmentStatus(1, 1)).toBe("ok");
+  });
 });
 
 describe("provider response completeness", () => {
