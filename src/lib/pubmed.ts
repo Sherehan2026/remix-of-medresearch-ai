@@ -39,7 +39,33 @@ export type Study = {
   abstractSource?: SourceReference;
   /** Provider record retained separately because its DOI conflicts with a verified PMID association. */
   identityStatus?: "unresolved";
+  /** Exact provider record responsible for each populated bibliographic field. */
+  fieldSources?: Partial<Record<StudyField, SourceReference>>;
 };
+
+export type StudyField = "title" | "authors" | "journal" | "journalFull" | "year" | "volume" | "issue" | "pages" | "doi" | "pubTypes";
+
+const FIELD_SOURCE_PRIORITY: Record<SourceProvider, SourceIdentifierType[]> = {
+  PubMed: ["pmid", "doi"],
+  "Europe PMC": ["europepmc", "pmid", "pmcid", "doi"],
+  OpenAlex: ["openalex", "pmid", "pmcid", "doi"],
+  Crossref: ["doi"],
+};
+
+function buildFieldSources(
+  references: SourceReference[],
+  provider: SourceProvider,
+  fields: StudyField[],
+): Partial<Record<StudyField, SourceReference>> {
+  const sourceReference = FIELD_SOURCE_PRIORITY[provider]
+    .map((identifierType) => references.find((reference) =>
+      reference.provider === provider && reference.identifierType === identifierType
+      && Boolean(verifiedSourceRecordUrl(reference))
+    ))
+    .find((reference): reference is SourceReference => Boolean(reference));
+  if (!sourceReference) return {};
+  return Object.fromEntries(fields.map((field) => [field, { ...sourceReference }])) as Partial<Record<StudyField, SourceReference>>;
+}
 
 
 const SOURCE_RECORD_HOSTS: Record<SourceProvider, Partial<Record<SourceIdentifierType, readonly string[]>>> = {
@@ -945,13 +971,24 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   }
   target.sourceReferences = mergeSourceReferences(target.sourceReferences, incoming.sourceReferences);
   if (!hasMatchingAbstractSource(target)) delete target.abstractSource;
-  if (!target.authors.length && incoming.authors.length) target.authors = incoming.authors;
-  if (!target.journal && incoming.journal) target.journal = incoming.journal;
-  if (!target.journalFull && incoming.journalFull) target.journalFull = incoming.journalFull;
-  if (!target.year && incoming.year) target.year = incoming.year;
-  if (!target.volume && incoming.volume) target.volume = incoming.volume;
-  if (!target.issue && incoming.issue) target.issue = incoming.issue;
-  if (!target.pages && incoming.pages) target.pages = incoming.pages;
+  const mergeField = (field: StudyField, isEmpty: (value: unknown) => boolean) => {
+    const targetValue = target[field];
+    const incomingValue = incoming[field];
+    if (!isEmpty(targetValue) || isEmpty(incomingValue)) return;
+    (target as unknown as Record<StudyField, unknown>)[field] = Array.isArray(incomingValue) ? [...incomingValue] : incomingValue;
+    const source = incoming.fieldSources?.[field];
+    if (source && verifiedSourceRecordUrl(source)) {
+      target.fieldSources = { ...(target.fieldSources ?? {}), [field]: { ...source } };
+    }
+  };
+  mergeField("authors", (value) => !Array.isArray(value) || value.length === 0);
+  mergeField("journal", (value) => typeof value !== "string" || !value.trim());
+  mergeField("journalFull", (value) => typeof value !== "string" || !value.trim());
+  mergeField("year", (value) => typeof value !== "string" || !value.trim());
+  mergeField("volume", (value) => typeof value !== "string" || !value.trim());
+  mergeField("issue", (value) => typeof value !== "string" || !value.trim());
+  mergeField("pages", (value) => typeof value !== "string" || !value.trim());
+  mergeField("pubTypes", (value) => !Array.isArray(value) || value.length === 0);
   if (!target.sourceUrl && incoming.sourceUrl) target.sourceUrl = incoming.sourceUrl;
   target.metadataSources = [...new Set([...(target.metadataSources ?? [target.source ?? "Unknown"]), ...(incoming.metadataSources ?? [incoming.source ?? "Unknown"])])];
   if (!/^[1-9]\d*$/.test(target.pmid) && /^[1-9]\d*$/.test(incoming.pmid)) target.pmid = incoming.pmid;
@@ -1067,6 +1104,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     pubTypes: [...record.pubTypes],
     ...(record.metadataSources ? { metadataSources: [...record.metadataSources] } : {}),
     ...(record.sourceReferences ? { sourceReferences: record.sourceReferences.map((reference) => ({ ...reference })) } : {}),
+    ...(record.fieldSources ? { fieldSources: Object.fromEntries(Object.entries(record.fieldSources).map(([field, reference]) => [field, reference ? { ...reference } : undefined])) as Study["fieldSources"] } : {}),
     ...(record.abstractSource ? { abstractSource: { ...record.abstractSource } } : {}),
   }));
 
