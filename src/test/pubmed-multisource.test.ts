@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyCrossrefWorkMetadata, interleaveStudiesBySource, searchStudies, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, interleaveStudiesBySource, mapEuropePmcRecord, searchStudies, verifiedSourceRecordUrl, verifiedStudyFieldSourceUrl, type Study } from "@/lib/pubmed";
 
 function study(id: string, source: NonNullable<Study["source"]>): Study {
   return {
@@ -7,6 +7,39 @@ function study(id: string, source: NonNullable<Study["source"]>): Study {
     volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [], source,
   };
 }
+
+describe("Europe PMC bibliographic field provenance", () => {
+  it("does not attribute fields to Europe PMC through a DOI resolver alone", () => {
+    const mapped = mapEuropePmcRecord({
+      title: "DOI-only Europe PMC record",
+      doi: "10.1000/doi-only-record",
+      journalTitle: "Example Journal",
+      firstPublicationDate: "2024-01-01",
+    });
+    expect(mapped).not.toBeNull();
+    expect(mapped?.fieldSources?.title).toBeUndefined();
+    expect(mapped && verifiedStudyFieldSourceUrl(mapped, "title")).toBe("");
+  });
+
+  it("uses the exact Europe PMC MED record when a PMID is available", () => {
+    const mapped = mapEuropePmcRecord({
+      source: "MED",
+      id: "123456",
+      pmid: "123456",
+      title: "Europe PMC record with PMID",
+      doi: "10.1000/with-pmid",
+    });
+    expect(mapped?.fieldSources?.title).toEqual({
+      provider: "Europe PMC",
+      identifierType: "europepmc",
+      identifier: "MED:123456",
+      recordUrl: "https://europepmc.org/article/MED/123456",
+    });
+    expect(mapped && verifiedStudyFieldSourceUrl(mapped, "title")).toBe(
+      "https://europepmc.org/article/MED/123456",
+    );
+  });
+});
 
 describe("Crossref metadata enrichment provenance", () => {
   it("records the exact Crossref work when missing metadata fields are enriched", () => {
