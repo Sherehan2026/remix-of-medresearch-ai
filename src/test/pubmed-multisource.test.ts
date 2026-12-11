@@ -72,6 +72,12 @@ describe("multi-source result ordering", () => {
       identifier: "10.1000/provenance-check",
       recordUrl: "https://api.crossref.org/works/10.1000%2Fprovenance-check",
     });
+    expect(crossrefStudy?.sourceReferences).toContainEqual({
+      provider: "Crossref",
+      identifierType: "doi",
+      identifier: "10.1000/provenance-check",
+      recordUrl: "https://api.crossref.org/works/10.1000%2Fprovenance-check",
+    });
   });
 
 });
