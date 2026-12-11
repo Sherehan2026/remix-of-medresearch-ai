@@ -145,7 +145,8 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
     const host = url.hostname.toLowerCase();
     if (!allowedHosts.includes(host)) return "";
 
-    return normalizedDoi(decodeURIComponent(url.pathname).replace(/^\/+/, "")) === normalizedDoi(doiValue);
+    const pathDoi = decodeURIComponent(url.pathname.startsWith("/") ? url.pathname.slice(1) : url.pathname);
+    return normalizedDoi(pathDoi) === normalizedDoi(doiValue);
     const identifier = reference.identifier.trim();
     switch (reference.identifierType) {
       case "pmid": {
