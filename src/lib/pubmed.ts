@@ -97,7 +97,7 @@ const SOURCE_RECORD_HOSTS: Record<SourceProvider, Partial<Record<SourceIdentifie
     doi: ["doi.org"],
     openalex: ["openalex.org", "api.openalex.org"],
   },
-  Crossref: { doi: ["doi.org", "api.crossref.org"] },
+  Crossref: { doi: ["api.crossref.org"] },
 };
 
 /** Return only HTTPS URLs whose host and record path match the supplied source identifier. */
