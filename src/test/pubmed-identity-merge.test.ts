@@ -1046,6 +1046,7 @@ describe("publication identity merging", () => {
       expect(verified, "verified records for " + order).toHaveLength(1);
       expect(verified[0]?.pmid).toBe("123");
       expect(verified[0]?.doi).toBe("");
+      expect(verified[0]?.metadataConflicts).toContain("doi");
       expect(verified[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi")).toBe(false);
       expect(verified[0]?.sourceUrl?.includes("doi.org")).toBe(false);
       expect(unresolved, "unresolved provider records for " + order).toHaveLength(2);
