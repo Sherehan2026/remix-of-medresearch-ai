@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { verifiedSourceRecordUrl, type Study } from "./pubmed";
+import { verifiedSourceRecordUrl, verifiedStudyDoiUrl, type Study } from "./pubmed";
 
 const listeners = new Set<() => void>();
 let cache: Study[] = [];
@@ -121,8 +121,11 @@ function recoverStableIdentifier(pmid: string | null | undefined, doi: string, s
 }
 
 function sanitizeSavedProvenance(study: Study): Study {
+  const hasVerifiedDoi = Boolean(verifiedStudyDoiUrl(study));
   const sourceReferences = (study.sourceReferences ?? []).filter((reference) =>
     Boolean(verifiedSourceRecordUrl(reference))
+    || (hasVerifiedDoi && reference.identifierType === "doi"
+      && reference.identifier.trim().toLowerCase() === study.doi.trim().toLowerCase())
   );
   const abstractSource = study.abstractSource
     && sourceReferences.some((reference) =>
