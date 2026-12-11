@@ -1072,6 +1072,18 @@ describe("OpenAlex publication type handling", () => {
   });
 });
 
+describe("DOI display provenance validation", () => {
+  it("does not expose a DOI label when the DOI has no verified provider reference", () => {
+    const { sourceReferences: _references, ...legacy } = record("123", "10.1000/unverified", "Crossref");
+    expect(verifiedStudyDoiUrl(legacy)).toBe("");
+  });
+
+  it("exposes a DOI resolver only when a provider record URL matches the DOI", () => {
+    const verified = record("123", "10.1000/verified", "Crossref");
+    expect(verifiedStudyDoiUrl(verified)).toBe("https://doi.org/10.1000/verified");
+  });
+});
+
 describe("abstract provenance link validation", () => {
   it("returns the abstract record URL only when it matches a verified source reference", () => {
     const valid = {
