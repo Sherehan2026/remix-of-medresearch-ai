@@ -101,9 +101,18 @@ function isStudyRecord(value: unknown): value is Study {
 }
 
 function recoverStableIdentifier(pmid: string | null | undefined, doi: string, sourceUrl: string): string {
-  if (pmid?.trim() && isStableStudyIdentifier(pmid)) return pmid.trim();
+  const storedIdentifier = pmid?.trim() ?? "";
   const normalizedDoi = doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "").replace(/^doi:/i, "");
-  if (/^10\.\d{4,9}\/\S+$/i.test(normalizedDoi)) return "DOI:" + normalizedDoi;
+  const hasValidDoi = /^10\.\d{4,9}\/\S+$/i.test(normalizedDoi);
+  if (storedIdentifier) {
+    if (/^DOI:/i.test(storedIdentifier)) {
+      const storedDoi = storedIdentifier.replace(/^DOI:/i, "");
+      if (!hasValidDoi || storedDoi.toLowerCase() !== normalizedDoi.toLowerCase()) return "";
+      return "DOI:" + normalizedDoi;
+    }
+    if (isStableStudyIdentifier(storedIdentifier)) return storedIdentifier;
+  }
+  if (hasValidDoi) return "DOI:" + normalizedDoi;
   try {
     const url = new URL(sourceUrl);
     if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash) return "";
