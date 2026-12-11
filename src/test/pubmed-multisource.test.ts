@@ -18,7 +18,7 @@ describe("PubMed ESearch response validation", () => {
   it("rejects a total smaller than the returned identifier page", () => {
     expect(() => normalizePubMedSearchResponse({
       esearchresult: { idlist: ["123", "456"], count: "1" },
-    })).toThrow("PubMed returned an invalid result count.");
+    })).toThrow("PubMed returned an inconsistent identifier list or result count.");
   });
 
   it("rejects duplicate valid identifiers even when the reported total is large enough", () => {
