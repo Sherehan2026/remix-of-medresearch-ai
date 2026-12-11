@@ -83,6 +83,26 @@ describe("external provider search response validation", () => {
   });
 });
 
+describe("Crossref record provenance validation", () => {
+  it("rejects a DOI resolver URL as proof of a Crossref source record", () => {
+    expect(verifiedSourceRecordUrl({
+      provider: "Crossref",
+      identifierType: "doi",
+      identifier: "10.1000/provenance-check",
+      recordUrl: "https://doi.org/10.1000/provenance-check",
+    })).toBe("");
+  });
+
+  it("accepts the matching Crossref API work record", () => {
+    expect(verifiedSourceRecordUrl({
+      provider: "Crossref",
+      identifierType: "doi",
+      identifier: "10.1000/provenance-check",
+      recordUrl: "https://api.crossref.org/works/10.1000%2Fprovenance-check",
+    })).toBe("https://api.crossref.org/works/10.1000%2Fprovenance-check");
+  });
+});
+
 describe("Europe PMC bibliographic field provenance", () => {
   it("does not attribute fields to Europe PMC through a DOI resolver alone", () => {
     const mapped = mapEuropePmcRecord({
