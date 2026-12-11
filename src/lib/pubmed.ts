@@ -768,23 +768,32 @@ export function applyCrossrefWorkMetadata(
   const issue = safeField(work.issue);
   const pages = safeField(work.page) || safeField(work["article-number"]);
   let enriched = false;
-  if (!study.volume && volume) { study.volume = volume; enriched = true; }
-  if (!study.issue && issue) { study.issue = issue; enriched = true; }
-  if (!study.pages && pages) { study.pages = pages; enriched = true; }
-  if (!study.journalFull && journal) { study.journalFull = journal; enriched = true; }
+  const crossrefReference: SourceReference = {
+    provider: "Crossref",
+    identifierType: "doi",
+    identifier: requestedDoi,
+    recordUrl: `${CROSSREF}/${encodeURIComponent(requestedDoi)}`,
+  };
+  const assignCrossrefField = (field: StudyField, value: string) => {
+    if (value && !String(study[field] ?? "").trim()) {
+      (study as unknown as Record<StudyField, unknown>)[field] = value;
+      study.fieldSources = { ...(study.fieldSources ?? {}), [field]: { ...crossrefReference } };
+      enriched = true;
+    }
+  };
+  assignCrossrefField("volume", volume);
+  assignCrossrefField("issue", issue);
+  assignCrossrefField("pages", pages);
+  assignCrossrefField("journalFull", journal);
   if (!study.journal && study.journalFull) {
-    // This copies a value already present on the study; it is not a Crossref enrichment.
+    // The abbreviated journal is copied from journalFull; it keeps that field's original provenance.
     study.journal = study.journalFull;
+    const source = study.fieldSources?.journalFull;
+    if (source) study.fieldSources = { ...(study.fieldSources ?? {}), journal: { ...source } };
   }
-  if (!study.year && year) { study.year = year; enriched = true; }
+  assignCrossrefField("year", year);
   if (enriched) {
     study.metadataSources = [...new Set([...(study.metadataSources ?? [study.source ?? "Unknown"]), "Crossref"])];
-    const crossrefReference: SourceReference = {
-      provider: "Crossref",
-      identifierType: "doi",
-      identifier: requestedDoi,
-      recordUrl: `${CROSSREF}/${encodeURIComponent(requestedDoi)}`,
-    };
     const references = study.sourceReferences ?? [];
     const alreadyRecorded = references.some((reference) =>
       reference.provider === crossrefReference.provider
