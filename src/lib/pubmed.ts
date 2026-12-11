@@ -1047,6 +1047,18 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     const doiOnlyIdentifier = /^DOI:/i.test(incoming.pmid)
       ? "doi:" + normalizedDoi(incoming.pmid.slice(4))
       : "";
+    // A DOI-shaped identifier without a verified provider reference cannot
+    // serve as a canonical map key. Preserve it as a separate unresolved
+    // audit record instead of merging records by their raw DOI string.
+    if (!incomingPmid && doiOnlyIdentifier && keys.length === 0) {
+      incoming.identityStatus = "unresolved";
+      const baseKey = "unresolved:" + (incoming.source ?? "Unknown") + ":" + doiOnlyIdentifier + ":" + incoming.title;
+      let uniqueKey = baseKey;
+      let suffix = 2;
+      while (merged.has(uniqueKey)) uniqueKey = baseKey + ":" + suffix++;
+      merged.set(uniqueKey, incoming);
+      continue;
+    }
     // A DOI-only bridge with no independent identifier is not a publication
     // identity and is discarded. If it has another identifier, retain it only
     // as unresolved audit data; never register its aliases for future merging.
