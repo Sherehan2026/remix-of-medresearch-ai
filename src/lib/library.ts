@@ -182,9 +182,16 @@ export function decodeStudy(row: SavedStudyRow): Study {
   let doi = "";
   try {
     const parsedUrl = new URL(sourceUrl);
-    if (["doi.org", "dx.doi.org"].includes(parsedUrl.hostname.toLowerCase())) {
+    if (
+      parsedUrl.protocol === "https:"
+      && ["doi.org", "dx.doi.org"].includes(parsedUrl.hostname.toLowerCase())
+      && !parsedUrl.username && !parsedUrl.password && !parsedUrl.port
+      && !parsedUrl.search && !parsedUrl.hash
+    ) {
       const encodedDoi = parsedUrl.pathname.replace(/^\/+|\/+$/g, "");
-      try { doi = decodeURIComponent(encodedDoi); } catch { doi = encodedDoi; }
+      let decodedDoi = "";
+      try { decodedDoi = decodeURIComponent(encodedDoi); } catch { decodedDoi = ""; }
+      if (/^10\.\d{4,9}\/\S+$/i.test(decodedDoi)) doi = decodedDoi;
     }
   } catch { /* Keep DOI empty when the stored source URL is not a valid DOI URL. */ }
   return {
