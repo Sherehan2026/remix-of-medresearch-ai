@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
-import { formatPublicationTypeLabel, studyIdentifierLabel, verifiedStudyAbstractSourceUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
+import { formatPublicationTypeLabel, studyIdentifierLabel, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
 import { toggleSaved, useSaved } from "@/lib/library";
 import { Button } from "@/components/ui/button";
 
@@ -53,7 +53,7 @@ export function StudyCard({ s }: { s: Study }) {
       ) : <p className="mt-3 text-sm italic text-muted-foreground">No abstract available from the indexed source.</p>}
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
         <span>{studyIdentifierLabel(s)}</span>
-        {s.doi && s.identityStatus !== "unresolved" && <span className="text-muted-foreground">DOI: {s.doi}</span>}
+        {s.doi && verifiedStudyDoiUrl(s) && <span className="text-muted-foreground">DOI: {s.doi}</span>}
         {originalSourceUrl ? (
           <a className="inline-flex items-center gap-1 font-medium text-accent" href={originalSourceUrl} target="_blank" rel="noreferrer">
             View original source <ExternalLink className="h-3 w-3" />
