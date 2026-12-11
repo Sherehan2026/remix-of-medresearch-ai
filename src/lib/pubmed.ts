@@ -865,7 +865,7 @@ function studyIdentityKeys(study: Study): string[] {
   else if (/^DOI:/i.test(id)) {
     const doi = normalizedDoi(id.slice(4));
     if (hasVerifiedDoiReference(study, doi)) keys.push("doi:" + doi);
-    else if (id) keys.push("id:" + id.toLowerCase());
+    // An unverified DOI-shaped identifier is not a safe fallback identity key.
   } else if (id) keys.push("id:" + id.toLowerCase());
   const doi = normalizedDoi(study.doi);
   if (hasVerifiedDoiReference(study, doi)) keys.push("doi:" + doi);
