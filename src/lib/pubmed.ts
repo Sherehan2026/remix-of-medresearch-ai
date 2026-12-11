@@ -143,7 +143,11 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
     const host = url.hostname.toLowerCase();
     if (!allowedHosts.includes(host)) return "";
 
-    const path = decodeURIComponent(url.pathname).replace(/\/+$/, "");
+    const rawPath = url.pathname.replace(/\/+$/, "");
+    // Only Crossref DOI paths intentionally encode the DOI's structural slash.
+    // Other provider identifiers have canonical path segments; decoding an
+    // encoded slash there could turn a non-canonical URL into a trusted record URL.
+    const path = reference.identifierType === "doi" ? decodeURIComponent(rawPath) : rawPath;
     const identifier = reference.identifier.trim();
     switch (reference.identifierType) {
       case "pmid": {
