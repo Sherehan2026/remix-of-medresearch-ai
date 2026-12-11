@@ -1316,8 +1316,8 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
         ) {
           // Keep the conflicting DOI values out of the canonical publication,
           // but preserve an explicit audit warning so the UI does not hide why.
-          existing.metadataConflicts = [...new Set([...(existing.metadataConflicts ?? []), "doi"])];
-          incoming.metadataConflicts = [...new Set([...(incoming.metadataConflicts ?? []), "doi"])];
+          existing.metadataConflicts = [...new Set<StudyField>([...(existing.metadataConflicts ?? []), "doi"])];
+          incoming.metadataConflicts = [...new Set<StudyField>([...(incoming.metadataConflicts ?? []), "doi"])];
           existing.doi = "";
           incoming.doi = "";
           if (existing.sourceUrl && /^https?:\/\/doi\.org\//i.test(existing.sourceUrl)) existing.sourceUrl = "";
