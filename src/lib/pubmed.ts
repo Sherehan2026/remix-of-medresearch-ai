@@ -39,6 +39,8 @@ export type Study = {
   abstractSource?: SourceReference;
   /** Provider record retained separately because its DOI conflicts with a verified PMID association. */
   identityStatus?: "unresolved";
+  /** Bibliographic fields whose non-empty values disagree across records merged under one verified identity. */
+  metadataConflicts?: StudyField[];
   /** Exact provider record responsible for each populated bibliographic field. */
   fieldSources?: Partial<Record<StudyField, SourceReference>>;
 };
@@ -1005,6 +1007,29 @@ function studyIdentityKeys(study: Study): string[] {
 }
 
 function mergeStudyMetadata(target: Study, incoming: Study): void {
+  // Same-identity records can still disagree on bibliographic metadata.
+  // Keep the canonical value and record the discrepancy instead of silently
+  // presenting it as uncontested. This is not an identity conflict.
+  const comparableFields: StudyField[] = [
+    "title", "authors", "journal", "journalFull", "year", "volume", "issue", "pages", "pubTypes",
+  ];
+  const normalizedFieldValue = (field: StudyField, value: unknown): string => {
+    if (Array.isArray(value)) {
+      const values = value.map((item) => String(item).trim().toLocaleLowerCase());
+      return (field === "pubTypes" ? values.sort() : values).join("|");
+    }
+    return typeof value === "string" ? value.trim().replace(/\\s+/g, " ").toLocaleLowerCase() : "";
+  };
+  const conflicts = new Set(target.metadataConflicts ?? []);
+  for (const field of comparableFields) {
+    const existingValue = target[field];
+    const incomingValue = incoming[field];
+    const existingNormalized = normalizedFieldValue(field, existingValue);
+    const incomingNormalized = normalizedFieldValue(field, incomingValue);
+    if (existingNormalized && incomingNormalized && existingNormalized !== incomingNormalized) conflicts.add(field);
+  }
+  if (conflicts.size) target.metadataConflicts = [...conflicts];
+
   // Validate provenance against each record before combining references; a
   // different record must not retroactively legitimize an orphaned source tag.
   const targetHasVerifiedAbstract = hasMatchingAbstractSource(target);
@@ -1175,6 +1200,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       ...(record.sourceReferences ? { sourceReferences: record.sourceReferences.map((reference) => ({ ...reference })) } : {}),
       ...(record.fieldSources ? { fieldSources: Object.fromEntries(Object.entries(record.fieldSources).filter((entry): entry is [string, SourceReference] => Boolean(entry[1])).map(([field, reference]) => [field, { ...reference }])) as NonNullable<Study["fieldSources"]> } : {}),
       ...(record.abstractSource ? { abstractSource: { ...record.abstractSource } } : {}),
+      ...(record.metadataConflicts ? { metadataConflicts: [...record.metadataConflicts] } : {}),
     };
     for (const field of Object.keys(cloned.fieldSources ?? {}) as StudyField[]) {
       if (!hasMatchingFieldSource(cloned, field)) delete cloned.fieldSources![field];
