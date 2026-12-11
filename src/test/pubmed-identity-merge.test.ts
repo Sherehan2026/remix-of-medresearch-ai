@@ -517,6 +517,17 @@ describe("Crossref enrichment identity validation", () => {
       { DOI: "not-a-doi", title: "A Reliable Clinical Study" },
     )).toBe(false);
   });
+
+  it("preserves title word boundaries while allowing punctuation variants", () => {
+    expect(isMatchingCrossrefWork(
+      { doi: "10.1000/ABC", title: "AB C" },
+      { DOI: "10.1000/ABC", title: "A BC" },
+    )).toBe(false);
+    expect(isMatchingCrossrefWork(
+      { doi: "10.1000/ABC", title: "A Reliable Clinical Study" },
+      { DOI: "10.1000/ABC", title: "A Reliable—Clinical Study" },
+    )).toBe(true);
+  });
 });
 
 describe("safe Crossref metadata application", () => {
