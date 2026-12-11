@@ -738,6 +738,8 @@ describe("publication identity merging", () => {
     const { sourceReferences: _secondReferences, ...second } = record("DOI:10.1000/orphan", "10.1000/orphan", "OpenAlex");
     const merged = mergeStudiesByIdentity([first, second]);
     expect(merged).toHaveLength(2);
+    expect(merged.every((study) => study.identityStatus === "unresolved")).toBe(true);
+    expect(merged.map((study) => study.source).sort()).toEqual(["Crossref", "OpenAlex"]);
   });
 
   it("normalizes PMCID prefixes and Europe PMC/OpenAlex PMCID URL variants", () => {
