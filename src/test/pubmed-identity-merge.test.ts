@@ -717,6 +717,29 @@ describe("publication identity merging", () => {
     expect(merged[0]?.metadataSources).toEqual(expect.arrayContaining(["Crossref", "OpenAlex"]));
   });
 
+  it("does not merge DOI aliases when the declared provider record URL is unverified", () => {
+    const unverified = {
+      ...record("DOI:10.1000/unverified", "10.1000/unverified", "Crossref"),
+      sourceReferences: [{
+        provider: "Crossref" as const,
+        identifierType: "doi" as const,
+        identifier: "10.1000/unverified",
+        recordUrl: "https://example.com/works/10.1000/unverified",
+      }],
+    };
+    const verified = record("DOI:10.1000/unverified", "10.1000/unverified", "OpenAlex");
+    const merged = mergeStudiesByIdentity([unverified, verified]);
+    expect(merged).toHaveLength(2);
+    expect(merged.map((study) => study.metadataSources?.[0]).sort()).toEqual(["Crossref", "OpenAlex"]);
+  });
+
+  it("does not merge DOI aliases when source provenance is absent", () => {
+    const first = { ...record("DOI:10.1000/orphan", "10.1000/orphan", "Crossref"), sourceReferences: undefined };
+    const second = { ...record("DOI:10.1000/orphan", "10.1000/orphan", "OpenAlex"), sourceReferences: undefined };
+    const merged = mergeStudiesByIdentity([first, second]);
+    expect(merged).toHaveLength(2);
+  });
+
   it("normalizes PMCID prefixes and Europe PMC/OpenAlex PMCID URL variants", () => {
     const merged = mergeStudiesByIdentity([
       record("PMCID:PMC123456", "", "Europe PMC"),
