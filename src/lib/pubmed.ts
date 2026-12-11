@@ -318,9 +318,10 @@ export function normalizePubMedSearchResponse(payload: unknown): { ids: string[]
   const parsedTotal = typeof count === "number"
     ? count
     : typeof count === "string" && /^\d+$/.test(count) ? Number(count) : Number.NaN;
-  if (!Number.isSafeInteger(parsedTotal) || parsedTotal < 0) {
+  if (!Number.isSafeInteger(parsedTotal) || parsedTotal < 0 || parsedTotal < idlist.length) {
     throw new Error("PubMed returned an invalid result count.");
   }
+  // ESearch must not claim fewer total matches than identifiers in its current page.
   // Only real positive numeric PMIDs may proceed to the EFetch request.
   const ids = idlist.filter((id): id is string => typeof id === "string" && /^[1-9]\d*$/.test(id));
   return { ids, total: parsedTotal };
