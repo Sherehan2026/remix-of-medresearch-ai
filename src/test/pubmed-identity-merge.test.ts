@@ -734,8 +734,8 @@ describe("publication identity merging", () => {
   });
 
   it("does not merge DOI aliases when source provenance is absent", () => {
-    const first = { ...record("DOI:10.1000/orphan", "10.1000/orphan", "Crossref"), sourceReferences: undefined };
-    const second = { ...record("DOI:10.1000/orphan", "10.1000/orphan", "OpenAlex"), sourceReferences: undefined };
+    const { sourceReferences: _firstReferences, ...first } = record("DOI:10.1000/orphan", "10.1000/orphan", "Crossref");
+    const { sourceReferences: _secondReferences, ...second } = record("DOI:10.1000/orphan", "10.1000/orphan", "OpenAlex");
     const merged = mergeStudiesByIdentity([first, second]);
     expect(merged).toHaveLength(2);
   });
