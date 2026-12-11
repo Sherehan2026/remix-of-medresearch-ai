@@ -264,7 +264,7 @@ describe("Saved PubMed records", () => {
       publication_year: "2024", abstract: null, url: "https://pubmed.ncbi.nlm.nih.gov/123456/",
       notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
         pmid: "123456", title: "Saved reference", authors: ["Smith AB"],
-        journal: "Journal", journalFull: "Journal", year: "2024", volume: "", issue: "", pages: "", doi: "",
+        journal: "Journal", journalFull: "Journal", year: "2024", volume: "", issue: "", pages: "",
         abstract: [], pubTypes: [], doi: "10.1000/example", source: "PubMed", metadataSources: ["PubMed"],
         sourceReferences: [
           { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
