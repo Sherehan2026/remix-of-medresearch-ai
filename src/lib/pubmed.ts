@@ -827,7 +827,7 @@ export function isMatchingCrossrefWork(
   if (typeof work.DOI !== "string" || typeof work.title !== "string") return false;
   const requestedDoi = normalizedDoi(study.doi);
   const returnedDoi = normalizedDoi(work.DOI);
-  if (!requestedDoi || returnedDoi !== requestedDoi) return false;
+  if (!isValidNormalizedDoi(requestedDoi) || !isValidNormalizedDoi(returnedDoi) || returnedDoi !== requestedDoi) return false;
   const normalizeTitle = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
   return Boolean(normalizeTitle(study.title)) && normalizeTitle(work.title) === normalizeTitle(study.title);
 }
