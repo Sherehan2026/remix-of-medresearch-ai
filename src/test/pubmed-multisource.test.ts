@@ -404,4 +404,95 @@ describe("parallel provider search orchestration", () => {
     expect(result.studies.some((study) => study.title === "Verified Europe PMC test record")).toBe(true);
   });
 
+  it("retains overlapping verified records and reports a PubMed outage across the four-source search", async () => {
+    const doi = "10.1000/shared-work";
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.includes("esearch.fcgi")) {
+        return Promise.reject(new Error("PubMed temporarily unavailable"));
+      }
+      if (url.includes("ebi.ac.uk/europepmc/webservices/rest/search")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          resultList: { result: [{
+            source: "MED",
+            id: "EPMC-1",
+            title: "Europe PMC version of the shared study",
+            doi,
+            journalTitle: "Example Journal",
+            authorString: "A Researcher",
+            firstPublicationDate: "2024-01-01",
+          }] },
+          hitCount: 1,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("api.openalex.org/works")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          results: [{
+            id: "https://openalex.org/W123456789",
+            doi: "https://doi.org/" + doi,
+            title: "OpenAlex alternate title for the same DOI",
+            publication_year: 2024,
+            authorships: [],
+            primary_location: { source: { display_name: "Example Journal" } },
+          }],
+          meta: { count: 1 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.startsWith("https://api.crossref.org/works?")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          message: {
+            items: [{
+              DOI: doi,
+              title: ["Crossref version of the shared study"],
+              author: [],
+              "container-title": ["Example Journal"],
+              published: { "date-parts": [[2024]] },
+              type: "journal-article",
+            }],
+            "total-results": 1,
+          },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url === "https://api.crossref.org/works/" + encodeURIComponent(doi)) {
+        return Promise.resolve(new Response(JSON.stringify({
+          message: {
+            DOI: doi,
+            title: ["Crossref version of the shared study"],
+            "container-title": ["Example Journal"],
+            published: { "date-parts": [[2024]] },
+          },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      throw new Error("Unexpected provider URL: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await searchStudies("shared study", 0, 10);
+
+    expect(result.sourceStatus).toMatchObject({
+      pubmed: "error",
+      europePmc: "ok",
+      openAlex: "ok",
+      crossrefSearch: "ok",
+      crossref: "ok",
+    });
+    expect(result.sourceErrors?.pubmed).toContain("PubMed");
+    expect(result.pubmedTotal).toBe(0);
+    expect(result.europePmcTotal).toBe(1);
+    expect(result.openAlexTotal).toBe(1);
+    expect(result.crossrefTotal).toBe(1);
+    expect(result.uniqueCount).toBe(1);
+    expect(result.studies).toHaveLength(1);
+
+    const [merged] = result.studies;
+    expect(merged?.doi).toBe(doi);
+    expect(merged?.metadataSources).toEqual(expect.arrayContaining(["Europe PMC", "OpenAlex", "Crossref"]));
+    expect(merged?.sourceReferences?.map((reference) => reference.provider)).toEqual(
+      expect.arrayContaining(["Europe PMC", "OpenAlex", "Crossref"]),
+    );
+    expect(merged?.metadataConflicts).toContain("title");
+    expect(merged?.title).toBe("Europe PMC version of the shared study");
+  });
+
+
 });
