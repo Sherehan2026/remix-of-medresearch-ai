@@ -180,6 +180,58 @@ describe("Saved PubMed records", () => {
     expect(mockState.rows).toHaveLength(0);
   });
 
+  it("preserves unresolved identity status when decoding legacy saved rows and strips verified provenance", () => {
+    const unresolved: Study = {
+      ...study,
+      pmid: "OPENALEX:W123456789",
+      doi: "10.1000/conflicted",
+      source: "OpenAlex",
+      identityStatus: "unresolved",
+      sourceReferences: [{
+        provider: "OpenAlex",
+        identifierType: "openalex",
+        identifier: "https://openalex.org/W123456789",
+        recordUrl: "https://openalex.org/W123456789",
+      }, {
+        provider: "OpenAlex",
+        identifierType: "doi",
+        identifier: "10.1000/conflicted",
+        recordUrl: "https://doi.org/10.1000/conflicted",
+      }],
+      abstract: [{ label: "", text: "Unresolved abstract" }],
+      abstractSource: {
+        provider: "OpenAlex",
+        identifierType: "openalex",
+        identifier: "https://openalex.org/W123456789",
+        recordUrl: "https://openalex.org/W123456789",
+      },
+      fieldSources: {
+        title: {
+          provider: "OpenAlex",
+          identifierType: "openalex",
+          identifier: "https://openalex.org/W123456789",
+          recordUrl: "https://openalex.org/W123456789",
+        },
+      },
+    };
+    const decoded = decodeStudy({
+      pmid: unresolved.pmid,
+      title: unresolved.title,
+      authors: "Smith AB",
+      journal: "Journal",
+      publication_year: "2020",
+      abstract: "Unresolved abstract",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(unresolved),
+    });
+
+    expect(decoded.identityStatus).toBe("unresolved");
+    expect(decoded.pmid).toBe("OPENALEX:W123456789");
+    expect(decoded.doi).toBe("");
+    expect(decoded.sourceReferences).toBeUndefined();
+    expect(decoded.abstractSource).toBeUndefined();
+    expect(decoded.fieldSources).toBeUndefined();
+  });
+
   it("rejects unresolved identity records at the persistence boundary", async () => {
     await expect(toggleSaved({ ...study, pmid: "OPENALEX:W123456789", identityStatus: "unresolved" }))
       .rejects.toThrow("cannot be saved as a verified study");
