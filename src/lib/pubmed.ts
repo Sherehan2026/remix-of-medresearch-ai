@@ -84,17 +84,15 @@ function buildPopulatedFieldSources(
 
 
 const SOURCE_RECORD_HOSTS: Record<SourceProvider, Partial<Record<SourceIdentifierType, readonly string[]>>> = {
-  PubMed: { pmid: ["pubmed.ncbi.nlm.nih.gov"], doi: ["doi.org"] },
+  PubMed: { pmid: ["pubmed.ncbi.nlm.nih.gov"] },
   "Europe PMC": {
     pmid: ["europepmc.org", "www.europepmc.org"],
     pmcid: ["europepmc.org", "www.europepmc.org"],
-    doi: ["doi.org"],
     europepmc: ["europepmc.org", "www.europepmc.org"],
   },
   OpenAlex: {
     pmid: ["pubmed.ncbi.nlm.nih.gov"],
     pmcid: ["europepmc.org", "www.europepmc.org"],
-    doi: ["doi.org"],
     openalex: ["openalex.org", "api.openalex.org"],
   },
   Crossref: { doi: ["api.crossref.org"] },
