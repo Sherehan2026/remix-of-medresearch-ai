@@ -36,6 +36,18 @@ describe("provider search response validation", () => {
     }
   });
 
+  it("rejects provider totals smaller than the returned page", () => {
+    expect(() => normalizeEuropePmcSearchResponse({
+      resultList: { result: [{}, {}] }, hitCount: 1,
+    })).toThrow(/invalid result count/i);
+    expect(() => normalizeOpenAlexSearchResponse({
+      results: [{}, {}], meta: { count: 1 },
+    })).toThrow(/invalid result count/i);
+    expect(() => normalizeCrossrefSearchResponse({
+      message: { items: [{}, {}], "total-results": 1 },
+    })).toThrow(/invalid result count/i);
+  });
+
   it("rejects malformed provider response envelopes and record collections", () => {
     expect(() => normalizeEuropePmcSearchResponse({ resultList: {}, hitCount: 0 })).toThrow();
     expect(() => normalizeOpenAlexSearchResponse({ results: [null], meta: { count: 1 } })).toThrow();
