@@ -1003,9 +1003,6 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   if (target.doi && !hasVerifiedDoiReference(target, target.doi)) {
     target.doi = "";
     if (target.sourceUrl && /^https?:\/\/doi\.org\//i.test(target.sourceUrl)) target.sourceUrl = "";
-  }
-  if (target.doi && !hasVerifiedDoiReference(target, target.doi)) {
-    target.doi = "";
     if (target.fieldSources) delete target.fieldSources.doi;
   }
   if (!target.doi && incoming.doi && hasVerifiedDoiReference(incoming, incoming.doi)) {
