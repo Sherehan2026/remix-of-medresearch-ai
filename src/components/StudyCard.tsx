@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
-import { formatPublicationTypeLabel, studyIdentifierLabel, verifiedStudyPrimarySourceUrl, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { formatPublicationTypeLabel, studyIdentifierLabel, verifiedStudyAbstractSourceUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
 import { toggleSaved, useSaved } from "@/lib/library";
 import { Button } from "@/components/ui/button";
 
@@ -12,7 +12,7 @@ export function StudyCard({ s }: { s: Study }) {
   const [saving, setSaving] = useState(false);
   const save = async () => { setSaving(true); setSaveError(""); try { await toggleSaved(s); } catch (cause) { setSaveError(cause instanceof Error ? cause.message : "Could not save this study."); } finally { setSaving(false); } };
   const authors = s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
-  const abstractSourceUrl = verifiedSourceRecordUrl(s.abstractSource);
+  const abstractSourceUrl = verifiedStudyAbstractSourceUrl(s);
   const originalSourceUrl = verifiedStudyPrimarySourceUrl(s);
   return (
     <article className="rounded-lg border bg-card p-4 md:p-5">
