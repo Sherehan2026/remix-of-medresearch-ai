@@ -171,6 +171,7 @@ function sanitizeSavedProvenance(study: Study): Study {
   const { sourceReferences: _savedReferences, abstractSource: _savedAbstractSource, fieldSources: _savedFieldSources, ...base } = study;
   return {
     ...base,
+    doi: hasVerifiedDoi ? study.doi : "",
     ...(sourceReferences.length ? { sourceReferences } : {}),
     ...(abstractSource ? { abstractSource } : {}),
     ...(Object.keys(fieldSources).length ? { fieldSources } : {}),
