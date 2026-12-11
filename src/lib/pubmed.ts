@@ -48,8 +48,10 @@ export type Study = {
 export type StudyField = "title" | "authors" | "journal" | "journalFull" | "year" | "volume" | "issue" | "pages" | "doi" | "pubTypes";
 
 const FIELD_SOURCE_PRIORITY: Record<SourceProvider, SourceIdentifierType[]> = {
-  PubMed: ["pmid", "doi"],
-  "Europe PMC": ["europepmc", "pmid", "pmcid", "doi"],
+  // Field attribution must link to the provider's own record, not a DOI resolver.
+  // DOI URLs identify a work but do not prove which provider supplied the field.
+  PubMed: ["pmid"],
+  "Europe PMC": ["europepmc", "pmid", "pmcid"],
   OpenAlex: ["openalex", "pmid", "pmcid", "doi"],
   Crossref: ["doi"],
 };
