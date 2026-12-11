@@ -922,6 +922,13 @@ function hasMatchingAbstractSource(study: Study): boolean {
 }
 
 /** Return an abstract link only when its provenance matches a verified source reference on this study. */
+/** Return a field source URL only when it matches a verified source reference on this exact study and the field is populated. */
+export function verifiedStudyFieldSourceUrl(study: Study | undefined, field: StudyField): string {
+  return study && hasMatchingFieldSource(study, field)
+    ? verifiedSourceRecordUrl(study.fieldSources?.[field])
+    : "";
+}
+
 export function verifiedStudyAbstractSourceUrl(study: Study | undefined): string {
   return study && hasMatchingAbstractSource(study)
     ? verifiedSourceRecordUrl(study.abstractSource)
