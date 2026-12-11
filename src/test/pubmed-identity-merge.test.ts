@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizeCrossrefWorkType, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, type Study } from "@/lib/pubmed";
 
 describe("Crossref publication year validation", () => {
   it("accepts only four-digit integer publication years and falls back to the next valid date", () => {
@@ -1057,6 +1057,68 @@ describe("OpenAlex publication type handling", () => {
 
   it("preserves an explicitly supplied OpenAlex work type", () => {
     expect(mapOpenAlexRecord({ ...baseRecord, type: "article" })?.pubTypes).toEqual(["article"]);
+  });
+});
+
+describe("abstract provenance link validation", () => {
+  it("returns the abstract record URL only when it matches a verified source reference", () => {
+    const valid = {
+      ...record("123"),
+      abstract: [{ label: "", text: "Verified abstract" }],
+      sourceReferences: [{
+        provider: "PubMed" as const,
+        identifierType: "pmid" as const,
+        identifier: "123",
+        recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/",
+      }],
+      abstractSource: {
+        provider: "PubMed" as const,
+        identifierType: "pmid" as const,
+        identifier: "123",
+        recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/",
+      },
+    };
+    expect(verifiedStudyAbstractSourceUrl(valid)).toBe("https://pubmed.ncbi.nlm.nih.gov/123/");
+  });
+
+  it("does not expose an abstract link when its identifier or provider differs from the verified reference", () => {
+    const mismatched = {
+      ...record("123"),
+      abstract: [{ label: "", text: "Abstract with mismatched source" }],
+      sourceReferences: [{
+        provider: "PubMed" as const,
+        identifierType: "pmid" as const,
+        identifier: "123",
+        recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/",
+      }],
+      abstractSource: {
+        provider: "Europe PMC" as const,
+        identifierType: "pmid" as const,
+        identifier: "999",
+        recordUrl: "https://europepmc.org/article/MED/999",
+      },
+    };
+    expect(verifiedStudyAbstractSourceUrl(mismatched)).toBe("");
+  });
+
+  it("does not expose an abstract link when the abstract source URL fails provider validation", () => {
+    const malformed = {
+      ...record("123"),
+      abstract: [{ label: "", text: "Abstract with malformed source URL" }],
+      sourceReferences: [{
+        provider: "PubMed" as const,
+        identifierType: "pmid" as const,
+        identifier: "123",
+        recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/",
+      }],
+      abstractSource: {
+        provider: "PubMed" as const,
+        identifierType: "pmid" as const,
+        identifier: "123",
+        recordUrl: "https://evil.example/123",
+      },
+    };
+    expect(verifiedStudyAbstractSourceUrl(malformed)).toBe("");
   });
 });
 
