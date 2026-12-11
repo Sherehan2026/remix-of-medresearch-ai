@@ -137,10 +137,11 @@ function sanitizeSavedProvenance(study: Study): Study {
     && study.abstract.some((part) => part.text.trim())
     ? study.abstractSource
     : undefined;
+  const { sourceReferences: _savedReferences, abstractSource: _savedAbstractSource, ...base } = study;
   return {
-    ...study,
-    ...(sourceReferences.length ? { sourceReferences } : { sourceReferences: undefined }),
-    ...(abstractSource ? { abstractSource } : { abstractSource: undefined }),
+    ...base,
+    ...(sourceReferences.length ? { sourceReferences } : {}),
+    ...(abstractSource ? { abstractSource } : {}),
   };
 }
 
