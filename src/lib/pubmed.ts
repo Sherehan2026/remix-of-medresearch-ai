@@ -1261,7 +1261,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     const id = record.pmid.trim();
     if (/^PMCID:/i.test(id)) {
       const primaryPmcid = normalizedPmcid(id.slice(6));
-      if (/^PMC[1-9]\\d*$/i.test(primaryPmcid)) primaryPmcidIdentities.add(primaryPmcid);
+      if (/^PMC[1-9]\d*$/i.test(primaryPmcid)) primaryPmcidIdentities.add(primaryPmcid);
     }
     const doi = normalizedDoi(record.doi);
     if (!hasVerifiedDoiReference(record, doi)) continue;
