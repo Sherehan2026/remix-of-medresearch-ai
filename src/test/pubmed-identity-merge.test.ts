@@ -261,6 +261,46 @@ describe("Europe PMC full record mapping", () => {
   });
 });
 
+describe("field provenance merge validation", () => {
+  it("does not retain a field source when its matching study reference has an unverified URL", () => {
+    const source = {
+      provider: "OpenAlex" as const,
+      identifierType: "openalex" as const,
+      identifier: "https://openalex.org/W1234567890",
+      recordUrl: "https://openalex.org/W1234567890",
+    };
+    const study: Study = {
+      ...record("123"),
+      title: "Title with unverified provider reference",
+      source: "OpenAlex",
+      sourceReferences: [{ ...source, recordUrl: "https://example.com/W1234567890" }],
+      fieldSources: { title: source },
+    };
+    const merged = mergeStudiesByIdentity([study]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.title).toBe("Title with unverified provider reference");
+    expect(merged[0]?.fieldSources?.title).toBeUndefined();
+  });
+
+  it("keeps a field source only when both matching references have verified URLs", () => {
+    const source = {
+      provider: "OpenAlex" as const,
+      identifierType: "openalex" as const,
+      identifier: "https://openalex.org/W1234567890",
+      recordUrl: "https://openalex.org/W1234567890",
+    };
+    const study: Study = {
+      ...record("123"),
+      title: "Verified OpenAlex title",
+      source: "OpenAlex",
+      sourceReferences: [{ ...source }],
+      fieldSources: { title: { ...source } },
+    };
+    const merged = mergeStudiesByIdentity([study]);
+    expect(merged[0]?.fieldSources?.title).toEqual(source);
+  });
+});
+
 describe("field-level bibliographic provenance", () => {
   it("attributes Europe PMC populated fields to its verified source record", () => {
     const study = mapEuropePmcRecord({
