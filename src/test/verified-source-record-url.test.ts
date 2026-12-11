@@ -212,6 +212,28 @@ describe("verified study field source links", () => {
   });
 
 
+  it("rejects abstract provenance that does not match a verified record on the study", () => {
+    const other: SourceReference = {
+      provider: "PubMed", identifierType: "pmid", identifier: "654321",
+      recordUrl: "https://pubmed.ncbi.nlm.nih.gov/654321/",
+    };
+    const withAbstract: Study = {
+      ...study,
+      abstract: [{ label: "", text: "Abstract text without matching provenance." }],
+      abstractSource: other,
+    };
+    expect(verifiedStudyAbstractSourceUrl(withAbstract)).toBe("");
+  });
+
+  it("accepts abstract provenance only when the exact verified record is attached", () => {
+    const withAbstract: Study = {
+      ...study,
+      abstract: [{ label: "", text: "Abstract text with verified provenance." }],
+      abstractSource: reference,
+    };
+    expect(verifiedStudyAbstractSourceUrl(withAbstract)).toBe(reference.recordUrl);
+  });
+
   it("rejects abstract and primary source links for unresolved identities", () => {
     const unresolved: Study = {
       ...study,
