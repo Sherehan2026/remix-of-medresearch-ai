@@ -193,7 +193,9 @@ export function verifiedStudyDoiUrl(study: Study | undefined): string {
   const explicitReference = study.sourceReferences?.find((candidate) =>
     candidate.identifierType === "doi" && normalizedDoi(candidate.identifier) === doi
   );
-  if (explicitReference) return verifiedSourceRecordUrl(explicitReference);
+  if (explicitReference) {
+    return hasVerifiedDoiReference(study, doi) ? buildDoiResolverUrl(doi) : "";
+  }
 
   // Older saved records may predate sourceReferences. Recover DOI provenance
   // only when a recognized provider is recorded and its stored URL exactly
@@ -212,7 +214,7 @@ export function verifiedStudyDoiUrl(study: Study | undefined): string {
       identifier: doi,
       recordUrl: study.sourceUrl,
     });
-    if (recovered) return recovered;
+    if (recovered || isExactDoiResolverUrl(study.sourceUrl, doi)) return buildDoiResolverUrl(doi);
   }
   return "";
 }
@@ -1062,13 +1064,28 @@ function isValidNormalizedDoi(value: string): boolean {
   return /^10\.\d{4,9}\/\S+$/i.test(value);
 }
 
+function isExactDoiResolverUrl(recordUrl: string | undefined, doiValue: string): boolean {
+  if (!recordUrl) return false;
+  try {
+    const url = new URL(recordUrl);
+    if (
+      url.protocol !== "https:" ||
+      !["doi.org", "dx.doi.org"].includes(url.hostname.toLowerCase()) ||
+      url.username || url.password || url.port || url.search || url.hash
+    ) return false;
+    return normalizedDoi(decodeURIComponent(url.pathname).replace(/^\\/+/, "")) === normalizedDoi(doiValue);
+  } catch {
+    return false;
+  }
+}
+
 function hasVerifiedDoiReference(study: Study, doiValue: string): boolean {
   const doi = normalizedDoi(doiValue);
   if (!isValidNormalizedDoi(doi)) return false;
   return (study.sourceReferences ?? []).some((reference) =>
     reference.identifierType === "doi" &&
     normalizedDoi(reference.identifier) === doi &&
-    Boolean(verifiedSourceRecordUrl(reference))
+    (Boolean(verifiedSourceRecordUrl(reference)) || isExactDoiResolverUrl(reference.recordUrl, doi))
   );
 }
 
@@ -1093,15 +1110,17 @@ function studyIdentityKeys(study: Study): string[] {
   // This lets PMID-backed records safely contribute PMCID aliases without
   // trusting malformed or merely well-shaped metadata fields.
   for (const reference of study.sourceReferences ?? []) {
+    if (reference.identifierType === "doi") {
+      const referenceDoi = normalizedDoi(reference.identifier);
+      if (hasVerifiedDoiReference(study, referenceDoi)) keys.push("doi:" + referenceDoi);
+      continue;
+    }
     if (!verifiedSourceRecordUrl(reference)) continue;
-    if (reference.identifierType === "pmid" && /^[1-9]\d*$/.test(reference.identifier.trim())) {
+    if (reference.identifierType === "pmid" && /^[1-9]\\d*$/.test(reference.identifier.trim())) {
       keys.push("pmid:" + reference.identifier.trim());
     } else if (reference.identifierType === "pmcid") {
       const pmcid = normalizedPmcid(reference.identifier);
-      if (/^PMC[1-9]\d*$/.test(pmcid)) keys.push("pmcid:" + pmcid);
-    } else if (reference.identifierType === "doi") {
-      const referenceDoi = normalizedDoi(reference.identifier);
-      if (isValidNormalizedDoi(referenceDoi)) keys.push("doi:" + referenceDoi);
+      if (/^PMC[1-9]\\d*$/.test(pmcid)) keys.push("pmcid:" + pmcid);
     }
   }
   return [...new Set(keys)];
