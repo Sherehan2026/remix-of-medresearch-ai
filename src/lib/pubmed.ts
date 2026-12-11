@@ -1366,7 +1366,20 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
     Number(!/^[1-9]\d*$/.test(a.pmid)) - Number(!/^[1-9]\d*$/.test(b.pmid))
   );
   for (const incoming of orderedRecords) {
-    const keys = studyIdentityKeys(incoming);
+    const incomingIdentityKeys = studyIdentityKeys(incoming);
+    // If a PMCID is the primary identity of one record but is attached to
+    // conflicting DOI identities elsewhere, retain it for the PMCID-primary
+    // record only. A DOI-led record must not attach itself through that
+    // ambiguous secondary PMCID bridge.
+    const keys = incomingIdentityKeys.filter((key) => {
+      if (!key.startsWith("pmcid:")) return true;
+      const pmcid = key.slice("pmcid:".length);
+      const conflictingDois = conflictingDoisByPmcid.get(pmcid);
+      const isPrimaryPmcidRecord =
+        /^PMCID:/i.test(incoming.pmid) &&
+        normalizedPmcid(incoming.pmid.trim().slice(6)) === pmcid;
+      return !(primaryPmcidIdentities.has(pmcid) && conflictingDois && conflictingDois.size > 1 && !isPrimaryPmcidRecord);
+    });
     const incomingPmid = /^[1-9]\d*$/.test(incoming.pmid) ? incoming.pmid : "";
     // A DOI/PMCID-only bridge whose every identity key is already known
     // to conflict cannot safely be retained as a separate publication.
