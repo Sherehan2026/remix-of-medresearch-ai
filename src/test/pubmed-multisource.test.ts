@@ -175,6 +175,30 @@ describe("parallel provider search orchestration", () => {
     expect(result.sourceStatus.crossrefSearch).toBe("ok");
   });
 
+  it("rejects malformed Crossref title and bibliographic fields without stringifying objects", async () => {
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.includes("esearch.fcgi")) return Promise.resolve(new Response(JSON.stringify({ esearchresult: { idlist: [], count: "0" } }), { status: 200 }));
+      if (url.includes("ebi.ac.uk/europepmc")) return Promise.resolve(new Response(JSON.stringify({ resultList: { result: [] }, hitCount: 0 }), { status: 200 }));
+      if (url.includes("api.openalex.org")) return Promise.resolve(new Response(JSON.stringify({ results: [], meta: { count: 0 } }), { status: 200 }));
+      if (url.includes("api.crossref.org")) return Promise.resolve(new Response(JSON.stringify({ message: { "total-results": 2, items: [
+        { DOI: "10.1000/malformed-title", title: [{ value: "not a title string" }] },
+        { DOI: "10.1000/safe-title", title: ["Valid Crossref title"], author: [null, { family: { value: "invalid" }, given: "A. Researcher" }], volume: { value: "spoofed" }, issue: ["bad"], page: { range: "1-5" }, "container-title": [{ title: "not a journal string" }] },
+      ] } }), { status: 200 }));
+      throw new Error("Unexpected provider URL: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await searchStudies("crossref validation", 0, 10);
+    const crossrefStudies = result.studies.filter((item) => item.source === "Crossref");
+    expect(crossrefStudies).toHaveLength(1);
+    expect(crossrefStudies[0].title).toBe("Valid Crossref title");
+    expect(crossrefStudies[0].authors).toEqual(["A. Researcher"]);
+    expect(crossrefStudies[0].volume).toBe("");
+    expect(crossrefStudies[0].issue).toBe("");
+    expect(crossrefStudies[0].pages).toBe("");
+    expect(crossrefStudies[0].journal).toBe("");
+  });
   it("keeps healthy provider results available when one provider fails", async () => {
     const fetchMock = vi.fn<typeof fetch>((input) => {
       const url = String(input);
