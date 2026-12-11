@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { interleaveStudiesBySource, searchStudies, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, interleaveStudiesBySource, searchStudies, verifiedSourceRecordUrl, type Study } from "@/lib/pubmed";
 
 function study(id: string, source: NonNullable<Study["source"]>): Study {
   return {
@@ -7,6 +7,39 @@ function study(id: string, source: NonNullable<Study["source"]>): Study {
     volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [], source,
   };
 }
+
+describe("Crossref metadata enrichment provenance", () => {
+  it("records the exact Crossref work when missing metadata fields are enriched", () => {
+    const original = {
+      ...study("123", "PubMed"),
+      doi: "10.1000/enrichment-check",
+      title: "Verified enrichment title",
+      sourceReferences: [{
+        provider: "PubMed" as const,
+        identifierType: "pmid" as const,
+        identifier: "123",
+        recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/",
+      }],
+    };
+
+    const enriched = applyCrossrefWorkMetadata(original, {
+      DOI: "10.1000/enrichment-check",
+      title: "Verified enrichment title",
+      volume: "12",
+      "container-title": ["Verified Journal"],
+      published: { "date-parts": [[2024]] },
+    });
+
+    expect(enriched).toBe(true);
+    expect(original.metadataSources).toContain("Crossref");
+    expect(original.sourceReferences).toContainEqual({
+      provider: "Crossref",
+      identifierType: "doi",
+      identifier: "10.1000/enrichment-check",
+      recordUrl: "https://api.crossref.org/works/10.1000%2Fenrichment-check",
+    });
+  });
+});
 
 describe("multi-source result ordering", () => {
   it("interleaves sources so one large database cannot fill the whole first page", () => {
