@@ -536,7 +536,7 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
   const rawRecords: CrossrefRecord[] = Array.isArray(data.message?.items) ? data.message.items : [];
   const safeCrossrefText = (value: unknown): string =>
     (typeof value === "string" || typeof value === "number")
-      ? String(value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
+      ? (() => { const normalized = String(value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(); return normalized.length <= 120 ? normalized : ""; })()
       : "";
   const studies: Study[] = rawRecords
     // Crossref JSON is external input: reject malformed titles rather than stringify objects as publication titles.
