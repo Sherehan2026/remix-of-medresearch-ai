@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyCrossrefWorkMetadata, interleaveStudiesBySource, mapEuropePmcRecord, normalizePubMedSearchResponse, searchStudies, verifiedSourceRecordUrl, verifiedStudyFieldSourceUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, interleaveStudiesBySource, mapEuropePmcRecord, normalizeCrossrefSearchResponse, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizePubMedSearchResponse, searchStudies, verifiedSourceRecordUrl, verifiedStudyFieldSourceUrl, type Study } from "@/lib/pubmed";
 
 function study(id: string, source: NonNullable<Study["source"]>): Study {
   return {
@@ -35,7 +35,54 @@ describe("PubMed ESearch response validation", () => {
   });
 });
 
-describe("Europe PMC bibliographic field provenance", () => {
+
+describe("external provider search response validation", () => {
+  it("accepts structurally valid Europe PMC responses", () => {
+    expect(normalizeEuropePmcSearchResponse({ resultList: { result: [{ title: "T" }] }, hitCount: 1 }))
+      .toEqual({ records: [{ title: "T" }], total: 1 });
+  });
+  it.each([
+    null,
+    {},
+    { resultList: {} },
+    { resultList: { result: "not-an-array" }, hitCount: 1 },
+    { resultList: { result: [null] }, hitCount: 1 },
+    { resultList: { result: [] }, hitCount: -1 },
+  ])("rejects malformed Europe PMC responses: %j", (payload) => {
+    expect(() => normalizeEuropePmcSearchResponse(payload)).toThrow();
+  });
+
+  it("accepts structurally valid OpenAlex responses", () => {
+    expect(normalizeOpenAlexSearchResponse({ results: [{ id: "https://openalex.org/W1" }], meta: { count: 1 } }))
+      .toEqual({ records: [{ id: "https://openalex.org/W1" }], total: 1 });
+  });
+  it.each([
+    null,
+    {},
+    { results: "not-an-array", meta: { count: 0 } },
+    { results: [null], meta: { count: 1 } },
+    { results: [], meta: null },
+    { results: [], meta: { count: "unknown" } },
+  ])("rejects malformed OpenAlex responses: %j", (payload) => {
+    expect(() => normalizeOpenAlexSearchResponse(payload)).toThrow();
+  });
+
+  it("accepts structurally valid Crossref responses", () => {
+    expect(normalizeCrossrefSearchResponse({ message: { items: [{ DOI: "10.1000/x" },], "total-results": 1 } }))
+      .toEqual({ records: [{ DOI: "10.1000/x" }], total: 1 });
+  });
+  it.each([
+    null,
+    {},
+    { message: null },
+    { message: { items: "not-an-array", "total-results": 0 } },
+    { message: { items: [null], "total-results": 1 } },
+    { message: { items: [], "total-results": -1 } },
+  ])("rejects malformed Crossref responses: %j", (payload) => {
+    expect(() => normalizeCrossrefSearchResponse(payload)).toThrow();
+  });
+});
+\ndescribe("Europe PMC bibliographic field provenance", () => {
   it("does not attribute fields to Europe PMC through a DOI resolver alone", () => {
     const mapped = mapEuropePmcRecord({
       title: "DOI-only Europe PMC record",
