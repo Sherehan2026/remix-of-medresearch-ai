@@ -179,14 +179,15 @@ export function verifiedStudyDoiUrl(study: Study | undefined): string {
 /** Resolve the primary source link without promoting conflicted identities to verified records. */
 export function verifiedStudyPrimarySourceUrl(study: Study | undefined): string {
   if (!study) return "";
-  if (study.identityStatus === "unresolved") return verifiedSourceRecordUrl(study.abstractSource);
+  const abstractSourceUrl = verifiedStudyAbstractSourceUrl(study);
+  if (study.identityStatus === "unresolved") return abstractSourceUrl;
   if (/^[1-9]\d*$/.test(study.pmid)) {
     const pmidReference = study.sourceReferences?.find((reference) =>
       reference.identifierType === "pmid" && reference.identifier === study.pmid
     );
-    return verifiedSourceRecordUrl(pmidReference) || verifiedSourceRecordUrl(study.abstractSource);
+    return verifiedSourceRecordUrl(pmidReference) || abstractSourceUrl;
   }
-  return verifiedStudyDoiUrl(study) || verifiedSourceRecordUrl(study.abstractSource);
+  return verifiedStudyDoiUrl(study) || abstractSourceUrl;
 }
 
 export function studyIdentifierLabel(study: Study): string {
@@ -813,6 +814,13 @@ function hasMatchingAbstractSource(study: Study): boolean {
   return Boolean(study.sourceReferences?.some((reference) =>
     sourceReferenceKey(reference) === sourceReferenceKey(study.abstractSource!)
   ));
+}
+
+/** Return an abstract link only when its provenance matches a verified source reference on this study. */
+export function verifiedStudyAbstractSourceUrl(study: Study | undefined): string {
+  return study && hasMatchingAbstractSource(study)
+    ? verifiedSourceRecordUrl(study.abstractSource)
+    : "";
 }
 
 function normalizedDoi(doi: string): string {
