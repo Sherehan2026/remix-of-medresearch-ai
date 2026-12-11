@@ -707,6 +707,20 @@ export function applyCrossrefWorkMetadata(
   if (!study.year && year) { study.year = year; enriched = true; }
   if (enriched) {
     study.metadataSources = [...new Set([...(study.metadataSources ?? [study.source ?? "Unknown"]), "Crossref"])];
+    const crossrefReference: SourceReference = {
+      provider: "Crossref",
+      identifierType: "doi",
+      identifier: requestedDoi,
+      recordUrl: `${CROSSREF}/${encodeURIComponent(requestedDoi)}`,
+    };
+    const references = study.sourceReferences ?? [];
+    const alreadyRecorded = references.some((reference) =>
+      reference.provider === crossrefReference.provider
+      && reference.identifierType === crossrefReference.identifierType
+      && normalizedDoi(reference.identifier) === requestedDoi
+      && reference.recordUrl === crossrefReference.recordUrl
+    );
+    if (!alreadyRecorded) study.sourceReferences = [...references, crossrefReference];
   }
   return true;
 }
