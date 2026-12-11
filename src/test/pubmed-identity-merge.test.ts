@@ -282,7 +282,7 @@ describe("field-level bibliographic provenance", () => {
     expect(study?.fieldSources?.authors?.provider).toBe("Europe PMC");
     expect(study?.fieldSources?.year?.provider).toBe("Europe PMC");
     expect(study?.fieldSources?.pages?.provider).toBe("Europe PMC");
-    expect(study?.fieldSources?.abstract).toBeUndefined();
+    expect(study?.abstract).toEqual([{ label: "", text: "Verified abstract text." }]);
   });
 
   it("attributes OpenAlex populated fields to its canonical work record", () => {
