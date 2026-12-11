@@ -215,9 +215,8 @@ export function verifiedStudyDoiUrl(study: Study | undefined): string {
 
 /** Resolve the primary source link without promoting conflicted identities to verified records. */
 export function verifiedStudyPrimarySourceUrl(study: Study | undefined): string {
-  if (!study) return "";
+  if (!study || study.identityStatus === "unresolved") return "";
   const abstractSourceUrl = verifiedStudyAbstractSourceUrl(study);
-  if (study.identityStatus === "unresolved") return abstractSourceUrl;
   if (/^[1-9]\d*$/.test(study.pmid)) {
     const pmidReference = study.sourceReferences?.find((reference) =>
       reference.identifierType === "pmid" && reference.identifier === study.pmid
@@ -915,6 +914,7 @@ function hasMatchingFieldSource(study: Study, field: StudyField): boolean {
 }
 
 function hasMatchingAbstractSource(study: Study): boolean {
+  if (study.identityStatus === "unresolved") return false;
   if (!study.abstract.length || !study.abstractSource) return false;
   // Matching labels/IDs alone are not enough: the abstract's own record URL
   // must resolve to the official provider record for the declared identifier.
