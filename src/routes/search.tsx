@@ -55,6 +55,11 @@ function SearchPage() {
   const pages = data ? Math.ceil(data.uniqueCount / PAGE) : 0;
   // Keep stale or manually edited URL page values inside the available result window.
   const safePage = data && pages > 0 ? Math.min(page, pages) : 1;
+  useEffect(() => {
+    if (data && pages > 0 && page > pages && !isFetching) {
+      navigate({ search: { q, page: pages }, replace: true });
+    }
+  }, [data, isFetching, navigate, page, pages, q]);
   // searchStudies already returns the requested page slice; do not paginate it a second time.
   const visibleStudies = data?.studies ?? [];
   const allSourcesUnavailable = Boolean(data && areAllSearchProvidersUnavailable(data.sourceStatus));
