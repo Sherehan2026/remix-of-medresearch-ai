@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, type Study } from "@/lib/pubmed";
+import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
 
 describe("PubMed publication year validation", () => {
   it("accepts valid four-digit years from Year and MedlineDate fields", () => {
@@ -1616,5 +1616,29 @@ describe("source-diversified result ordering", () => {
   it("respects the requested result limit", () => {
     const studies: Study[] = [record("1", "", "PubMed"), record("EUROPEPMC:MED:2", "", "Europe PMC"), record("OPENALEX:W3", "", "OpenAlex"), record("DOI:10.1000/four", "", "Crossref")];
     expect(interleaveStudiesBySource(studies, 2)).toHaveLength(2);
+  });
+});
+
+
+describe("verified primary source links", () => {
+  it("uses the canonical Europe PMC record when no PMID, PMCID, or DOI is available", () => {
+    const study = mapEuropePmcRecord({
+      title: "Europe PMC provider-identified record",
+      source: "MED",
+      id: "987654",
+    });
+    expect(study).not.toBeNull();
+    expect(verifiedStudyPrimarySourceUrl(study ?? undefined))
+      .toBe("https://europepmc.org/article/MED/987654");
+  });
+
+  it("uses the canonical OpenAlex work URL when no secondary identifier is available", () => {
+    const study = mapOpenAlexRecord({
+      id: "https://openalex.org/W1234567890",
+      title: "OpenAlex provider-identified work",
+    });
+    expect(study).not.toBeNull();
+    expect(verifiedStudyPrimarySourceUrl(study ?? undefined))
+      .toBe("https://openalex.org/W1234567890");
   });
 });
