@@ -369,6 +369,18 @@ async function esearch(term: string, start: number, max: number, signal?: AbortS
   return normalizePubMedSearchResponse(await res.json());
 }
 
+/** Rejects ambiguous EFetch payloads that contain more than one detail record for a requested PMID. */
+export function assertUniquePubMedDetailRecords(studies: readonly Study[]): Study[] {
+  const seen = new Set<string>();
+  for (const study of studies) {
+    if (!/^[1-9]\\d*$/.test(study.pmid) || seen.has(study.pmid)) {
+      throw new Error("PubMed returned duplicate or invalid study details.");
+    }
+    seen.add(study.pmid);
+  }
+  return [...studies];
+}
+
 /** Retains only PubMed detail records whose PMID was requested in the current fetch. */
 export function filterRequestedPubMedStudies(expectedIds: readonly string[], studies: readonly Study[]): Study[] {
   const requested = new Set(expectedIds.filter((id) => /^[1-9]\d*$/.test(id)));
@@ -442,7 +454,8 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
   });
   // EFetch should return only requested PMIDs. Treat any unrelated response
   // record as out-of-scope rather than allowing it into cross-provider dedup.
-  return parsedStudies.filter((study) => /^[1-9]\d*$/.test(study.pmid) && requestedIds.has(study.pmid));
+  const requestedStudies = parsedStudies.filter((study) => /^[1-9]\d*$/.test(study.pmid) && requestedIds.has(study.pmid));
+  return assertUniquePubMedDetailRecords(requestedStudies);
 }
 
 export type EuropePmcRetryOptions = {
