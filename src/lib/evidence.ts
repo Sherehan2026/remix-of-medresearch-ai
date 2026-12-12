@@ -166,7 +166,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
   const parsed = evidenceAnalysisSchema.parse(input);
   const studiesById = new Map(studies.map((study) => [study.pmid, study]));
   const abstractParagraphs = new Map(studies.map((s) => [s.pmid, s.abstract.map((p) => normalize(p.text)).filter(Boolean)]));
-  const fail = () => { throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed."); };
+  const fail = (): never => { throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed."); };
   const isAbstractQuote = (pmid: string, quote: string) => {
     const normalized = normalize(quote);
     return Boolean(normalized && abstractParagraphs.get(pmid)?.some((paragraph) => paragraph.includes(normalized)));
