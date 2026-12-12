@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, assertUniquePubMedDetailRecords, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
+import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, assertUniquePubMedDetailRecords, assertValidRequestedPubMedIds, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
 
 describe("PubMed publication year validation", () => {
   it("accepts valid four-digit years from Year and MedlineDate fields", () => {
@@ -751,6 +751,25 @@ describe("safe Crossref metadata application", () => {
     expect(study.journalFull).toBe("Journal of Medicine");
     expect(study.year).toBe("2024");
   });
+});
+
+describe("PubMed EFetch request identifier validation", () => {
+  it("accepts distinct positive numeric PubMed identifiers", () => {
+    expect(assertValidRequestedPubMedIds(["101", "202"])).toEqual(["101", "202"]);
+  });
+
+  it("rejects duplicate requested identifiers before a network request", () => {
+    expect(() => assertValidRequestedPubMedIds(["101", "101"]))
+      .toThrow("PubMed detail requests require distinct positive numeric identifiers.");
+  });
+
+  it.each(["0", "-1", " 101", "101x", "1,202", ""])(
+    "rejects malformed requested PMID %j before a network request",
+    (id) => {
+      expect(() => assertValidRequestedPubMedIds([id]))
+        .toThrow("PubMed detail requests require distinct positive numeric identifiers.");
+    },
+  );
 });
 
 describe("PubMed EFetch duplicate identity rejection", () => {
