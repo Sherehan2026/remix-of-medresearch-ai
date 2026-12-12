@@ -439,6 +439,44 @@ describe("parallel provider search orchestration", () => {
     expect(result.studies.some((study) => study.title === "Verified Europe PMC test record")).toBe(true);
   });
 
+  it("keeps healthy search results available and marks Europe PMC unavailable when its live request fails", async () => {
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.includes("esearch.fcgi")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          esearchresult: { idlist: [], count: "0" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("ebi.ac.uk/europepmc/webservices/rest/search")) {
+        return Promise.reject(new Error("Europe PMC network timeout"));
+      }
+      if (url.includes("api.openalex.org/works")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          results: [], meta: { count: 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("api.crossref.org/works")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          message: { items: [], "total-results": 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      throw new Error("Unexpected provider URL: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await searchStudies("malaria", 0, 10);
+
+    expect(result.sourceStatus).toMatchObject({
+      pubmed: "ok",
+      europePmc: "error",
+      openAlex: "ok",
+      crossrefSearch: "ok",
+    });
+    expect(result.sourceErrors?.europePmc).toContain("Europe PMC");
+    expect(result.sourceErrors?.europePmc).toContain("2 attempt(s)");
+    expect(result.studies).toEqual([]);
+  });
+
   it("retains overlapping verified records and reports a PubMed outage across the four-source search", async () => {
     const doi = "10.1000/shared-work";
     const fetchMock = vi.fn<typeof fetch>((input) => {
