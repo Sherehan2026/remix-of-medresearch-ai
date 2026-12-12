@@ -144,6 +144,34 @@ describe("Evidence safeguards", () => {
     const bad = output(); Object.assign(required(bad.studies[0]), { numericalResults: "Cell study" });
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
+  it("rejects a quotation synthetically joined across separate source fields", () => {
+    const splitSource: EvidenceStudy = {
+      ...studies[0],
+      title: "Intervention outcomes",
+      pubTypes: ["Clinical Trial"],
+      abstract: [{ label: "Methods", text: "Participants received the intervention." }],
+    };
+    const second = studies[1];
+    const badOutput = {
+      studies: [
+        {
+          pmid: splitSource.pmid,
+          ...Object.fromEntries(Object.keys(studyFields).map((key) => [key, null])),
+          objective: "Intervention outcomes Clinical Trial",
+          evidenceType: "unclear" as const,
+          evidenceQuote: null,
+        },
+        {
+          pmid: second.pmid,
+          ...Object.fromEntries(Object.keys(studyFields).map((key) => [key, null])),
+          evidenceType: "unclear" as const,
+          evidenceQuote: null,
+        },
+      ],
+      agreements: [], disagreements: [], limitations: [], clinicalImplications: [],
+    };
+    expect(() => validateEvidenceAnalysis(badOutput, [splitSource, second])).toThrow();
+  });
   it("requires two studies to support a claimed agreement", () => {
     const bad = { ...output(), agreements: [{ text: "Similar designs.", sources: [{ pmid: "123", quote: required(studies[0].abstract[0]).text }] }] };
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
