@@ -29,7 +29,6 @@ async function invoke() {
 
 describe("Supabase browser-to-server auth attachment", () => {
   beforeEach(() => {
-    mocks.clientHandler = null;
     mocks.getSession.mockReset();
   });
 
