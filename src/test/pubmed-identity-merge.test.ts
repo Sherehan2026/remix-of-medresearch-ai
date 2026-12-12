@@ -466,14 +466,25 @@ describe("Europe PMC source identity requirements", () => {
 function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "PubMed"): Study {
   const doiCandidate = doi || (/^doi:/i.test(pmid) ? pmid.slice(4) : "");
   const normalized = doiCandidate.trim().toLowerCase().replace(/^doi:/i, "").replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
-  const sourceReferences = /^10\.\d{4,9}\/\S+$/i.test(normalized)
+  const hasDoi = /^10\.\d{4,9}\/\S+$/i.test(normalized);
+  const providerRecord: Study["sourceReferences"] = source === "Crossref" && hasDoi
+    ? [{ provider: "Crossref", identifierType: "doi", identifier: normalized, recordUrl: "https://api.crossref.org/works/" + encodeURIComponent(normalized) }]
+    : source === "OpenAlex"
+      ? [{ provider: "OpenAlex", identifierType: "openalex", identifier: "W123", recordUrl: "https://openalex.org/W123" }]
+      : source === "Europe PMC"
+        ? [{ provider: "Europe PMC", identifierType: "europepmc", identifier: "MED:123", recordUrl: "https://europepmc.org/article/MED/123" }]
+        : /^[1-9]\\d*$/.test(pmid)
+          ? [{ provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/" }]
+          : [];
+  const doiReference = hasDoi && source !== "Crossref"
     ? [{ provider: source, identifierType: "doi" as const, identifier: normalized, recordUrl: "https://doi.org/" + normalized }]
-    : undefined;
+    : [];
+  const sourceReferences = [...providerRecord, ...doiReference];
   return {
     pmid, doi, title: pmid, authors: [], journal: "", journalFull: "", year: "",
     volume: "", issue: "", pages: "", abstract: [], pubTypes: [], source,
     metadataSources: [source],
-    ...(sourceReferences ? { sourceReferences } : {}),
+    ...(sourceReferences.length ? { sourceReferences } : {}),
   };
 }
 
