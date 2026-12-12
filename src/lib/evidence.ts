@@ -212,7 +212,27 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
           if (limitation.sources.some((s) => s.quote !== undefined)) fail();
           // Keep this category to a narrowly scoped absence statement. A phrase such as
           // "not reported in the abstract, therefore ineffective" would add an unsupported conclusion.
-          if (!/^(?:the abstract (?:does not|doesn't) (?:report|provide|describe|specify|state) the [a-z][a-z -]{1,80}|the [a-z][a-z -]{1,80} (?:is|was) not (?:reported|provided|described|specified|stated) in the abstract)\.$/i.test(normalize(limitation.text))) fail();
+          const absence = normalize(limitation.text).match(/^the abstract (?:does not|doesn't) (?:report|provide|describe|specify|state) the ([a-z][a-z -]{1,80})\.$/i)
+            ?? normalize(limitation.text).match(/^the ([a-z][a-z -]{1,80}) (?:is|was) not (?:reported|provided|described|specified|stated) in the abstract\.$/i);
+          if (!absence) fail();
+          const topic = absence[1]!.toLowerCase().replace(/\s+/g, " ").trim();
+          const abstractText = (studiesById.get(limitation.sources[0]!.pmid)?.abstract ?? []).map((part) => part.text).join(" ").toLowerCase();
+          const topicPatterns: Record<string, RegExp> = {
+            "follow-up duration": /\bfollow[ -]?up\b|\bmonths?\b|\byears?\b|\bweeks?\b|\bdays?\b/,
+            "sample size": /\bsample\b|\bparticipants?\b|\bpatients?\b|\bsubjects?\b|\bcultures?\b|\benrolled\b|\brandomi[sz]ed to\b/,
+            "inclusion criteria": /\binclusion criteria\b|\beligib(?:le|ility)\b|\bincluded\b/,
+            "comparator": /\bcompar(?:ator|ed with|ison)\b|\bcontrol group\b|\bplacebo\b|\bversus\b|\bvs\.?\b/,
+            "confidence intervals": /\bconfidence interval\b|\b95% ci\b|\bci \d/,
+            "p-values": /\bp[ -]?values?\b|\bp\s*[<=>]\s*0?\.?\d/,
+            "effect estimates": /\b(?:odds|risk|hazard) ratio\b|\bmean difference\b|\beffect estimate\b/,
+            "adverse events": /\badverse events?\b|\bside effects?\b|\bcomplications?\b|\bsafety outcomes?\b/,
+            "randomization": /\brandomi[sz]ed\b|\brandom allocation\b|\ballocation\b/,
+            "blinding": /\bblind(?:ed|ing)?\b|\bmask(?:ed|ing)?\b/,
+            "funding": /\bfund(?:ed|ing)\b|\bsponsor(?:ed|ship)?\b/,
+            "study registration": /\bregistr(?:ation|ed)\b|\bclinicaltrials\.gov\b|\btrial registry\b/,
+          };
+          const topicPattern = topicPatterns[topic];
+          if (!topicPattern || topicPattern.test(abstractText)) fail();
         } else {
           if (limitation.sources.some((s) => !s.quote || !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
           if (!/(?:AI appraisal|possible|potential|may|might|could)/i.test(limitation.text)) fail();
