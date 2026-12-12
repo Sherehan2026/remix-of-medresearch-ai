@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   handler: undefined as undefined | ((args: { data: unknown }) => Promise<unknown>),
@@ -57,10 +57,15 @@ async function invoke(studies: EvidenceStudy[] = [candidateOne, candidateTwo]) {
 
 describe("Evidence Analysis server verification boundary", () => {
   beforeEach(() => {
+    vi.stubEnv("LOVABLE_API_KEY", "test-api-key");
     mocks.fetchPubMedStudies.mockReset().mockResolvedValue([sourceOne, sourceTwo]);
     mocks.runEvidenceAnalysis.mockReset().mockResolvedValue({ ok: true });
     mocks.getRequest.mockReturnValue({ signal: new AbortController().signal });
     mocks.setResponseHeader.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("does not invoke AI when a selected PubMed record is missing", async () => {
