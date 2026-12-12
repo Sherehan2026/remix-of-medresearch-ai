@@ -1,13 +1,24 @@
 import { z } from "zod";
 
-export const draftSchema = z.object({ draft: z.string().trim().min(10, "Enter a draft question of at least 10 characters.").max(4000, "Keep your draft under 4,000 characters.") }).strict();
+export const draftSchema = z
+  .object({
+    draft: z
+      .string()
+      .trim()
+      .min(10, "Enter a draft question of at least 10 characters.")
+      .max(4000, "Keep your draft under 4,000 characters."),
+  })
+  .strict();
 
 // No citations, effect estimates or evidence fields are accepted.
-export const refinementSchema = z.object({
-  question: z.string().max(1200),
-  objectives: z.array(z.string().trim().min(1).max(500)).max(20),
-  clarifications: z.array(z.string().trim().min(1).max(300)).max(20),
-}).strict();
+export const refinementSchema = z
+  .object({
+    question: z.string().max(1200),
+    objectives: z.array(z.string().trim().min(1).max(500)).max(20),
+    clarifications: z.array(z.string().trim().min(1).max(300)).max(20),
+  })
+  .strict();
+
 export type Refinement = z.infer<typeof refinementSchema>;
 export type PlanningSuggestion = Refinement & { kind: "planning-suggestion"; evidence: false };
 
