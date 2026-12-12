@@ -37,7 +37,7 @@ const checks = [
     const result = data?.esearchresult;
     const count = Number(result?.count);
     return Array.isArray(result?.idlist) && result.idlist.length > 0
-      && result.idlist.every((id) => /^[1-9]\\d*$/.test(String(id)))
+      && result.idlist.every((id) => /^[1-9]\d*/.test(String(id)))
       && Number.isSafeInteger(count) && count > 0
       ? { ok: true, count }
       : { ok: false, reason: "Invalid ESearch envelope or no matching records" };
@@ -61,7 +61,7 @@ const checks = [
   requestJson("Crossref", `https://api.crossref.org/works?${crossrefParams}`, (data) => {
     const count = Number(data?.message?.["total-results"]);
     return Array.isArray(data?.message?.items) && data.message.items.length > 0
-      && data.message.items.every((work) => typeof work?.DOI === "string" && /^10\\.\\d{4,9}\\/\\S+$/i.test(work.DOI) && Array.isArray(work.title) && typeof work.title[0] === "string" && work.title[0].trim())
+      && data.message.items.every((work) => typeof work?.DOI === "string" && /^10\.\d{4,9}\/\S+$/i.test(work.DOI) && Array.isArray(work.title) && typeof work.title[0] === "string" && work.title[0].trim())
       && Number.isSafeInteger(count) && count > 0
       ? { ok: true, count }
       : { ok: false, reason: "Invalid works envelope or no matching records" };
