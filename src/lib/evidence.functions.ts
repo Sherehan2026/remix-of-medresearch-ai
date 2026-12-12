@@ -6,7 +6,7 @@ import { fetchPubMedStudies } from "./pubmed";
 
 export const analyzeEvidence = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => evidenceInputSchema.parse(input))
+  .inputValidator((input: unknown) => evidenceInputSchema.parse(input))
   .handler(async ({ data }) => {
     setResponseHeader("Cache-Control", "no-store");
 
