@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Study } from "./pubmed";
+import { verifiedStudyAbstractSourceUrl, type Study } from "./pubmed";
 
 const studySchema = z.object({
   pmid: z.string().min(1).max(200),
@@ -68,7 +68,7 @@ export function verifiedEvidenceStudiesFromPubMed(
 
   const verified = candidates.every((candidate) => {
     const source = byPmid.get(candidate.pmid);
-    return Boolean(source && hasVerifiableAbstract(source) && matchesAuthoritativePubMedStudy(candidate, source));
+    return Boolean(source && hasVerifiableAbstract(source) && verifiedStudyAbstractSourceUrl(source) && matchesAuthoritativePubMedStudy(candidate, source));
   });
   return verified ? authoritative.map(toEvidenceStudy) : null;
 }
