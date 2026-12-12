@@ -103,7 +103,13 @@ export function retainAvailableComparisonSelections(current: string[], available
 }
 
 const sourceSchema = z.object({ pmid: z.string(), quote: z.string() }).strict();
+const limitationSourceSchema = z.object({ pmid: z.string(), quote: z.string().optional() }).strict();
 const interpretationSchema = z.object({ text: z.string(), sources: z.array(sourceSchema) }).strict();
+const limitationSchema = z.object({
+  kind: z.enum(["reported", "not_reported_in_abstract", "ai_appraisal"]),
+  text: z.string(),
+  sources: z.array(limitationSourceSchema),
+}).strict();
 export const evidenceAnalysisSchema = z.object({
   studies: z.array(z.object({
     pmid: z.string(),
@@ -128,14 +134,15 @@ export const evidenceAnalysisSchema = z.object({
   }).strict()),
   agreements: z.array(interpretationSchema),
   disagreements: z.array(interpretationSchema),
-  limitations: z.array(interpretationSchema),
+  limitations: z.array(limitationSchema),
   clinicalImplications: z.array(interpretationSchema),
 }).strict();
 
 export type EvidenceAnalysis = z.infer<typeof evidenceAnalysisSchema> & { kind: "ai-interpretation"; publishedEvidence: false };
 export type EvidenceInterpretation = z.infer<typeof interpretationSchema>;
+export type EvidenceLimitation = z.infer<typeof limitationSchema>;
 export const evidenceLabels = { "in-vitro": "In vitro · non-clinical", animal: "Animal · non-clinical", clinical: "Clinical · human participants", mixed: "Mixed evidence", review: "Review · not a primary trial", unclear: "Evidence setting unavailable" };
-export const studyFields = { objective: "Research objective", design: "Study design", population: "Population", sampleSize: "Sample size", inclusionCriteria: "Inclusion criteria", followUp: "Follow-up duration", intervention: "Intervention / exposure", comparator: "Comparator", outcomes: "Outcomes measured", methods: "Methods", numericalResults: "Numerical results", effectEstimates: "Effect estimates", confidenceIntervals: "Confidence intervals", pValues: "P-values", findings: "Key findings", reportedLimitations: "Reported limitations" } as const;
+export const studyFields = { objective: "Research objective", design: "Study design", population: "Population", sampleSize: "Sample size", inclusionCriteria: "Inclusion criteria", followUp: "Follow-up duration", intervention: "Intervention / exposure", comparator: "Comparator", outcomes: "Outcomes measured", methods: "Methods", numericalResults: "Numerical results", effectEstimates: "Effect estimates", confidenceIntervals: "Confidence intervals", pValues: "P-values", findings: "Key findings", reportedLimitations: "Limitations reported verbatim in abstract" } as const;
 
 const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -179,7 +186,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
   const groups = [
     { items: parsed.agreements, max: 4, needsMultipleStudies: true },
     { items: parsed.disagreements, max: 4, needsMultipleStudies: true },
-    { items: parsed.limitations, max: 4, needsMultipleStudies: false },
+    { items: parsed.limitations, max: 6, needsMultipleStudies: false },
     { items: parsed.clinicalImplications, max: 3, needsMultipleStudies: false },
   ];
   for (const group of groups) {
@@ -187,6 +194,20 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
     for (const item of group.items) {
       if (!item.text.trim() || item.sources.length === 0) fail();
       const citedStudies = new Set(item.sources.map((s) => s.pmid));
+      if (group.items === parsed.limitations) {
+        const limitation = item as z.infer<typeof limitationSchema>;
+        if (limitation.kind === "reported") {
+          if (limitation.sources.some((s) => !s.quote || !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
+          if (!/reported|authors? (?:state|report|note|acknowledge)/i.test(limitation.text)) fail();
+        } else if (limitation.kind === "not_reported_in_abstract") {
+          if (limitation.sources.some((s) => s.quote !== undefined)) fail();
+          if (!/(?:not|no) (?:reported|provided|described|specified|stated)|does not (?:report|provide|describe|specify|state)|absent from (?:the )?abstract/i.test(limitation.text)) fail();
+        } else {
+          if (limitation.sources.some((s) => !s.quote || !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
+          if (!/(?:AI appraisal|possible|potential|may|might|could)/i.test(limitation.text)) fail();
+        }
+        continue;
+      }
       if (item.sources.some((s) => !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
       if (group.needsMultipleStudies && citedStudies.size < 2) fail();
       // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
