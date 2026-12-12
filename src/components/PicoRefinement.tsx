@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Check, Copy, Loader2, Sparkles, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,11 @@ export function PicoRefinement({ question, onUseObjectives }: { question: string
   const [copied, setCopied] = useState(false);
   const [adopted, setAdopted] = useState(false);
   const controller = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    controller.current?.abort();
+    controller.current = null;
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
