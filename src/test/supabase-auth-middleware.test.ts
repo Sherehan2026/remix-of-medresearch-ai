@@ -33,7 +33,7 @@ async function invoke(next: (args?: unknown) => Promise<unknown> = vi.fn(async (
 
 describe("Supabase function authentication middleware", () => {
   beforeAll(async () => {
-    await import("@/integrations/supabase/auth-middleware");
+    await import("@/integrations/supabase/auth-middleware.custom");
   });
   beforeEach(() => {
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
