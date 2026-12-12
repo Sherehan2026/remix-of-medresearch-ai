@@ -37,6 +37,8 @@ describe("authoritative PubMed matching", () => {
     year: "2024", volume: "", issue: "", pages: "", doi: "10.1000/test",
     abstract: [{ label: "BACKGROUND", text: "Background text." }, { label: "METHODS", text: "Methods text." }],
     pubTypes: ["Clinical Trial"], source: "PubMed",
+    sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" }],
+    abstractSource: { provider: "PubMed", identifierType: "pmid", identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" },
   };
   const candidate: EvidenceStudy = {
     pmid: "123", doi: "10.1000/test", title: "A Clinical Study", journal: "Different display journal",
