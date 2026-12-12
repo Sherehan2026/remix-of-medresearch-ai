@@ -20,6 +20,9 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 import { attachSupabaseAuth } from "@/integrations/supabase/auth-attacher";
 
+// Keep the middleware module evaluated; the test observes its registration side effect.
+void attachSupabaseAuth;
+
 async function invoke() {
   if (!mocks.clientHandler) throw new Error("Supabase auth attacher was not registered.");
   const next = vi.fn(async (options?: unknown) => options ?? { ok: true });
