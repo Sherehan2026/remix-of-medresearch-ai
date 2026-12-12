@@ -61,7 +61,7 @@ export function verifiedEvidenceStudiesFromPubMed(
   authoritative: readonly Study[],
 ): EvidenceStudy[] | null {
   const ids = candidates.map((study) => study.pmid);
-  if (ids.some((id) => !/^[1-9]\\d*$/.test(id)) || new Set(ids).size !== ids.length) return null;
+  if (ids.some((id) => !/^[1-9]\d*$/.test(id)) || new Set(ids).size !== ids.length) return null;
 
   const byPmid = new Map(authoritative.map((study) => [study.pmid, study]));
   if (byPmid.size !== candidates.length || authoritative.length !== candidates.length) return null;
