@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   handler: undefined as undefined | ((args: { data: unknown }) => Promise<unknown>),
+  inputValidator: undefined as undefined | ((input: unknown) => unknown),
+  middlewareFunctions: [] as unknown[],
+  requireSupabaseAuth: vi.fn(),
   fetchPubMedStudies: vi.fn(),
   runEvidenceAnalysis: vi.fn(),
   getRequest: vi.fn(),
@@ -10,21 +13,27 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-start", () => ({
   createServerFn: () => ({
-    middleware: () => ({
-      inputValidator: () => ({
-        handler: (handler: (args: { data: unknown }) => Promise<unknown>) => {
-          mocks.handler = handler;
-          return {};
+    middleware: (...middlewareFunctions: unknown[]) => {
+      mocks.middlewareFunctions = middlewareFunctions;
+      return {
+        inputValidator: (validator: (input: unknown) => unknown) => {
+          mocks.inputValidator = validator;
+          return {
+            handler: (handler: (args: { data: unknown }) => Promise<unknown>) => {
+              mocks.handler = handler;
+              return {};
+            },
+          };
         },
-      }),
-    }),
+      };
+    },
   }),
 }));
 vi.mock("@tanstack/react-start/server", () => ({
   getRequest: mocks.getRequest,
   setResponseHeader: mocks.setResponseHeader,
 }));
-vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: vi.fn() }));
+vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: mocks.requireSupabaseAuth }));
 vi.mock("@/lib/pubmed", () => ({
   fetchPubMedStudies: mocks.fetchPubMedStudies,
   verifiedStudyAbstractSourceUrl: (study: Study | undefined) =>
@@ -62,8 +71,11 @@ const candidateOne = makeCandidate(sourceOne);
 const candidateTwo = makeCandidate(sourceTwo);
 
 async function invoke(studies: EvidenceStudy[] = [candidateOne, candidateTwo]) {
-  if (!mocks.handler) throw new Error("Evidence server handler was not registered.");
-  return mocks.handler({ data: { studies } });
+  if (!mocks.handler || !mocks.inputValidator) throw new Error("Evidence server handler and input validator must be registered.");
+  // Reproduce the framework's input-validation stage. Middleware execution itself
+  // remains a separate integration-test concern; here we assert it is wired below.
+  const data = mocks.inputValidator({ studies });
+  return mocks.handler({ data });
 }
 
 describe("Evidence Analysis server verification boundary", () => {
@@ -77,6 +89,17 @@ describe("Evidence Analysis server verification boundary", () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it("registers the Supabase authentication middleware on the server function", () => {
+    expect(mocks.middlewareFunctions).toContain(mocks.requireSupabaseAuth);
+  });
+
+  it("rejects duplicate or malformed PMID input before any PubMed or AI request", async () => {
+    await expect(invoke([candidateOne, candidateOne])).rejects.toThrow();
+    await expect(invoke([{ ...candidateOne, pmid: "0" }, candidateTwo])).rejects.toThrow();
+    expect(mocks.fetchPubMedStudies).not.toHaveBeenCalled();
+    expect(mocks.runEvidenceAnalysis).not.toHaveBeenCalled();
   });
 
   it("does not invoke AI when a selected PubMed record is missing", async () => {
