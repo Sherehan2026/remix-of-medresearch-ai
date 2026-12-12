@@ -36,25 +36,33 @@ const checks = [
   requestJson("PubMed", `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?${params}`, (data) => {
     const result = data?.esearchresult;
     const count = Number(result?.count);
-    return Array.isArray(result?.idlist) && Number.isSafeInteger(count) && count > 0
+    return Array.isArray(result?.idlist) && result.idlist.length > 0
+      && result.idlist.every((id) => /^[1-9]\\d*$/.test(String(id)))
+      && Number.isSafeInteger(count) && count > 0
       ? { ok: true, count }
       : { ok: false, reason: "Invalid ESearch envelope or no matching records" };
   }),
   requestJson("Europe PMC", `https://www.ebi.ac.uk/europepmc/webservices/rest/search?${europeParams}`, (data) => {
     const count = Number(data?.hitCount);
-    return Array.isArray(data?.resultList?.result) && Number.isSafeInteger(count) && count > 0
+    return Array.isArray(data?.resultList?.result) && data.resultList.result.length > 0
+      && data.resultList.result.every((record) => typeof record?.id === "string" && record.id.trim() && typeof record?.source === "string" && record.source.trim())
+      && Number.isSafeInteger(count) && count > 0
       ? { ok: true, count }
       : { ok: false, reason: "Invalid search envelope or no matching records" };
   }),
   requestJson("OpenAlex", `https://api.openalex.org/works?${openAlexParams}`, (data) => {
     const count = Number(data?.meta?.count);
-    return Array.isArray(data?.results) && Number.isSafeInteger(count) && count > 0
+    return Array.isArray(data?.results) && data.results.length > 0
+      && data.results.every((work) => typeof work?.id === "string" && /^https:\\/\\/openalex\\.org\\/W[1-9]\\d*$/i.test(work.id) && typeof work?.title === "string" && work.title.trim())
+      && Number.isSafeInteger(count) && count > 0
       ? { ok: true, count }
       : { ok: false, reason: "Invalid works envelope or no matching records" };
   }),
   requestJson("Crossref", `https://api.crossref.org/works?${crossrefParams}`, (data) => {
     const count = Number(data?.message?.["total-results"]);
-    return Array.isArray(data?.message?.items) && Number.isSafeInteger(count) && count > 0
+    return Array.isArray(data?.message?.items) && data.message.items.length > 0
+      && data.message.items.every((work) => typeof work?.DOI === "string" && /^10\\.\\d{4,9}\\/\\S+$/i.test(work.DOI) && Array.isArray(work.title) && typeof work.title[0] === "string" && work.title[0].trim())
+      && Number.isSafeInteger(count) && count > 0
       ? { ok: true, count }
       : { ok: false, reason: "Invalid works envelope or no matching records" };
   }),
