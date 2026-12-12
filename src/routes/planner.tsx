@@ -134,10 +134,11 @@ export function Planner() {
   }, [userId, authResolved]);
 
   useEffect(() => {
-    if (!authResolved || !activeStorageKey) return;
+    const expectedStorageKey = `${KEY}.${userId ?? "anonymous"}`;
+    if (!authResolved || !activeStorageKey || activeStorageKey !== expectedStorageKey) return;
     try { localStorage.setItem(activeStorageKey, JSON.stringify(plan)); }
     catch { setError("Could not save this local draft. Your cloud projects are unchanged."); }
-  }, [plan, activeStorageKey, authResolved]);
+  }, [plan, activeStorageKey, authResolved, userId]);
 
   const question = plan.p && plan.i && plan.o
     ? `In ${plan.p}, does ${plan.i}${plan.c ? ` compared with ${plan.c}` : ""} affect ${plan.o}?` : "";
