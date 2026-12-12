@@ -47,6 +47,7 @@ describe("Supabase function authentication middleware", () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it("rejects requests without an authorization header", async () => {
