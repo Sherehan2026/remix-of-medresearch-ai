@@ -230,6 +230,47 @@ describe("Evidence safeguards", () => {
     const bad = { ...output(), clinicalImplications: [{ text: "There were 999 participants.", sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }] }] };
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
+
+  it("accepts a reported limitation only with an exact abstract quotation and explicit author attribution", () => {
+    const valid = { ...output(), limitations: [{
+      kind: "reported" as const,
+      text: "The authors reported this limitation.",
+      sources: [{ pmid: "123", quote: required(studies[0].abstract[0]).text }],
+    }] };
+    expect(validateEvidenceAnalysis(valid, studies).limitations[0]?.kind).toBe("reported");
+    const fabricated = { ...valid, limitations: [{ ...valid.limitations[0], sources: [{ pmid: "123", quote: "The study had severe bias." }] }] };
+    expect(() => validateEvidenceAnalysis(fabricated, studies)).toThrow();
+  });
+
+  it("accepts missing abstract information only as an absence statement without a fabricated quotation", () => {
+    const valid = { ...output(), limitations: [{
+      kind: "not_reported_in_abstract" as const,
+      text: "The abstract does not report the follow-up duration.",
+      sources: [{ pmid: "123" }],
+    }] };
+    expect(validateEvidenceAnalysis(valid, studies).limitations[0]?.kind).toBe("not_reported_in_abstract");
+    const misleading = { ...valid, limitations: [{ ...valid.limitations[0], sources: [{ pmid: "123", quote: "The sample included 20 cultures." }] }] };
+    expect(() => validateEvidenceAnalysis(misleading, studies)).toThrow();
+  });
+
+  it("keeps AI appraisal distinct and requires a contextual source quotation", () => {
+    const valid = { ...output(), limitations: [{
+      kind: "ai_appraisal" as const,
+      text: "Possible design constraint: the small laboratory sample may limit generalizability.",
+      sources: [{ pmid: "123", quote: required(studies[0].abstract[0]).text }],
+    }] };
+    expect(validateEvidenceAnalysis(valid, studies).limitations[0]?.kind).toBe("ai_appraisal");
+    const falselyReported = { ...valid, limitations: [{ ...valid.limitations[0], text: "The authors reported severe bias." }] };
+    expect(() => validateEvidenceAnalysis(falselyReported, studies)).toThrow();
+  });
+
+  it("does not allow limitation categories to alter ordinary interpretation source validation", () => {
+    const bad = { ...output(), agreements: [{
+      text: "Similar methods.",
+      sources: [{ pmid: "123", quote: "A fabricated quotation from nowhere." }, { pmid: "456", quote: required(studies[1].abstract[0]).text }],
+    }] };
+    expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
+  });
   it("rejects empty, refused or unexpected result structures", () => {
     expect(() => validateEvidenceAnalysis(undefined, studies)).toThrow();
     expect(() => validateEvidenceAnalysis({ ...output(), citations: ["Invented"] }, studies)).toThrow();
