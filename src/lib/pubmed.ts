@@ -52,7 +52,7 @@ const FIELD_SOURCE_PRIORITY: Record<SourceProvider, SourceIdentifierType[]> = {
   // DOI URLs identify a work but do not prove which provider supplied the field.
   PubMed: ["pmid"],
   "Europe PMC": ["europepmc", "pmid", "pmcid"],
-  OpenAlex: ["openalex", "pmid", "pmcid", "doi"],
+  OpenAlex: ["openalex", "pmid", "pmcid"],
   Crossref: ["doi"],
 };
 
@@ -1102,11 +1102,22 @@ function isExactDoiResolverUrl(recordUrl: string | undefined, doiValue: string):
 function hasVerifiedDoiReference(study: Study, doiValue: string): boolean {
   const doi = normalizedDoi(doiValue);
   if (!isValidNormalizedDoi(doi)) return false;
-  return (study.sourceReferences ?? []).some((reference) =>
-    reference.identifierType === "doi" &&
-    normalizedDoi(reference.identifier) === doi &&
-    (Boolean(verifiedSourceRecordUrl(reference)) || isExactDoiResolverUrl(reference.recordUrl, doi))
+  const references = study.sourceReferences ?? [];
+  const matchingDoiReferences = references.filter((reference) =>
+    reference.identifierType === "doi" && normalizedDoi(reference.identifier) === doi
   );
+  return matchingDoiReferences.some((doiReference) => {
+    // Crossref's DOI API endpoint is itself an authoritative provider record.
+    if (verifiedSourceRecordUrl(doiReference)) return true;
+    // A DOI resolver identifies a work, but proves provider provenance only
+    // when that same provider also supplies a separately verified record URL.
+    if (!isExactDoiResolverUrl(doiReference.recordUrl, doi)) return false;
+    return references.some((recordReference) =>
+      recordReference.provider === doiReference.provider &&
+      recordReference.identifierType !== "doi" &&
+      Boolean(verifiedSourceRecordUrl(recordReference))
+    );
+  });
 }
 
 function studyIdentityKeys(study: Study): string[] {
