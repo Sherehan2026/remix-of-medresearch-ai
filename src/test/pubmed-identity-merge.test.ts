@@ -467,12 +467,15 @@ function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "
   const doiCandidate = doi || (/^doi:/i.test(pmid) ? pmid.slice(4) : "");
   const normalized = doiCandidate.trim().toLowerCase().replace(/^doi:/i, "").replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
   const hasDoi = /^10\.\d{4,9}\/\S+$/i.test(normalized);
+  // Give each fixture a deterministic provider record ID. Shared placeholder
+  // IDs would accidentally create verified aliases between unrelated studies.
+  const syntheticId = Array.from(pmid).reduce((sum, character) => sum + character.charCodeAt(0), 0).toString(36).toUpperCase();
   const providerRecord: Study["sourceReferences"] = source === "Crossref" && hasDoi
     ? [{ provider: "Crossref", identifierType: "doi", identifier: normalized, recordUrl: "https://api.crossref.org/works/" + encodeURIComponent(normalized) }]
     : source === "OpenAlex"
-      ? [{ provider: "OpenAlex", identifierType: "openalex", identifier: "W123", recordUrl: "https://openalex.org/W123" }]
+      ? [{ provider: "OpenAlex", identifierType: "openalex", identifier: "W" + syntheticId, recordUrl: "https://openalex.org/W" + syntheticId }]
       : source === "Europe PMC"
-        ? [{ provider: "Europe PMC", identifierType: "europepmc", identifier: "MED:123", recordUrl: "https://europepmc.org/article/MED/123" }]
+        ? [{ provider: "Europe PMC", identifierType: "europepmc", identifier: "MED:" + syntheticId, recordUrl: "https://europepmc.org/article/MED/" + syntheticId }]
         : /^[1-9]\d*$/.test(pmid)
           ? [{ provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/" }]
           : [];
@@ -986,6 +989,16 @@ describe("publication identity merging", () => {
     expect(merged).toHaveLength(2);
     expect(merged.every((study) => study.identityStatus === "unresolved")).toBe(true);
     expect(merged.map((study) => study.source).sort()).toEqual(["Crossref", "OpenAlex"]);
+  });
+
+  it("does not merge unrelated prefixed identifiers through reused fixture provider IDs", () => {
+    const merged = mergeStudiesByIdentity([
+      record("OPENALEX:record-a", "", "OpenAlex"),
+      record("OPENALEX:record-b", "", "OpenAlex"),
+      record("EUROPEPMC:MED:record-a", "", "Europe PMC"),
+      record("EUROPEPMC:MED:record-b", "", "Europe PMC"),
+    ]);
+    expect(merged).toHaveLength(4);
   });
 
   it("normalizes PMCID prefixes and Europe PMC/OpenAlex PMCID URL variants", () => {
