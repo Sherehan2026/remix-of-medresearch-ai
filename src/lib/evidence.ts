@@ -261,18 +261,19 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       const citedExcerpts = interpretation.sources.map((source) => normalize(source.quote)).join(" ");
       const quotedNumbers = new Set(interpretation.sources.flatMap((s) => numericTokens(s.quote)));
       if (numericTokens(item.text).some((n) => !quotedNumbers.has(n))) fail();
-      // A matching p-value alone does not establish how the source classified significance.
-      // Require significance labels to be present in the cited excerpts themselves.
-      const significancePhrases = [
-        /\bnot statistically significant\b/i,
-        /\bstatistically significant\b/i,
-        /\bnot significant\b/i,
-        /\bsignificant(?:ly)?\b/i,
-        /\bnon[ -]?significant\b/i,
-      ];
-      for (const phrase of significancePhrases) {
-        if (phrase.test(item.text) && !phrase.test(citedExcerpts)) fail();
-      }
+      // A matching p-value alone does not establish the direction of a significance claim.
+      // Compare positive and negative classifications; substring matching would wrongly
+      // treat "not statistically significant" as a positive match.
+      const significanceStatus = (value: string): "significant" | "not-significant" | null => {
+        const negative = /\b(?:not statistically significant|not significant|non[ -]?significant)\b/i.test(value);
+        const positive = /\bstatistically significant\b/i.test(value);
+        if (negative && positive) return null;
+        if (negative) return "not-significant";
+        if (positive) return "significant";
+        return null;
+      };
+      const claimedSignificance = significanceStatus(item.text);
+      if (claimedSignificance !== null && significanceStatus(citedExcerpts) !== claimedSignificance) fail();
       // The evidence assistant may discuss research relevance, but must never issue treatment instructions.
       if (group.items === parsed.clinicalImplications
         && /\b(?:patients?|clinicians?)\s+(?:should|must|need to|are advised to)\s+(?:take|use|start|stop|receive|undergo|be treated|be prescribed|be administered|prescribe|administer)\b|\b(?:do not|don't)\s+(?:take|use|start|stop)\b|\bclinically proven to (?:be )?(?:effective|safe)\b/i.test(item.text)) fail();
