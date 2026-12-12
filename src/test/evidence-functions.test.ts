@@ -1,0 +1,98 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  handler: undefined as undefined | ((args: { data: unknown }) => Promise<unknown>),
+  fetchPubMedStudies: vi.fn(),
+  runEvidenceAnalysis: vi.fn(),
+  getRequest: vi.fn(),
+  setResponseHeader: vi.fn(),
+}));
+
+vi.mock("@tanstack/react-start", () => ({
+  createServerFn: () => ({
+    middleware: () => ({
+      inputValidator: () => ({
+        handler: (handler: (args: { data: unknown }) => Promise<unknown>) => {
+          mocks.handler = handler;
+          return {};
+        },
+      }),
+    }),
+  }),
+}));
+vi.mock("@tanstack/react-start/server", () => ({
+  getRequest: mocks.getRequest,
+  setResponseHeader: mocks.setResponseHeader,
+}));
+vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: vi.fn() }));
+vi.mock("@/lib/pubmed", () => ({ fetchPubMedStudies: mocks.fetchPubMedStudies }));
+vi.mock("@/lib/ai/evidence.server", () => ({ runEvidenceAnalysis: mocks.runEvidenceAnalysis }));
+
+import "@/lib/evidence.functions";
+import type { Study } from "@/lib/pubmed";
+import type { EvidenceStudy } from "@/lib/evidence";
+
+const makeSource = (pmid: string, title: string, doi: string): Study => ({
+  pmid, title, authors: [], journal: "J Test", journalFull: "Journal of Testing",
+  year: "2024", volume: "", issue: "", pages: "", doi,
+  abstract: [{ label: "BACKGROUND", text: "Background text." }, { label: "METHODS", text: "Methods text." }],
+  pubTypes: ["Clinical Trial"], source: "PubMed",
+  sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` }],
+  abstractSource: { provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` },
+});
+const sourceOne = makeSource("123", "A Clinical Study", "10.1000/test");
+const sourceTwo = makeSource("456", "Second Study", "10.1000/second");
+const makeCandidate = (source: Study): EvidenceStudy => ({
+  pmid: source.pmid, doi: source.doi, title: source.title, journal: "Untrusted display journal",
+  year: "2024", pubTypes: ["Clinical Trial"], abstract: source.abstract,
+  sourceReferences: [], abstractSource: undefined,
+});
+const candidateOne = makeCandidate(sourceOne);
+const candidateTwo = makeCandidate(sourceTwo);
+
+async function invoke(studies: EvidenceStudy[] = [candidateOne, candidateTwo]) {
+  if (!mocks.handler) throw new Error("Evidence server handler was not registered.");
+  return mocks.handler({ data: { studies } });
+}
+
+describe("Evidence Analysis server verification boundary", () => {
+  beforeEach(() => {
+    mocks.fetchPubMedStudies.mockReset().mockResolvedValue([sourceOne, sourceTwo]);
+    mocks.runEvidenceAnalysis.mockReset().mockResolvedValue({ ok: true });
+    mocks.getRequest.mockReturnValue({ signal: new AbortController().signal });
+    mocks.setResponseHeader.mockReset();
+  });
+
+  it("does not invoke AI when a selected PubMed record is missing", async () => {
+    mocks.fetchPubMedStudies.mockResolvedValue([sourceOne]);
+    expect(await invoke()).toMatchObject({ ok: false, status: 422 });
+    expect(mocks.runEvidenceAnalysis).not.toHaveBeenCalled();
+  });
+
+  it("does not invoke AI when an authoritative record has no abstract", async () => {
+    mocks.fetchPubMedStudies.mockResolvedValue([sourceOne, { ...sourceTwo, abstract: [] }]);
+    expect(await invoke()).toMatchObject({ ok: false, status: 422 });
+    expect(mocks.runEvidenceAnalysis).not.toHaveBeenCalled();
+  });
+
+  it("does not invoke AI when the selected title differs from PubMed", async () => {
+    expect(await invoke([{ ...candidateOne, title: "Unverified title" }, candidateTwo])).toMatchObject({ ok: false, status: 422 });
+    expect(mocks.runEvidenceAnalysis).not.toHaveBeenCalled();
+  });
+
+  it("does not invoke AI when PubMed is unavailable", async () => {
+    mocks.fetchPubMedStudies.mockRejectedValue(new Error("PubMed unavailable"));
+    expect(await invoke()).toMatchObject({ ok: false, status: 503 });
+    expect(mocks.runEvidenceAnalysis).not.toHaveBeenCalled();
+  });
+
+  it("passes freshly fetched PubMed records, not client metadata, to AI after verification", async () => {
+    await invoke();
+    expect(mocks.runEvidenceAnalysis).toHaveBeenCalledTimes(1);
+    const [, passedStudies] = mocks.runEvidenceAnalysis.mock.calls[0] as [string, EvidenceStudy[], AbortSignal];
+    expect(passedStudies.map((study) => study.pmid)).toEqual(["123", "456"]);
+    expect(passedStudies[0]?.journal).toBe("Journal of Testing");
+    expect(passedStudies[0]?.abstract).toEqual(sourceOne.abstract);
+    expect(passedStudies[0]?.sourceReferences).toEqual(sourceOne.sourceReferences);
+  });
+});
