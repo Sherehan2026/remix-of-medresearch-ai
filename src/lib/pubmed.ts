@@ -507,6 +507,46 @@ export async function fetchEuropePmcWithRetry(
   throw new Error("Europe PMC search failed after retries.");
 }
 
+export type OpenAlexRetryOptions = {
+  timeoutMs?: number;
+  maxAttempts?: number;
+  signal?: AbortSignal;
+};
+
+/** Retry only transient OpenAlex failures, keeping optional-source latency bounded. */
+export async function fetchOpenAlexWithRetry(
+  url: string,
+  options: OpenAlexRetryOptions = {},
+): Promise<Response> {
+  const timeoutMs = options.timeoutMs ?? 5_000;
+  const maxAttempts = Math.max(1, Math.min(2, Math.floor(options.maxAttempts ?? 2)));
+  const retryable = new Set([408, 429, 500, 502, 503, 504]);
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      throwIfAborted(options.signal);
+      const response = await fetchWithTimeout(url, options.signal ? { signal: options.signal } : {}, timeoutMs);
+      if (!retryable.has(response.status) || attempt === maxAttempts - 1) return response;
+      const retryAfterHeader = response.headers.get("Retry-After");
+      const retryAfterSeconds = retryAfterHeader ? Number(retryAfterHeader) : Number.NaN;
+      const retryAfterDate = retryAfterHeader ? Date.parse(retryAfterHeader) : Number.NaN;
+      const delayMs = Number.isFinite(retryAfterSeconds) && retryAfterSeconds >= 0
+        ? Math.min(retryAfterSeconds * 1000, 2_000)
+        : Number.isFinite(retryAfterDate)
+          ? Math.min(Math.max(0, retryAfterDate - Date.now()), 2_000)
+          : 500;
+      await abortableDelay(delayMs, options.signal);
+    } catch (error) {
+      if (options.signal?.aborted) throw options.signal.reason ?? error;
+      if (attempt === maxAttempts - 1) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`OpenAlex request failed after ${maxAttempts} attempt(s): ${detail}`);
+      }
+      await abortableDelay(500, options.signal);
+    }
+  }
+  throw new Error("OpenAlex search failed after retries.");
+}
+
 export function hasEuropePmcSourceIdentity(record: Pick<EuropePmcRecord, "pmid" | "doi" | "pmcid" | "source" | "id">): boolean {
   const hasValidPmid = typeof record.pmid === "string" && /^[1-9]\d*$/.test(record.pmid.trim());
   const hasValidPmcid = typeof record.pmcid === "string" && /^PMC[1-9]\d*$/i.test(normalizedPmcid(record.pmcid));
@@ -878,7 +918,7 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
 async function searchOpenAlex(term: string, start: number, max: number, signal?: AbortSignal) {
   const q = new URLSearchParams({ search: plainSearchTerm(term), per_page: String(Math.min(max, 25)), page: String(Math.floor(start / Math.min(max, 25)) + 1),
     select: "id,doi,title,publication_year,authorships,primary_location,ids,biblio,abstract_inverted_index,type" });
-  const res = await fetchWithTimeout(`${OPENALEX}?${q}`, { headers: { Accept: "application/json" }, ...(signal ? { signal } : {}) });
+  const res = await fetchOpenAlexWithRetry(`${OPENALEX}?${q}`, { signal });
   if (!res.ok) throw new Error(`OpenAlex search failed (HTTP ${res.status}).`);
   const { records: rawRecords, total } = normalizeOpenAlexSearchResponse(await res.json());
   const mapped = rawRecords.map(mapOpenAlexRecord);
