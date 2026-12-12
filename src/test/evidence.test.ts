@@ -296,6 +296,36 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(reversed, significanceStudies)).toThrow();
   });
 
+  it("checks whether a cited confidence interval includes or excludes zero", () => {
+    const intervalStudy = {
+      ...studies[1],
+      abstract: [{
+        label: "Results",
+        text: "The estimated effect was -2.4 (95% CI -3.1 to -1.7).",
+      }],
+    };
+    const intervalStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], intervalStudy];
+    const base = output();
+    required(base.studies[1]).evidenceQuote = required(intervalStudy.abstract[0]).text;
+    const accepted = {
+      ...base,
+      clinicalImplications: [{
+        text: "The 95% CI excludes zero.",
+        sources: [{ pmid: "456", quote: required(intervalStudy.abstract[0]).text }],
+      }],
+    };
+    expect(validateEvidenceAnalysis(accepted, intervalStudies).clinicalImplications).toHaveLength(1);
+
+    const incorrect = {
+      ...accepted,
+      clinicalImplications: [{
+        ...accepted.clinicalImplications[0],
+        text: "The 95% CI includes zero.",
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(incorrect, intervalStudies)).toThrow();
+  });
+
   it("accepts a reported limitation only when the displayed text is the exact author wording", () => {
     const limitationStudy = {
       ...studies[0],
