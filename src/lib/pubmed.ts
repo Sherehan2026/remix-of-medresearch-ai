@@ -231,12 +231,38 @@ export function verifiedStudyDoiUrl(study: Study | undefined): string {
 /** Resolve the primary source link without promoting conflicted identities to verified records. */
 export function verifiedStudyPrimarySourceUrl(study: Study | undefined): string {
   if (!study || study.identityStatus === "unresolved") return "";
+  const references = study.sourceReferences ?? [];
   const abstractSourceUrl = verifiedStudyAbstractSourceUrl(study);
   if (/^[1-9]\d*$/.test(study.pmid)) {
-    const pmidReference = study.sourceReferences?.find((reference) =>
+    const pmidReference = references.find((reference) =>
       reference.identifierType === "pmid" && reference.identifier === study.pmid
     );
     return verifiedSourceRecordUrl(pmidReference) || abstractSourceUrl;
+  }
+  if (/^PMCID:/i.test(study.pmid)) {
+    const primaryPmcid = normalizedPmcid(study.pmid.slice(6));
+    const pmcidReference = references.find((reference) =>
+      reference.identifierType === "pmcid" && normalizedPmcid(reference.identifier) === primaryPmcid
+    );
+    return verifiedSourceRecordUrl(pmcidReference) || abstractSourceUrl;
+  }
+  if (/^OPENALEX:/i.test(study.pmid)) {
+    const primaryOpenAlexId = study.pmid.slice("OPENALEX:".length).trim().toUpperCase();
+    const openAlexReference = references.find((reference) => {
+      if (reference.provider !== "OpenAlex" || reference.identifierType !== "openalex") return false;
+      const referenceId = reference.identifier.trim().match(/(?:^|\/)(W[1-9]\d*)$/i)?.[1]?.toUpperCase();
+      return referenceId === primaryOpenAlexId;
+    });
+    return verifiedSourceRecordUrl(openAlexReference) || abstractSourceUrl;
+  }
+  if (/^EUROPEPMC:/i.test(study.pmid)) {
+    const primaryEuropePmcId = study.pmid.slice("EUROPEPMC:".length).trim().toLowerCase();
+    const europePmcReference = references.find((reference) =>
+      reference.provider === "Europe PMC" &&
+      reference.identifierType === "europepmc" &&
+      reference.identifier.trim().toLowerCase() === primaryEuropePmcId
+    );
+    return verifiedSourceRecordUrl(europePmcReference) || abstractSourceUrl;
   }
   return verifiedStudyDoiUrl(study) || abstractSourceUrl;
 }
