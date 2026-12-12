@@ -52,6 +52,27 @@ export function toEvidenceStudy(s: Study): EvidenceStudy {
   };
 }
 
+/**
+ * Return only independently retrieved PubMed records that exactly verify the
+ * selected candidates. A null result is a hard stop before any AI provider call.
+ */
+export function verifiedEvidenceStudiesFromPubMed(
+  candidates: readonly EvidenceStudy[],
+  authoritative: readonly Study[],
+): EvidenceStudy[] | null {
+  const ids = candidates.map((study) => study.pmid);
+  if (ids.some((id) => !/^[1-9]\\d*$/.test(id)) || new Set(ids).size !== ids.length) return null;
+
+  const byPmid = new Map(authoritative.map((study) => [study.pmid, study]));
+  if (byPmid.size !== candidates.length || authoritative.length !== candidates.length) return null;
+
+  const verified = candidates.every((candidate) => {
+    const source = byPmid.get(candidate.pmid);
+    return Boolean(source && hasVerifiableAbstract(source) && matchesAuthoritativePubMedStudy(candidate, source));
+  });
+  return verified ? authoritative.map(toEvidenceStudy) : null;
+}
+
 /** Compare client-selected display data with a freshly fetched PubMed record.
  * Client provenance fields are intentionally ignored: only source response data proves identity.
  */
