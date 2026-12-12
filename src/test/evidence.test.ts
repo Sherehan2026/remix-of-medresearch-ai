@@ -280,6 +280,22 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(unknownTopic, studies)).toThrow();
   });
 
+  it("checks every cited abstract before claiming a detail is absent", () => {
+    const secondStudy = {
+      ...studies[1],
+      abstract: [{ label: "Methods", text: "Participants were followed for 6 months after randomization." }],
+    };
+    const unsupportedAbsence = {
+      ...output(),
+      limitations: [{
+        kind: "not_reported_in_abstract" as const,
+        text: "The abstract does not report the follow-up duration.",
+        sources: [{ pmid: "123" }, { pmid: "456" }],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(unsupportedAbsence, [studies[0], secondStudy])).toThrow();
+  });
+
   it("keeps AI appraisal distinct and requires a contextual source quotation", () => {
     const valid = { ...output(), limitations: [{
       kind: "ai_appraisal" as const,
