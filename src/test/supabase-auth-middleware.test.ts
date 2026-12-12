@@ -74,10 +74,25 @@ describe("Supabase function authentication middleware", () => {
     await expect(invoke()).rejects.toMatchObject({ statusCode: 401 });
   });
 
+  it("fails closed when Supabase cannot verify claims because its service is unavailable", async () => {
+    mocks.getRequest.mockReturnValue({ headers: new Headers({ authorization: "Bearer a.b.c" }) });
+    mocks.getClaims.mockResolvedValue({ data: null, error: { status: 503 } });
+    await expect(invoke()).rejects.toMatchObject({ statusCode: 503 });
+  });
+
+  it("rejects verified claims that do not contain a subject", async () => {
+    mocks.getRequest.mockReturnValue({ headers: new Headers({ authorization: "Bearer a.b.c" }) });
+    mocks.getClaims.mockResolvedValue({ data: { claims: { role: "authenticated" } }, error: null });
+    const next = vi.fn(async (args?: unknown) => args);
+    await expect(invoke(next)).rejects.toMatchObject({ statusCode: 401 });
+    expect(next).not.toHaveBeenCalled();
+  });
+
   it("passes verified user claims into the protected function context", async () => {
     mocks.getRequest.mockReturnValue({ headers: new Headers({ authorization: "Bearer a.b.c" }) });
     const next = vi.fn(async (args?: unknown) => args);
     await invoke(next);
+    expect(mocks.getClaims).toHaveBeenCalledWith("a.b.c");
     expect(next).toHaveBeenCalledWith({
       context: expect.objectContaining({ userId: "user-123", claims: { sub: "user-123" } }),
     });
