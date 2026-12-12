@@ -111,6 +111,12 @@ describe("Evidence safeguards", () => {
     expect(evidenceInputSchema.safeParse({ studies: [doiStudy, studies[1]] }).success).toBe(false);
     expect(evidenceInputSchema.safeParse({ studies: [studies[0], studies[0]] }).success).toBe(false);
   });
+  it("rejects zero and negative PMID values before any server lookup", () => {
+    for (const pmid of ["0", "-1", " 123", "123x", "1,234"]) {
+      const invalid = { ...studies[0], pmid };
+      expect(evidenceInputSchema.safeParse({ studies: [invalid, studies[1]] }).success, pmid).toBe(false);
+    }
+  });
   it("rejects unresolved publication identities from evidence analysis", () => {
     const unresolved = { ...studies[0], identityStatus: "unresolved" as const };
     expect(evidenceInputSchema.safeParse({ studies: [unresolved, studies[1]] }).success).toBe(false);
