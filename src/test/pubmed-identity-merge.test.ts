@@ -469,7 +469,7 @@ function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "
   const hasDoi = /^10\.\d{4,9}\/\S+$/i.test(normalized);
   // Give each fixture a deterministic provider record ID. Shared placeholder
   // IDs would accidentally create verified aliases between unrelated studies.
-  const syntheticId = Array.from(pmid).reduce((sum, character) => sum + character.charCodeAt(0), 0).toString(36).toUpperCase();
+  const syntheticId = Array.from(pmid).map((character) => character.charCodeAt(0).toString()).join("");
   const providerRecord: Study["sourceReferences"] = source === "Crossref" && hasDoi
     ? [{ provider: "Crossref", identifierType: "doi", identifier: normalized, recordUrl: "https://api.crossref.org/works/" + encodeURIComponent(normalized) }]
     : source === "OpenAlex"
