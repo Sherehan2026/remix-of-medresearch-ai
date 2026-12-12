@@ -118,4 +118,25 @@ describe("Research Planner account isolation", () => {
     expect(screen.getByRole("option", { name: "Account B project" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Account A private project" })).not.toBeInTheDocument();
   });
+
+  it("does not overwrite the previous account's local draft during an account switch", async () => {
+    authMock.getUser = () => Promise.resolve({ data: { user: { id: "account-a" } }, error: null });
+    const accountADraft = JSON.stringify({
+      p: "Account A population", i: "A intervention", c: "", o: "A outcome", objectives: ["A objective"],
+    });
+    const accountBDraft = JSON.stringify({
+      p: "Account B population", i: "B intervention", c: "", o: "B outcome", objectives: ["B objective"],
+    });
+    localStorage.setItem("medresearch.plan.v1.account-a", accountADraft);
+    localStorage.setItem("medresearch.plan.v1.account-b", accountBDraft);
+
+    render(<Planner />);
+    await waitFor(() => expect(screen.getByLabelText("Population / Problem")).toHaveValue("Account A population"));
+
+    act(() => authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } }));
+    await waitFor(() => expect(screen.getByLabelText("Population / Problem")).toHaveValue("Account B population"));
+
+    expect(localStorage.getItem("medresearch.plan.v1.account-a")).toBe(accountADraft);
+    expect(localStorage.getItem("medresearch.plan.v1.account-b")).toBe(accountBDraft);
+  });
 });
