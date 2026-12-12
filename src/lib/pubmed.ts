@@ -199,24 +199,31 @@ export function verifiedStudyDoiUrl(study: Study | undefined): string {
     return hasVerifiedDoiReference(study, doi) ? buildDoiResolverUrl(doi) : "";
   }
 
-  // Older saved records may predate sourceReferences. Recover DOI provenance
-  // only when a recognized provider is recorded and its stored URL exactly
-  // matches the DOI; never infer a provider from an arbitrary URL alone.
+  // Legacy records may predate sourceReferences. A DOI resolver alone
+  // cannot establish provider provenance; recover it only from that provider's
+  // canonical record URL and the study's independently valid primary ID.
   const providers = [...new Set([
     ...(study.metadataSources ?? []),
     ...(study.source ? [study.source] : []),
   ])].filter((provider): provider is SourceProvider =>
     provider === "PubMed" || provider === "Europe PMC" || provider === "OpenAlex" || provider === "Crossref"
   );
+  const primaryId = study.pmid.trim();
   for (const provider of providers) {
     if (!study.sourceUrl) continue;
-    const recovered = verifiedSourceRecordUrl({
-      provider,
-      identifierType: "doi",
-      identifier: doi,
-      recordUrl: study.sourceUrl,
-    });
-    if (recovered || isExactDoiResolverUrl(study.sourceUrl, doi)) return buildDoiResolverUrl(doi);
+    let reference: SourceReference | undefined;
+    if (provider === "Crossref") {
+      reference = { provider, identifierType: "doi", identifier: doi, recordUrl: study.sourceUrl };
+    } else if (/^[1-9]\d*$/.test(primaryId)) {
+      reference = { provider, identifierType: "pmid", identifier: primaryId, recordUrl: study.sourceUrl };
+    } else if (/^PMCID:PMC[1-9]\d*$/i.test(primaryId) && (provider === "Europe PMC" || provider === "OpenAlex")) {
+      reference = { provider, identifierType: "pmcid", identifier: primaryId.slice(6), recordUrl: study.sourceUrl };
+    } else if (/^OPENALEX:W[1-9]\d*$/i.test(primaryId) && provider === "OpenAlex") {
+      reference = { provider, identifierType: "openalex", identifier: primaryId.slice(9), recordUrl: study.sourceUrl };
+    } else if (/^EUROPEPMC:[^:]+:.+$/i.test(primaryId) && provider === "Europe PMC") {
+      reference = { provider, identifierType: "europepmc", identifier: primaryId.slice("EUROPEPMC:".length), recordUrl: study.sourceUrl };
+    }
+    if (reference && verifiedSourceRecordUrl(reference)) return buildDoiResolverUrl(doi);
   }
   return "";
 }
@@ -1132,7 +1139,7 @@ function studyIdentityKeys(study: Study): string[] {
     const doi = normalizedDoi(id.slice(4));
     if (hasVerifiedDoiReference(study, doi)) keys.push("doi:" + doi);
     // An unverified DOI-shaped identifier is not a safe fallback identity key.
-  } else if (id) keys.push("id:" + id.toLowerCase());
+  }
   const doi = normalizedDoi(study.doi);
   if (hasVerifiedDoiReference(study, doi)) keys.push("doi:" + doi);
 
@@ -1152,6 +1159,11 @@ function studyIdentityKeys(study: Study): string[] {
     } else if (reference.identifierType === "pmcid") {
       const pmcid = normalizedPmcid(reference.identifier);
       if (/^PMC[1-9]\d*$/.test(pmcid)) keys.push("pmcid:" + pmcid);
+    } else if (reference.provider === "OpenAlex" && reference.identifierType === "openalex") {
+      const match = reference.identifier.trim().match(/(?:^|\/)(W[1-9]\d*)$/i);
+      if (match?.[1]) keys.push("openalex:" + match[1].toUpperCase());
+    } else if (reference.provider === "Europe PMC" && reference.identifierType === "europepmc") {
+      keys.push("europepmc:" + reference.identifier.trim().toUpperCase());
     }
   }
   return [...new Set(keys)];
