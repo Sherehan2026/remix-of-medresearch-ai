@@ -1,7 +1,7 @@
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
-import { evidenceInputSchema, hasVerifiableAbstract, matchesAuthoritativePubMedStudy, toEvidenceStudy } from "./evidence";
+import { evidenceInputSchema, verifiedEvidenceStudiesFromPubMed } from "./evidence";
 import { fetchPubMedStudies } from "./pubmed";
 
 export const analyzeEvidence = createServerFn({ method: "POST" })
@@ -26,19 +26,14 @@ export const analyzeEvidence = createServerFn({ method: "POST" })
       }
       return { ok: false as const, status: 503, message: "PubMed could not independently verify the selected records. No evidence analysis was performed." };
     }
-    const byPmid = new Map(authoritative.map((study) => [study.pmid, study]));
-    const verified = data.studies.every((candidate, index) => {
-      const source = byPmid.get(pubmedIds[index] ?? "");
-      return Boolean(source && hasVerifiableAbstract(source) && matchesAuthoritativePubMedStudy(candidate, source));
-    });
-    if (!verified || byPmid.size !== data.studies.length) {
+    const verifiedStudies = verifiedEvidenceStudiesFromPubMed(data.studies, authoritative);
+    if (!verifiedStudies) {
       return { ok: false as const, status: 422, message: "The selected title or abstract did not exactly match the independently retrieved PubMed record. No evidence analysis was performed." };
     }
 
     const apiKey = process.env["LOVABLE_API_KEY"];
     if (!apiKey) return { ok: false as const, status: 503, message: "AI Evidence Analysis is not configured. You can still compare the original source-linked study data below." };
     const { runEvidenceAnalysis } = await import("./ai/evidence.server");
-    const verifiedStudies = authoritative.map(toEvidenceStudy);
     const result = await runEvidenceAnalysis(apiKey, verifiedStudies, getRequest().signal);
     if (result.ok && result.runId) setResponseHeader("X-Lovable-AIG-Run-ID", result.runId);
     return result;
