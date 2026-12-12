@@ -2,29 +2,43 @@ const timeoutMs = 30_000;
 const query = "malaria";
 
 async function requestJson(name, url, validate) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "MedResearchAI-provider-smoke/1.0",
-      },
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const payload = await response.json();
-    const result = validate(payload);
-    if (!result.ok) throw new Error(result.reason);
-    console.log(`PASS ${name}: ${result.count} matching records reported; response envelope valid.`);
-    return { name, count: result.count };
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    console.error(`FAIL ${name}: ${reason}`);
-    throw new Error(`${name}: ${reason}`);
-  } finally {
-    clearTimeout(timeout);
+  const maxAttempts = 3;
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "MedResearchAI-provider-smoke/1.0",
+        },
+      });
+      if (!response.ok) {
+        const error = new Error(`HTTP ${response.status}`);
+        error.retryable = response.status === 429 || response.status >= 500;
+        throw error;
+      }
+      const payload = await response.json();
+      const result = validate(payload);
+      if (!result.ok) throw new Error(result.reason);
+      if (attempt > 1) console.log(`RECOVERED ${name}: valid response on attempt ${attempt}/${maxAttempts}.`);
+      console.log(`PASS ${name}: ${result.count} matching records reported; response envelope valid.`);
+      return { name, count: result.count };
+    } catch (error) {
+      lastError = error;
+      const retryable = error?.name === "AbortError" || error instanceof TypeError || error?.retryable === true;
+      if (!retryable || attempt === maxAttempts) break;
+      console.warn(`RETRY ${name}: transient request failure on attempt ${attempt}/${maxAttempts}; retrying.`);
+    } finally {
+      clearTimeout(timeout);
+    }
+    await new Promise((resolve) => setTimeout(resolve, attempt * 1_000));
   }
+  const reason = lastError instanceof Error ? lastError.message : String(lastError);
+  console.error(`FAIL ${name}: ${reason}`);
+  throw new Error(`${name}: ${reason}`);
 }
 
 const params = new URLSearchParams({ db: "pubmed", term: query, retmode: "json", retmax: "1", tool: "medresearch-ai" });
