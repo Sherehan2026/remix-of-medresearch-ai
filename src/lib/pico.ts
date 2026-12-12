@@ -4,9 +4,9 @@ export const draftSchema = z.object({ draft: z.string().trim().min(10, "Enter a 
 
 // No citations, effect estimates or evidence fields are accepted.
 export const refinementSchema = z.object({
-  question: z.string(),
-  objectives: z.array(z.string()),
-  clarifications: z.array(z.string()),
+  question: z.string().max(1200),
+  objectives: z.array(z.string().trim().min(1).max(500)).max(20),
+  clarifications: z.array(z.string().trim().min(1).max(300)).max(20),
 }).strict();
 export type Refinement = z.infer<typeof refinementSchema>;
 export type PlanningSuggestion = Refinement & { kind: "planning-suggestion"; evidence: false };
