@@ -31,7 +31,10 @@ async function invoke(next: (args?: unknown) => Promise<unknown> = vi.fn(async (
   return mocks.serverHandler({ next });
 }
 
-describe("Supabase function authentication middleware", () => {\n  beforeAll(async () => {\n    await import("@/integrations/supabase/auth-middleware");\n  });
+describe("Supabase function authentication middleware", () => {
+  beforeAll(async () => {
+    await import("@/integrations/supabase/auth-middleware");
+  });
   beforeEach(() => {
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test-key");
