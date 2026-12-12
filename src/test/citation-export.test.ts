@@ -138,7 +138,7 @@ describe("citation export", () => {
     expect(ris).toContain("UR  - https://doi.org/10.1000/example");
     expect(ris).not.toContain("AN  - PMID:");
     expect(bib).toContain("doi = {10.1000/example}");
-    expect(bib).toContain("url = {https://europepmc.org/article/PMC/PMC7654321}");
+    expect(bib).toContain("url = {https://doi.org/10.1000/example}");
     expect(bib).not.toContain("pmid = {");
   });
   it("exports RIS and BibTeX from a reference restored from the saved-library JSON payload", () => {
@@ -170,7 +170,7 @@ describe("citation export", () => {
     expect(ris).toContain("UR  - https://europepmc.org/article/PMC/PMC7654321");
     expect(bib).toContain("pmcid = {PMC7654321}");
     expect(bib).toContain("doi = {10.1000/example}");
-    expect(bib).toContain("url = {https://doi.org/10.1000/example}");
+    expect(bib).toContain("url = {https://europepmc.org/article/PMC/PMC7654321}");
   });
 
   it("exports DOI only when the DOI matches a provider-verified record in RIS, BibTeX and Vancouver", () => {
