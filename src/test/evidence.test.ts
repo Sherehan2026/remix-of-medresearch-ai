@@ -247,6 +247,8 @@ describe("Evidence safeguards", () => {
         sources: [{ pmid: "456", quote: required(numericStudy.abstract[0]).text }],
       }],
     };
+    // Keep the per-study evidence classification quote aligned with the replacement abstract.
+    required(valid.studies[1]).evidenceQuote = required(numericStudy.abstract[0]).text;
     expect(validateEvidenceAnalysis(valid, numericStudies).clinicalImplications).toHaveLength(1);
 
     for (const text of [
