@@ -947,7 +947,8 @@ describe("publication identity merging", () => {
   });
 
   it("does not invent abstract provenance for legacy records without source references", () => {
-    const legacy = { ...record("123"), abstract: [{ label: "", text: "Legacy abstract" }] };
+    const { sourceReferences: _sourceReferences, ...legacyRecord } = record("123");
+    const legacy = { ...legacyRecord, abstract: [{ label: "", text: "Legacy abstract" }] };
     const merged = mergeStudiesByIdentity([legacy]);
     expect(merged[0]?.abstractSource).toBeUndefined();
     expect(merged[0]?.sourceReferences).toBeUndefined();
@@ -1131,20 +1132,23 @@ describe("publication identity merging", () => {
       record("123", doi),
       record("DOI:" + doi, doi, "Crossref"),
     ]);
-    expect(merged).toHaveLength(1);
+    expect(merged).toHaveLength(2);
     expect(merged.find((study) => study.pmid === "123")?.metadataSources).toEqual(
       expect.arrayContaining(["PubMed", "Crossref"]),
     );
+    expect(merged.find((study) => study.pmid === "0")?.metadataSources).toEqual(["PubMed"]);
   });
 
   it("does not treat PMC0 as a verified PMCID during DOI conflict checks", () => {
     const merged = mergeStudiesByIdentity([
       record("PMCID:PMC0", "10.1000/first"),
       record("PMCID:PMC0", "10.1000/second"),
-      record("DOI:10.1000/first", "10.1000/first"),
-      record("DOI:10.1000/second", "10.1000/second"),
+      record("DOI:10.1000/first", "10.1000/first", "Crossref"),
+      record("DOI:10.1000/second", "10.1000/second", "Crossref"),
     ]);
-    expect(merged).toHaveLength(2);
+    expect(merged).toHaveLength(4);
+    expect(merged.filter((study) => study.pmid === "PMCID:PMC0")).toHaveLength(2);
+    expect(merged.filter((study) => study.pmid === "PMCID:PMC0").every((study) => study.identityStatus === "unresolved")).toBe(true);
   });
 
   it("does not use zero-valued PMID or PMCID values as identity aliases", () => {
