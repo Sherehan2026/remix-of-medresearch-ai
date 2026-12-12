@@ -95,6 +95,18 @@ describe("authoritative PubMed matching", () => {
     expect(verifiedEvidenceStudiesFromPubMed([candidate], [{ ...source, abstract: [] }])).toBeNull();
   });
 
+  it("fails closed when the abstract source reference is missing", () => {
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [{ ...source, sourceReferences: [] }])).toBeNull();
+  });
+
+  it("fails closed when the abstract source URL points to a different PubMed record", () => {
+    const mismatched = {
+      ...source,
+      abstractSource: { ...required(source.abstractSource), recordUrl: "https://pubmed.ncbi.nlm.nih.gov/999/" },
+    };
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [mismatched])).toBeNull();
+  });
+
   it("fails closed when the selected title or abstract does not match PubMed", () => {
     expect(verifiedEvidenceStudiesFromPubMed([{ ...candidate, title: "Altered title" }], [source])).toBeNull();
   });
