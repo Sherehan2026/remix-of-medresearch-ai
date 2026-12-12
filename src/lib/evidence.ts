@@ -287,6 +287,10 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
         const lower = parseBound(intervals[0]![1]!);
         const upper = parseBound(intervals[0]![2]!);
         if (!Number.isFinite(lower) || !Number.isFinite(upper) || lower > upper) fail();
+        // Ratio measures (odds, risk, and hazard ratios) use 1—not 0—as the
+        // null value. Until the validator supports scale-aware null-value checks,
+        // refuse zero-based significance interpretations for these measures.
+        if (/\\b(?:odds|risk|hazard)\\s+ratio\\b/i.test(citedExcerpts)) fail();
         const includesZero = lower <= 0 && upper >= 0;
         const claimsIncludeZero = /\b(?:includes?|contains?|crosses?)\s+zero\b/i.test(item.text);
         if (includesZero !== claimsIncludeZero) fail();
