@@ -218,7 +218,6 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
             throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed.");
           }
           const topic = absence[1]!.toLowerCase().replace(/\s+/g, " ").trim();
-          const abstractText = (studiesById.get(limitation.sources[0]!.pmid)?.abstract ?? []).map((part) => part.text).join(" ").toLowerCase();
           const topicPatterns: Record<string, RegExp> = {
             "follow-up duration": /\bfollow[ -]?up\b|\bmonths?\b|\byears?\b|\bweeks?\b|\bdays?\b/,
             "sample size": /\bsample\b|\bparticipants?\b|\bpatients?\b|\bsubjects?\b|\bcultures?\b|\benrolled\b|\brandomi[sz]ed to\b/,
@@ -234,7 +233,10 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
             "study registration": /\bregistr(?:ation|ed)\b|\bclinicaltrials\.gov\b|\btrial registry\b/,
           };
           const topicPattern = topicPatterns[topic];
-          if (!topicPattern || topicPattern.test(abstractText)) fail();
+          if (!topicPattern || limitation.sources.some((source) => {
+            const abstractText = (studiesById.get(source.pmid)?.abstract ?? []).map((part) => part.text).join(" ").toLowerCase();
+            return topicPattern.test(abstractText);
+          })) fail();
         } else {
           if (limitation.sources.some((s) => !s.quote || !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
           if (!/(?:AI appraisal|possible|potential|may|might|could)/i.test(limitation.text)) fail();
