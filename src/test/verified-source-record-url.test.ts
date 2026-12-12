@@ -142,10 +142,13 @@ describe("verified study DOI links", () => {
   const base: Study = {
     pmid: "123456", title: "Verified DOI fixture", authors: [], journal: "", journalFull: "",
     year: "", volume: "", issue: "", pages: "", doi: "10.1000/example", abstract: [], pubTypes: [],
-    sourceReferences: [{
-      provider: "PubMed", identifierType: "doi", identifier: "10.1000/example",
-      recordUrl: "https://doi.org/10.1000/example",
-    }],
+    sourceReferences: [
+      { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
+      {
+        provider: "PubMed", identifierType: "doi", identifier: "10.1000/example",
+        recordUrl: "https://doi.org/10.1000/example",
+      },
+    ],
   };
 
   it("accepts a DOI only when a matching provider record URL is verified", () => {
