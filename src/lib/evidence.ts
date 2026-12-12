@@ -208,10 +208,11 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
         }
         continue;
       }
-      if (item.sources.some((s) => !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
+      const interpretation = item as z.infer<typeof interpretationSchema>;
+      if (interpretation.sources.some((s) => !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
       if (group.needsMultipleStudies && citedStudies.size < 2) fail();
       // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
-      const quotedNumbers = new Set(item.sources.flatMap((s) => s.quote.match(/\d+(?:[.,]\d+)*%?/g) ?? []));
+      const quotedNumbers = new Set(interpretation.sources.flatMap((s) => s.quote.match(/\d+(?:[.,]\d+)*%?/g) ?? []));
       if ((item.text.match(/\d+(?:[.,]\d+)*%?/g) ?? []).some((n) => !quotedNumbers.has(n))) fail();
       // The evidence assistant may discuss research relevance, but must never issue treatment instructions.
       if (group.items === parsed.clinicalImplications
