@@ -373,7 +373,7 @@ async function esearch(term: string, start: number, max: number, signal?: AbortS
 export function assertUniquePubMedDetailRecords(studies: readonly Study[]): Study[] {
   const seen = new Set<string>();
   for (const study of studies) {
-    if (!/^[1-9]\\d*$/.test(study.pmid) || seen.has(study.pmid)) {
+    if (!/^[1-9]\d*$/.test(study.pmid) || seen.has(study.pmid)) {
       throw new Error("PubMed returned duplicate or invalid study details.");
     }
     seen.add(study.pmid);
