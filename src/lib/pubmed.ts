@@ -399,6 +399,11 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
   const res = await fetchWithTimeout(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`Could not load PubMed study details (HTTP ${res.status}).`);
   const doc = new DOMParser().parseFromString(await res.text(), "text/xml");
+  // DOMParser may recover a partial document while also reporting malformed XML.
+  // Never treat recovered fragments as authoritative PubMed records.
+  if (doc.querySelector("parsererror")) {
+    throw new Error("PubMed returned malformed study details.");
+  }
   const txt = (el: Element | null | undefined, sel: string) => el?.querySelector(sel)?.textContent?.trim() ?? "";
   const requestedIds = new Set(ids.filter((id) => /^[1-9]\d*$/.test(id)));
   const parsedStudies = Array.from(doc.querySelectorAll("PubmedArticle")).map((a) => {
