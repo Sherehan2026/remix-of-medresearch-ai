@@ -20,14 +20,12 @@ afterEach(() => {
 });
 
 describe("PICO refinement request lifecycle", () => {
-  it("aborts the in-flight server request when the component unmounts", async () => {
+  it("aborts the in-flight server request when the component unmounts", () => {
     let requestSignal: AbortSignal | undefined;
-    mocks.refine.mockImplementation(
-      (_input: unknown, options: { signal?: AbortSignal }) => {
-        requestSignal = options.signal;
-        return new Promise(() => {});
-      },
-    );
+    mocks.refine.mockImplementation((input: { signal?: AbortSignal }) => {
+      requestSignal = input.signal;
+      return new Promise(() => {});
+    });
 
     const { unmount } = render(<PicoRefinement question="" onUseObjectives={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Draft PICO question"), {
