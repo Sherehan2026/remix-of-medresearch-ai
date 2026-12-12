@@ -198,8 +198,12 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
         const limitation = item as z.infer<typeof limitationSchema>;
         if (limitation.sources.some((source) => !studiesById.has(source.pmid)) || citedStudies.size !== limitation.sources.length) fail();
         if (limitation.kind === "reported") {
-          if (limitation.sources.some((s) => !s.quote || !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
-          if (!/\b(?:the )?authors? (?:reported|state|stated|note|noted|acknowledge|acknowledged)\b/i.test(limitation.text)) fail();
+          // A reported limitation is displayed only as the exact author wording.
+          // This avoids treating an unrelated valid abstract quote as proof of an AI paraphrase.
+          if (limitation.sources.length !== 1) fail();
+          const source = limitation.sources[0];
+          if (!source?.quote || !isAbstractQuote(source.pmid, source.quote) || normalize(source.quote).length < 12) fail();
+          if (normalize(limitation.text) !== normalize(source.quote)) fail();
         } else if (limitation.kind === "not_reported_in_abstract") {
           if (limitation.sources.some((s) => s.quote !== undefined)) fail();
           if (!/(?:not|no) (?:reported|provided|described|specified|stated)|does not (?:report|provide|describe|specify|state)|absent from (?:the )?abstract/i.test(limitation.text)) fail();
