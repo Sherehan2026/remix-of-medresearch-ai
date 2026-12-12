@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   serverHandler: undefined as undefined | ((args: { next: (args?: unknown) => unknown }) => Promise<unknown>),
@@ -24,14 +24,14 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: mocks.createClient,
 }));
 
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
 
 async function invoke(next: (args?: unknown) => Promise<unknown> = vi.fn(async (args?: unknown): Promise<unknown> => args ?? { ok: true })) {
   if (!mocks.serverHandler) throw new Error("Supabase auth middleware handler was not registered.");
   return mocks.serverHandler({ next });
 }
 
-describe("Supabase function authentication middleware", () => {
+describe("Supabase function authentication middleware", () => {\n  beforeAll(async () => {\n    await import("@/integrations/supabase/auth-middleware");\n  });
   beforeEach(() => {
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test-key");
