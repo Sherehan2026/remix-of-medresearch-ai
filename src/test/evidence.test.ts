@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evidenceInputSchema, hasVerifiableAbstract, matchesAuthoritativePubMedStudy, retainAvailableComparisonSelections, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
+import { evidenceInputSchema, hasVerifiableAbstract, matchesAuthoritativePubMedStudy, verifiedEvidenceStudiesFromPubMed, retainAvailableComparisonSelections, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
 import type { Study } from "@/lib/pubmed";
 
 function required<T>(value: T | undefined): T {
@@ -72,6 +72,36 @@ describe("authoritative PubMed matching", () => {
     };
     expect(matchesAuthoritativePubMedStudy(formattedCandidate, source)).toBe(true);
   });
+  it("returns only freshly retrieved PubMed records after every selected study is verified", () => {
+    const result = verifiedEvidenceStudiesFromPubMed([candidate], [source]);
+    expect(result).toHaveLength(1);
+    expect(result?.[0]).toMatchObject({
+      pmid: source.pmid,
+      title: source.title,
+      abstract: source.abstract,
+      sourceReferences: expect.arrayContaining([
+        expect.objectContaining({ provider: "PubMed", identifierType: "pmid", identifier: source.pmid }),
+      ]),
+    });
+  });
+
+  it("fails closed when a selected PMID is missing from the PubMed response", () => {
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [])).toBeNull();
+  });
+
+  it("fails closed when the authoritative PubMed record has no abstract", () => {
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [{ ...source, abstract: [] }])).toBeNull();
+  });
+
+  it("fails closed when the selected title or abstract does not match PubMed", () => {
+    expect(verifiedEvidenceStudiesFromPubMed([{ ...candidate, title: "Altered title" }], [source])).toBeNull();
+  });
+
+  it("fails closed when PubMed returns duplicate or unexpected records", () => {
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [source, source])).toBeNull();
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [{ ...source, pmid: "999" }])).toBeNull();
+  });
+
   it("does not normalize away changed words or punctuation inside the abstract", () => {
     const changed = {
       ...candidate,
