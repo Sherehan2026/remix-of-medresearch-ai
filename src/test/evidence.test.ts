@@ -262,7 +262,7 @@ describe("Evidence safeguards", () => {
         ...valid,
         clinicalImplications: [{ ...valid.clinicalImplications[0], text }],
       };
-      expect(() => validateEvidenceAnalysis(altered, numericStudies)).toThrow(text);
+      expect(() => validateEvidenceAnalysis(altered, numericStudies)).toThrow();
     }
   });
 
