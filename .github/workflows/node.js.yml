@@ -5,9 +5,9 @@ name: Node.js CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "integration/verified-search-fallback-with-identity-guards" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "integration/verified-search-fallback-with-identity-guards" ]
 
 jobs:
   build:
@@ -28,5 +28,7 @@ jobs:
  
     - uses: oven-sh/setup-bun@v2
     - run: bun install --frozen-lockfile
-    - run: bun run build 
+    - run: bun run build
+    - run: bunx tsc --noEmit
     - run: bun run test
+    - run: bun run lint
