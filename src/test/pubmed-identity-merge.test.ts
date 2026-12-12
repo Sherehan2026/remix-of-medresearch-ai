@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
+import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, assertUniquePubMedDetailRecords, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
 
 describe("PubMed publication year validation", () => {
   it("accepts valid four-digit years from Year and MedlineDate fields", () => {
@@ -750,6 +750,23 @@ describe("safe Crossref metadata application", () => {
     expect(study.pages).toBe("45-52");
     expect(study.journalFull).toBe("Journal of Medicine");
     expect(study.year).toBe("2024");
+  });
+});
+
+describe("PubMed EFetch duplicate identity rejection", () => {
+  it("preserves one detail record for each distinct valid PMID", () => {
+    expect(assertUniquePubMedDetailRecords([record("101"), record("102")]).map((study) => study.pmid))
+      .toEqual(["101", "102"]);
+  });
+
+  it("rejects duplicate detail records instead of silently accepting an ambiguous response", () => {
+    expect(() => assertUniquePubMedDetailRecords([record("101"), record("101")]))
+      .toThrow("PubMed returned duplicate or invalid study details.");
+  });
+
+  it("rejects malformed PMID values in the detail response", () => {
+    expect(() => assertUniquePubMedDetailRecords([record("not-a-pmid")]))
+      .toThrow("PubMed returned duplicate or invalid study details.");
   });
 });
 
