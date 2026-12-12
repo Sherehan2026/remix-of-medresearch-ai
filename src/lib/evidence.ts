@@ -145,7 +145,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
   };
   if (parsed.studies.length !== studies.length || new Set(parsed.studies.map((s) => s.pmid)).size !== studies.length) fail();
   for (const study of parsed.studies) {
-    if (!sources.has(study.pmid)) fail();
+    if (!studiesById.has(study.pmid)) fail();
     for (const key of Object.keys(studyFields) as (keyof typeof studyFields)[]) {
       const quote = study[key];
       const sourceStudy = studiesById.get(study.pmid);
