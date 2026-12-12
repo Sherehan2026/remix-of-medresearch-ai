@@ -266,6 +266,36 @@ describe("Evidence safeguards", () => {
     }
   });
 
+  it("matches statistical significance wording and polarity to cited excerpts", () => {
+    const significanceStudy = {
+      ...studies[1],
+      abstract: [{
+        label: "Results",
+        text: "The estimated change was -2.4%, with p=0.08. The result was not statistically significant.",
+      }],
+    };
+    const significanceStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], significanceStudy];
+    const base = output();
+    required(base.studies[1]).evidenceQuote = required(significanceStudy.abstract[0]).text;
+    const accepted = {
+      ...base,
+      clinicalImplications: [{
+        text: "The result was not statistically significant.",
+        sources: [{ pmid: "456", quote: required(significanceStudy.abstract[0]).text }],
+      }],
+    };
+    expect(validateEvidenceAnalysis(accepted, significanceStudies).clinicalImplications).toHaveLength(1);
+
+    const reversed = {
+      ...accepted,
+      clinicalImplications: [{
+        ...accepted.clinicalImplications[0],
+        text: "The result was statistically significant.",
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(reversed, significanceStudies)).toThrow();
+  });
+
   it("accepts a reported limitation only when the displayed text is the exact author wording", () => {
     const limitationStudy = {
       ...studies[0],
