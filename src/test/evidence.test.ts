@@ -236,7 +236,9 @@ describe("Evidence safeguards", () => {
       ...studies[0],
       abstract: [{ label: "Limitations", text: "The study was limited by the small sample size." }],
     };
-    const valid = { ...output(), limitations: [{
+    const base = output();
+    required(base.studies[0]).evidenceQuote = "The study was limited by the small sample size.";
+    const valid = { ...base, limitations: [{
       kind: "reported" as const,
       text: "The study was limited by the small sample size.",
       sources: [{ pmid: "123", quote: "The study was limited by the small sample size." }],
