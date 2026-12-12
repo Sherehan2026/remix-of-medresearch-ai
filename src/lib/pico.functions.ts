@@ -5,7 +5,7 @@ import { draftSchema } from "./pico";
 
 export const refinePico = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => draftSchema.parse(input))
+  .validator((input: unknown) => draftSchema.parse(input))
   .handler(async ({ data }) => {
     setResponseHeader("Cache-Control", "no-store");
     const apiKey = process.env["LOVABLE_API_KEY"];
