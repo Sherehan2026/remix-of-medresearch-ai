@@ -214,7 +214,9 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
           // "not reported in the abstract, therefore ineffective" would add an unsupported conclusion.
           const absence = normalize(limitation.text).match(/^the abstract (?:does not|doesn't) (?:report|provide|describe|specify|state) the ([a-z][a-z -]{1,80})\.$/i)
             ?? normalize(limitation.text).match(/^the ([a-z][a-z -]{1,80}) (?:is|was) not (?:reported|provided|described|specified|stated) in the abstract\.$/i);
-          if (absence === null) fail();
+          if (absence === null) {
+            throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed.");
+          }
           const topic = absence[1]!.toLowerCase().replace(/\s+/g, " ").trim();
           const abstractText = (studiesById.get(limitation.sources[0]!.pmid)?.abstract ?? []).map((part) => part.text).join(" ").toLowerCase();
           const topicPatterns: Record<string, RegExp> = {
