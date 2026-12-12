@@ -26,7 +26,7 @@ vi.mock("@supabase/supabase-js", () => ({
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-async function invoke(next = vi.fn(async (args?: unknown) => args ?? { ok: true })) {
+async function invoke(next: (args?: unknown) => Promise<unknown> = vi.fn(async (args?: unknown): Promise<unknown> => args ?? { ok: true })) {
   if (!mocks.serverHandler) throw new Error("Supabase auth middleware handler was not registered.");
   return mocks.serverHandler({ next });
 }
