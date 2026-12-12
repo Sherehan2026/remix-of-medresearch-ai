@@ -33,7 +33,7 @@ vi.mock("@tanstack/react-start/server", () => ({
   getRequest: mocks.getRequest,
   setResponseHeader: mocks.setResponseHeader,
 }));
-vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: mocks.requireSupabaseAuth }));
+vi.mock("@/integrations/supabase/auth-middleware.custom", () => ({ requireSupabaseAuth: mocks.requireSupabaseAuth }));
 vi.mock("@/lib/pubmed", () => ({
   fetchPubMedStudies: mocks.fetchPubMedStudies,
   verifiedStudyAbstractSourceUrl: (study: Study | undefined) =>
