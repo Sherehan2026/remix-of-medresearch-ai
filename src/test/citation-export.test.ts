@@ -138,7 +138,7 @@ describe("citation export", () => {
     expect(ris).toContain("UR  - https://doi.org/10.1000/example");
     expect(ris).not.toContain("AN  - PMID:");
     expect(bib).toContain("doi = {10.1000/example}");
-    expect(bib).toContain("url = {https://doi.org/10.1000/example}");
+    expect(bib).toContain("url = {https://europepmc.org/article/PMC/PMC7654321}");
     expect(bib).not.toContain("pmid = {");
   });
   it("exports RIS and BibTeX from a reference restored from the saved-library JSON payload", () => {
@@ -155,6 +155,10 @@ describe("citation export", () => {
         pmid: "PMCID:PMC7654321",
         source: "Europe PMC",
         metadataSources: ["Europe PMC", "Crossref"],
+        sourceReferences: [
+          { provider: "Europe PMC", identifierType: "pmcid", identifier: "PMC7654321", recordUrl: "https://europepmc.org/article/PMC/PMC7654321" },
+          { provider: "Crossref", identifierType: "doi", identifier: "10.1000/example", recordUrl: "https://api.crossref.org/works/10.1000%2Fexample" },
+        ],
       }),
     });
 
@@ -163,7 +167,7 @@ describe("citation export", () => {
     expect(restored.pmid).toBe("PMCID:PMC7654321");
     expect(ris).toContain("ID  - PMCID:PMC7654321");
     expect(ris).toContain("DO  - 10.1000/example");
-    expect(ris).toContain("UR  - https://doi.org/10.1000/example");
+    expect(ris).toContain("UR  - https://europepmc.org/article/PMC/PMC7654321");
     expect(bib).toContain("pmcid = {PMC7654321}");
     expect(bib).toContain("doi = {10.1000/example}");
     expect(bib).toContain("url = {https://doi.org/10.1000/example}");
