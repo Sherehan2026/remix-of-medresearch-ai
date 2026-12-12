@@ -408,7 +408,7 @@ export function normalizePubMedPublicationYear(yearValue: unknown, medlineDate: 
 
 /** Validates requested PubMed identifiers before they are interpolated into an EFetch URL. */
 export function assertValidRequestedPubMedIds(ids: readonly string[]): string[] {
-  if (ids.some((id) => !/^[1-9]\\d*$/.test(id)) || new Set(ids).size !== ids.length) {
+  if (ids.some((id) => !/^[1-9]\d*$/.test(id)) || new Set(ids).size !== ids.length) {
     throw new Error("PubMed detail requests require distinct positive numeric identifiers.");
   }
   return [...ids];
