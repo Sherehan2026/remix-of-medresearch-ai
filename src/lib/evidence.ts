@@ -201,9 +201,13 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
           // A reported limitation is displayed only as the exact author wording.
           // This avoids treating an unrelated valid abstract quote as proof of an AI paraphrase.
           if (limitation.sources.length !== 1) fail();
-          const source = limitation.sources[0];
-          if (!source?.quote || !isAbstractQuote(source.pmid, source.quote) || normalize(source.quote).length < 12) fail();
-          if (normalize(limitation.text) !== normalize(source.quote)) fail();
+          const source = limitation.sources[0]!;
+          const quote = source.quote;
+          if (typeof quote !== "string" || quote.length === 0) {
+            throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed.");
+          }
+          if (!isAbstractQuote(source.pmid, quote) || normalize(quote).length < 12) fail();
+          if (normalize(limitation.text) !== normalize(quote)) fail();
         } else if (limitation.kind === "not_reported_in_abstract") {
           if (limitation.sources.some((s) => s.quote !== undefined)) fail();
           if (!/(?:not|no) (?:reported|provided|described|specified|stated)|does not (?:report|provide|describe|specify|state)|absent from (?:the )?abstract/i.test(limitation.text)) fail();
