@@ -1,25 +1,95 @@
 import { z } from "zod";
-import type { Study } from "./pubmed";
+import { verifiedStudyAbstractSourceUrl, type Study } from "./pubmed";
 
 const studySchema = z.object({
   pmid: z.string().min(1).max(200),
+  doi: z.string().max(500),
   title: z.string().trim().min(1).max(3000),
   journal: z.string().max(1000),
   year: z.string().max(20),
   pubTypes: z.array(z.string().max(200)).max(30),
   abstract: z.array(z.object({ label: z.string().max(200), text: z.string().max(30000) }).strict()).max(40),
+  sourceReferences: z.array(z.object({
+    provider: z.enum(["PubMed", "Europe PMC", "OpenAlex", "Crossref"]),
+    identifierType: z.enum(["pmid", "pmcid", "doi", "openalex", "europepmc"]),
+    identifier: z.string().min(1).max(500),
+    recordUrl: z.string().url().max(2000).optional(),
+  }).strict()).max(20),
+  abstractSource: z.object({
+    provider: z.enum(["PubMed", "Europe PMC", "OpenAlex", "Crossref"]),
+    identifierType: z.enum(["pmid", "pmcid", "doi", "openalex", "europepmc"]),
+    identifier: z.string().min(1).max(500),
+    recordUrl: z.string().url().max(2000).optional(),
+  }).strict().optional(),
+  identityStatus: z.literal("unresolved").optional(),
 }).strict();
 
 export const evidenceInputSchema = z.object({
   studies: z.array(studySchema).min(2, "Select at least 2 saved studies.").max(4, "Select no more than 4 studies."),
 }).strict().superRefine(({ studies }, ctx) => {
-  if (new Set(studies.map((s) => s.pmid)).size !== studies.length) ctx.addIssue({ code: "custom", message: "Select distinct studies." });
+  if (studies.some((study) => study.identityStatus === "unresolved")) ctx.addIssue({ code: "custom", message: "Records with unresolved publication identity cannot be used as verified evidence." });
+  for (const study of studies) {
+    // A numeric PMID is only a lookup key here, not proof. The server independently
+    // fetches that exact record from PubMed and verifies its title and abstract.
+    if (!/^[1-9]\d*$/.test(study.pmid)) {
+      ctx.addIssue({ code: "custom", message: "Evidence analysis currently requires a numeric PubMed identifier that can be independently retrieved." });
+    }
+  }
+  if (new Set(studies.map((study) => study.pmid)).size !== studies.length) {
+    ctx.addIssue({ code: "custom", message: "Select distinct PubMed records." });
+  }
   if (JSON.stringify(studies).length > 80000) ctx.addIssue({ code: "custom", message: "These abstracts are too long for one analysis. Select shorter records." });
 });
 
 export type EvidenceStudy = z.infer<typeof studySchema>;
 export function toEvidenceStudy(s: Study): EvidenceStudy {
-  return { pmid: s.pmid, title: s.title, journal: s.journalFull || s.journal, year: s.year, pubTypes: s.pubTypes, abstract: s.abstract };
+  return {
+    pmid: s.pmid, doi: s.doi, title: s.title, journal: s.journalFull || s.journal, year: s.year,
+    pubTypes: s.pubTypes, abstract: s.abstract,
+    sourceReferences: s.sourceReferences ?? [],
+    ...(s.abstractSource ? { abstractSource: s.abstractSource } : {}),
+    ...(s.identityStatus === "unresolved" ? { identityStatus: "unresolved" as const } : {}),
+  };
+}
+
+/**
+ * Return only independently retrieved PubMed records that exactly verify the
+ * selected candidates. A null result is a hard stop before any AI provider call.
+ */
+export function verifiedEvidenceStudiesFromPubMed(
+  candidates: readonly EvidenceStudy[],
+  authoritative: readonly Study[],
+): EvidenceStudy[] | null {
+  const ids = candidates.map((study) => study.pmid);
+  if (ids.some((id) => !/^[1-9]\d*$/.test(id)) || new Set(ids).size !== ids.length) return null;
+
+  const byPmid = new Map(authoritative.map((study) => [study.pmid, study]));
+  if (byPmid.size !== candidates.length || authoritative.length !== candidates.length) return null;
+
+  const verified = candidates.every((candidate) => {
+    const source = byPmid.get(candidate.pmid);
+    return Boolean(source && hasVerifiableAbstract(source) && verifiedStudyAbstractSourceUrl(source) && matchesAuthoritativePubMedStudy(candidate, source));
+  });
+  return verified ? authoritative.map(toEvidenceStudy) : null;
+}
+
+/** Compare client-selected display data with a freshly fetched PubMed record.
+ * Client provenance fields are intentionally ignored: only source response data proves identity.
+ */
+/** Evidence analysis requires retrieved source text, not bibliographic metadata alone. */
+export function hasVerifiableAbstract(study: Pick<Study, "abstract">): boolean {
+  return study.abstract.some((part) => Boolean(part.text.trim()));
+}
+
+export function matchesAuthoritativePubMedStudy(candidate: EvidenceStudy, source: Study): boolean {
+  const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
+  if (candidate.pmid !== source.pmid) return false;
+  if (normalize(candidate.title).toLocaleLowerCase() !== normalize(source.title).toLocaleLowerCase()) return false;
+  if (candidate.doi && source.doi && normalize(candidate.doi).toLowerCase() !== normalize(source.doi).toLowerCase()) return false;
+  if (candidate.abstract.length === 0) return true;
+  const candidateText = normalize(candidate.abstract.map((part) => part.text).join(" "));
+  const sourceText = normalize(source.abstract.map((part) => part.text).join(" "));
+  return Boolean(sourceText) && candidateText === sourceText;
 }
 
 export function toggleComparisonSelection(current: string[], pmid: string): string[] {
@@ -27,8 +97,19 @@ export function toggleComparisonSelection(current: string[], pmid: string): stri
   return current.length < 4 ? [...current, pmid] : current;
 }
 
+export function retainAvailableComparisonSelections(current: string[], availableIds: Iterable<string>): string[] {
+  const available = new Set(availableIds);
+  return current.filter((id) => available.has(id));
+}
+
 const sourceSchema = z.object({ pmid: z.string(), quote: z.string() }).strict();
+const limitationSourceSchema = z.object({ pmid: z.string(), quote: z.string().optional() }).strict();
 const interpretationSchema = z.object({ text: z.string(), sources: z.array(sourceSchema) }).strict();
+const limitationSchema = z.object({
+  kind: z.enum(["reported", "not_reported_in_abstract", "ai_appraisal"]),
+  text: z.string(),
+  sources: z.array(limitationSourceSchema),
+}).strict();
 export const evidenceAnalysisSchema = z.object({
   studies: z.array(z.object({
     pmid: z.string(),
@@ -53,46 +134,94 @@ export const evidenceAnalysisSchema = z.object({
   }).strict()),
   agreements: z.array(interpretationSchema),
   disagreements: z.array(interpretationSchema),
-  limitations: z.array(interpretationSchema),
+  limitations: z.array(limitationSchema),
   clinicalImplications: z.array(interpretationSchema),
 }).strict();
 
 export type EvidenceAnalysis = z.infer<typeof evidenceAnalysisSchema> & { kind: "ai-interpretation"; publishedEvidence: false };
 export type EvidenceInterpretation = z.infer<typeof interpretationSchema>;
+export type EvidenceLimitation = z.infer<typeof limitationSchema>;
 export const evidenceLabels = { "in-vitro": "In vitro · non-clinical", animal: "Animal · non-clinical", clinical: "Clinical · human participants", mixed: "Mixed evidence", review: "Review · not a primary trial", unclear: "Evidence setting unavailable" };
-export const studyFields = { objective: "Research objective", design: "Study design", population: "Population", sampleSize: "Sample size", inclusionCriteria: "Inclusion criteria", followUp: "Follow-up duration", intervention: "Intervention / exposure", comparator: "Comparator", outcomes: "Outcomes measured", methods: "Methods", numericalResults: "Numerical results", effectEstimates: "Effect estimates", confidenceIntervals: "Confidence intervals", pValues: "P-values", findings: "Key findings", reportedLimitations: "Reported limitations" } as const;
+export const studyFields = { objective: "Research objective", design: "Study design", population: "Population", sampleSize: "Sample size", inclusionCriteria: "Inclusion criteria", followUp: "Follow-up duration", intervention: "Intervention / exposure", comparator: "Comparator", outcomes: "Outcomes measured", methods: "Methods", numericalResults: "Numerical results", effectEstimates: "Effect estimates", confidenceIntervals: "Confidence intervals", pValues: "P-values", findings: "Key findings", reportedLimitations: "Limitations reported verbatim in abstract" } as const;
 
 const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
-function corpus(study: EvidenceStudy) {
-  return [study.title, ...study.pubTypes, ...study.abstract.flatMap((p) => [p.label, p.text])].map(normalize).filter(Boolean).join("\n");
+
+// Keep each published field as a separate quote boundary. Joining title,
+// publication types and abstract paragraphs could validate a synthetic
+// quotation assembled across unrelated source fields.
+function permittedStudyQuote(study: EvidenceStudy, field: keyof typeof studyFields, quote: string): boolean {
+  const normalizedQuote = normalize(quote);
+  if (!normalizedQuote) return false;
+  const permittedTexts = field === "objective" || field === "design"
+    ? [study.title, ...study.pubTypes, ...study.abstract.map((paragraph) => paragraph.text)]
+    : study.abstract.map((paragraph) => paragraph.text);
+  return permittedTexts.some((text) => {
+    const normalizedText = normalize(text);
+    return Boolean(normalizedText && normalizedText.includes(normalizedQuote));
+  });
 }
 
 // Publish only extractive study details and interpretations with verifiable source excerpts.
 export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[]): EvidenceAnalysis {
   const parsed = evidenceAnalysisSchema.parse(input);
-  const sources = new Map(studies.map((s) => [s.pmid, corpus(s)]));
-  const abstracts = new Map(studies.map((s) => [s.pmid, s.abstract.map((p) => normalize(p.text)).join("\n")]));
+  const studiesById = new Map(studies.map((study) => [study.pmid, study]));
+  const abstractParagraphs = new Map(studies.map((s) => [s.pmid, s.abstract.map((p) => normalize(p.text)).filter(Boolean)]));
   const fail = () => { throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed."); };
-  const isQuote = (pmid: string, quote: string) => Boolean(normalize(quote) && sources.get(pmid)?.includes(normalize(quote)));
+  const isAbstractQuote = (pmid: string, quote: string) => {
+    const normalized = normalize(quote);
+    return Boolean(normalized && abstractParagraphs.get(pmid)?.some((paragraph) => paragraph.includes(normalized)));
+  };
   if (parsed.studies.length !== studies.length || new Set(parsed.studies.map((s) => s.pmid)).size !== studies.length) fail();
   for (const study of parsed.studies) {
-    if (!sources.has(study.pmid)) fail();
+    if (!studiesById.has(study.pmid)) fail();
     for (const key of Object.keys(studyFields) as (keyof typeof studyFields)[]) {
       const quote = study[key];
-      if (quote !== null && !isQuote(study.pmid, quote)) fail();
-      if (quote !== null && !["objective", "design"].includes(key) && !abstracts.get(study.pmid)?.includes(normalize(quote))) fail();
+      const sourceStudy = studiesById.get(study.pmid);
+      if (quote !== null && (!sourceStudy || !permittedStudyQuote(sourceStudy, key, quote))) fail();
     }
-    if (study.evidenceQuote !== null && !isQuote(study.pmid, study.evidenceQuote)) fail();
+    // Evidence-setting labels must be grounded in abstract text, never inferred from a title alone.
+    if (study.evidenceQuote !== null && !isAbstractQuote(study.pmid, study.evidenceQuote)) fail();
     if (study.evidenceType !== "unclear" && study.evidenceQuote === null) fail();
   }
-  for (const items of [parsed.agreements, parsed.disagreements, parsed.limitations, parsed.clinicalImplications]) {
-    if (items.length > 6) fail();
-    for (const item of items) {
-      if (!item.text.trim() || item.sources.length === 0 || item.sources.some((s) => !isQuote(s.pmid, s.quote))) fail();
+  const groups = [
+    { items: parsed.agreements, max: 4, needsMultipleStudies: true },
+    { items: parsed.disagreements, max: 4, needsMultipleStudies: true },
+    { items: parsed.limitations, max: 6, needsMultipleStudies: false },
+    { items: parsed.clinicalImplications, max: 3, needsMultipleStudies: false },
+  ];
+  for (const group of groups) {
+    if (group.items.length > group.max) fail();
+    for (const item of group.items) {
+      if (!item.text.trim() || item.sources.length === 0) fail();
+      const citedStudies = new Set(item.sources.map((s) => s.pmid));
+      if (group.items === parsed.limitations) {
+        const limitation = item as z.infer<typeof limitationSchema>;
+        if (limitation.sources.some((source) => !studiesById.has(source.pmid)) || citedStudies.size !== limitation.sources.length) fail();
+        if (limitation.kind === "reported") {
+          // A reported limitation is displayed only as the exact author wording.
+          // This avoids treating an unrelated valid abstract quote as proof of an AI paraphrase.
+          if (limitation.sources.length !== 1) fail();
+          const source = limitation.sources[0];
+          if (!source?.quote || !isAbstractQuote(source.pmid, source.quote) || normalize(source.quote).length < 12) fail();
+          if (normalize(limitation.text) !== normalize(source.quote)) fail();
+        } else if (limitation.kind === "not_reported_in_abstract") {
+          if (limitation.sources.some((s) => s.quote !== undefined)) fail();
+          if (!/(?:not|no) (?:reported|provided|described|specified|stated)|does not (?:report|provide|describe|specify|state)|absent from (?:the )?abstract/i.test(limitation.text)) fail();
+        } else {
+          if (limitation.sources.some((s) => !s.quote || !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
+          if (!/(?:AI appraisal|possible|potential|may|might|could)/i.test(limitation.text)) fail();
+        }
+        continue;
+      }
+      const interpretation = item as z.infer<typeof interpretationSchema>;
+      if (interpretation.sources.some((s) => !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
+      if (group.needsMultipleStudies && citedStudies.size < 2) fail();
       // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
-      const quotedNumbers = new Set(item.sources.flatMap((s) => s.quote.match(/\d+(?:[.,]\d+)*%?/g) ?? []));
+      const quotedNumbers = new Set(interpretation.sources.flatMap((s) => s.quote.match(/\d+(?:[.,]\d+)*%?/g) ?? []));
       if ((item.text.match(/\d+(?:[.,]\d+)*%?/g) ?? []).some((n) => !quotedNumbers.has(n))) fail();
-      if ((items === parsed.agreements || items === parsed.disagreements) && new Set(item.sources.map((s) => s.pmid)).size < 2) fail();
+      // The evidence assistant may discuss research relevance, but must never issue treatment instructions.
+      if (group.items === parsed.clinicalImplications
+        && /\b(?:patients?|clinicians?)\s+(?:should|must|need to|are advised to)\s+(?:take|use|start|stop|receive|undergo|be treated|be prescribed|be administered|prescribe|administer)\b|\b(?:do not|don't)\s+(?:take|use|start|stop)\b|\bclinically proven to (?:be )?(?:effective|safe)\b/i.test(item.text)) fail();
     }
   }
   return { ...parsed, kind: "ai-interpretation", publishedEvidence: false };

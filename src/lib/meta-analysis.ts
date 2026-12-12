@@ -23,6 +23,9 @@ export function safeSourceUrl(value: string): string | null {
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password ? url.href : null; } catch { return null; }
 }
 const z95 = jstat.jStat.normal.inv(0.975, 0, 1);
+// Two-sided 97.5th percentiles for df=1..3; the workbench currently caps
+// pooling at four studies, so these are the only modified-HK degrees of freedom.
+const smallSampleTCritical = [Number.NaN, 12.7062047364, 4.3026527297, 3.1824463053] as const;
 const number = (value: string, name: string): number => {
   if (!value.trim()) throw new Error(`${name} is missing.`);
   const n = Number(value);
@@ -30,6 +33,11 @@ const number = (value: string, name: string): number => {
   return n;
 };
 const nCount = (value: string, name: string, minimum = 1) => { const n = number(value, name); if (!Number.isSafeInteger(n) || n < minimum) throw new Error(`${name} must be a safe integer of at least ${minimum}.`); return n; };
+const checkedEffect = (y: number, variance: number): { y: number; variance: number } => {
+  if (!Number.isFinite(y)) throw new Error("Calculated effect must be finite; check the input scale.");
+  if (!Number.isFinite(variance) || variance <= 0) throw new Error("Calculated within-study variance must be finite and positive; check the input scale.");
+  return { y, variance };
+};
 export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMeasure): { y: number; variance: number } {
   if (mode === "binary") {
     if (!["RR", "OR"].includes(measure)) throw new Error("Binary arms require RR or OR.");
@@ -38,7 +46,7 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
     if (a > nt || c > nc) throw new Error("Events cannot exceed the arm sample size.");
     const b = nt - a, d = nc - c;
     if ([a, b, c, d].some((x) => x === 0)) throw new Error("Zero cells are not supported by this inverse-variance method. No continuity correction is applied.");
-    return measure === "RR" ? { y: Math.log((a / nt) / (c / nc)), variance: 1 / a - 1 / nt + 1 / c - 1 / nc } : { y: Math.log((a * d) / (b * c)), variance: 1 / a + 1 / b + 1 / c + 1 / d };
+    return measure === "RR" ? checkedEffect(Math.log((a / nt) / (c / nc)), 1 / a - 1 / nt + 1 / c - 1 / nc) : checkedEffect(Math.log((a * d) / (b * c)), 1 / a + 1 / b + 1 / c + 1 / d);
   }
   if (mode === "continuous") {
     if (!["MD", "SMD"].includes(measure)) throw new Error("Continuous arms require MD or SMD.");
@@ -46,10 +54,11 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
     const mt = number(row.meanTreatment, "Treatment mean"), mc = number(row.meanControl, "Control mean");
     const st = number(row.sdTreatment, "Treatment SD"), sc = number(row.sdControl, "Control SD");
     if (st <= 0 || sc <= 0) throw new Error("Arm SDs must be positive, not standard errors.");
-    if (measure === "MD") return { y: mt - mc, variance: st * st / nt + sc * sc / nc };
+    if (measure === "MD") return checkedEffect(mt - mc, st * st / nt + sc * sc / nc);
     const df = nt + nc - 2, pooledSd = Math.sqrt(((nt - 1) * st * st + (nc - 1) * sc * sc) / df);
     const d = (mt - mc) / pooledSd, J = 1 - 3 / (4 * df - 1);
-    return { y: J * d, variance: J * J * ((nt + nc) / (nt * nc) + d * d / (2 * df)) };
+    const g = J * d;
+    return checkedEffect(g, (nt + nc) / (nt * nc) + g * g / (2 * df));
   }
   const estimate = number(row.estimate, "Effect estimate"), ratio = measure === "RR" || measure === "OR";
   if (ratio && estimate <= 0) throw new Error("Ratio estimates must be positive.");
@@ -64,9 +73,10 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
     se = (upper - lower) / (2 * z95);
   }
   if (se <= 0) throw new Error("Effect SE must be positive.");
-  return { y, variance: se * se };
+  return checkedEffect(y, se * se);
 }
 const normalized = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+const unsupportedDesign = /(?:\bcluster(?:[- ]randomi[sz]ed)?\b|\bcross[- ]?over\b|\bpaired\b|\bsplit[- ]mouth\b|\bwithin[- ]subject\b|\brepeated[- ]measures?\b|\bmulti[- ]arm\b|\bmultiple arms\b|\b(?:three|four|[3-9])[- ]arm\b|\btime[- ]to[- ]event\b|\bsurvival\b|\boverlapping[- ]cohorts?\b|\bshared[- ]participants?\b)/i;
 export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: EffectMeasure, justified: boolean): string[] {
   const issues: string[] = [];
   if (rows.length < 2 || rows.length > 4 || new Set(rows.map((r) => r.pmid)).size !== rows.length) issues.push("Include 2–4 distinct selected studies.");
@@ -78,6 +88,7 @@ export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: Effe
     if (!row.verified) issues.push(prefix + "verify numerical inputs against a full-text table, supplement, or original dataset; an abstract alone is insufficient.");
     if (!row.independent) issues.push(prefix + "confirm independent, non-overlapping groups and participants.");
     if (!row.compatible) issues.push(prefix + "confirm compatible outcomes, populations, contrasts, design and follow-up.");
+    if (unsupportedDesign.test(row.design)) issues.push(prefix + "this design (cluster, crossover, paired, split-mouth, repeated-measures or multi-arm) is not supported by the current independent two-arm pooling method; use narrative comparison.");
     try { studyEffect(row, mode, measure); } catch (e) { issues.push(prefix + (e instanceof Error ? e.message : "Invalid numerical inputs.")); }
   }
   if (rows.length > 1) {
@@ -93,16 +104,41 @@ export function poolStudies(rows: VerifiedRow[], mode: DataMode, measure: Effect
   const effects = rows.map((r) => ({ ...studyEffect(r, mode, measure), pmid: r.pmid }));
   const fixedEffects = effects.map((e) => ({ ...e, weight: 1 / e.variance }));
   const fw = fixedEffects.map((e) => e.weight), sw = fw.reduce((a, b) => a + b, 0);
+  if (fw.some((w) => !Number.isFinite(w) || w <= 0) || !Number.isFinite(sw) || sw <= 0) throw new Error("Fixed-effect weights are outside the supported numeric range.");
   const fixed = fixedEffects.reduce((a, e) => a + e.y * e.weight, 0) / sw;
   const Q = fixedEffects.reduce((a, e) => a + e.weight * (e.y - fixed) ** 2, 0), df = effects.length - 1;
   const C = sw - fw.reduce((a, w) => a + w * w, 0) / sw;
+  if (!Number.isFinite(fixed) || !Number.isFinite(Q) || !Number.isFinite(C) || C <= 0) throw new Error("Heterogeneity calculations are outside the supported numeric range.");
   const tau2 = Math.max(0, (Q - df) / C), I2 = Q > 0 ? Math.max(0, (Q - df) / Q) * 100 : 0;
+  if (!Number.isFinite(tau2) || !Number.isFinite(I2)) throw new Error("Heterogeneity statistics are outside the supported numeric range.");
   const weightedEffects = effects.map((e) => ({ ...e, weight: 1 / (e.variance + (model === "random" ? tau2 : 0)) }));
   const total = weightedEffects.reduce((a, e) => a + e.weight, 0);
+  if (weightedEffects.some((e) => !Number.isFinite(e.weight) || e.weight <= 0) || !Number.isFinite(total) || total <= 0) throw new Error("Pooled weights are outside the supported numeric range.");
   const pooled = weightedEffects.reduce((a, e) => a + e.weight * e.y, 0) / total, se = Math.sqrt(1 / total);
+  if (!Number.isFinite(pooled) || !Number.isFinite(se) || se <= 0) throw new Error("Pooled estimate or standard error is outside the supported numeric range.");
+  // For random-effects analyses with at least three studies, use the modified
+  // Hartung–Knapp variance adjustment with the existing DL tau² estimator.
+  // The two-study case remains Wald because small-k inference is unresolved.
+  let ciMethod: "normal-wald" | "modified-hartung-knapp-dl" = "normal-wald";
+  let ciSe = se;
+  let ciCritical = z95;
+  let hkQ: number | null = null;
+  if (model === "random" && effects.length >= 3) {
+    hkQ = weightedEffects.reduce((sum, e) => sum + e.weight * (e.y - pooled) ** 2, 0) / df;
+    const adjustedQ = Math.max(1, hkQ);
+    ciSe = Math.sqrt(adjustedQ / total);
+    ciCritical = smallSampleTCritical[df] ?? Number.NaN;
+    if (!Number.isFinite(hkQ) || !Number.isFinite(ciSe) || ciSe <= 0 || !Number.isFinite(ciCritical) || ciCritical <= 0) {
+      throw new Error("Modified Hartung–Knapp confidence interval is outside the supported numeric range.");
+    }
+    ciMethod = "modified-hartung-knapp-dl";
+  }
   const transform = (v: number) => measure === "RR" || measure === "OR" ? Math.exp(v) : v;
   const included = weightedEffects.map((e) => ({ ...e, estimate: transform(e.y), lower: transform(e.y - z95 * Math.sqrt(e.variance)), upper: transform(e.y + z95 * Math.sqrt(e.variance)), weight: e.weight / total * 100 }));
-  const values = [pooled, se, Q, tau2, ...included.flatMap((e) => [e.estimate, e.lower, e.upper])];
-  if (values.some((v) => !Number.isFinite(v))) throw new Error("Numerical overflow. Check the input scales and values.");
-  return { estimate: transform(pooled), lower: transform(pooled - z95 * se), upper: transform(pooled + z95 * se), pooled, se, Q, df, qP: Math.max(0, 1 - jstat.jStat.chisquare.cdf(Q, df)), I2, tau2, included, measure, model, mode, justification };
+  const pooledEstimate = transform(pooled), pooledLower = transform(pooled - ciCritical * ciSe), pooledUpper = transform(pooled + ciCritical * ciSe);
+  const values = [pooledEstimate, pooledLower, pooledUpper, pooled, se, Q, tau2, I2, ...included.flatMap((e) => [e.estimate, e.lower, e.upper, e.weight])];
+  if (values.some((v) => !Number.isFinite(v)) || ((measure === "RR" || measure === "OR") && [pooledEstimate, pooledLower, pooledUpper, ...included.flatMap((e) => [e.estimate, e.lower, e.upper])].some((v) => v <= 0))) throw new Error("Numerical overflow or underflow. Check the input scales and values.");
+  const qP = Math.max(0, 1 - jstat.jStat.chisquare.cdf(Q, df));
+  if (!Number.isFinite(qP)) throw new Error("The heterogeneity p-value is outside the supported numeric range.");
+  return { estimate: pooledEstimate, lower: pooledLower, upper: pooledUpper, pooled, se, ciSe, ciCritical, ciMethod, hkQ, Q, df, qP, I2, tau2, included, measure, model, mode, justification };
 }

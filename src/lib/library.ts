@@ -1,23 +1,228 @@
 import { useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import type { Study } from "./pubmed";
+import { verifiedSourceRecordUrl, verifiedStudyDoiUrl, type Study, type StudyField } from "./pubmed";
 
 const listeners = new Set<() => void>();
 let cache: Study[] = [];
 let loaded = false;
+let loadError: string | null = null;
 let loading: Promise<void> | null = null;
 let loadVersion = 0;
 const EMPTY: Study[] = [];
 
 function emit() { listeners.forEach((listener) => listener()); }
-function decodeStudy(row: { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null }): Study {
-  if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
-    try { return JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length)) as Study; } catch { /* use columns below */ }
+let authSubscription: { unsubscribe: () => void } | null = null;
+function handleAuthStateChange(event: string, session: { user?: { id: string } } | null) {
+  if (event === "SIGNED_OUT" || event === "SIGNED_IN" || event === "USER_UPDATED") {
+    loadVersion++;
+    cache = [];
+    loadError = null;
+    loaded = false;
+    loading = null;
+    emit();
+    if (session?.user) {
+      void Promise.resolve().then(() => ensureLoaded());
+    } else if (event === "SIGNED_OUT") {
+      // Resolve the signed-out state immediately; do not leave Saved References
+      // waiting for a load request that cannot run without an authenticated user.
+      loaded = true;
+      emit();
+    }
   }
+}
+function subscribeToAuthChanges() {
+  // Keep this module-level listener alive for the app session. Otherwise an
+  // auth change while Saved References is unmounted could leave a stale cache
+  // visible when the route mounts again.
+  if (!authSubscription) {
+    const { data } = supabase.auth.onAuthStateChange(handleAuthStateChange);
+    authSubscription = data.subscription;
+  }
+  return () => {};
+}
+type SavedStudyRow = { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null; url?: string | null };
+
+function isStableStudyIdentifier(value: string): boolean {
+  const id = value.trim();
+  return /^[1-9]\d*$/.test(id)
+    || /^PMCID:PMC[1-9]\d*$/i.test(id)
+    || /^DOI:10\.\d{4,9}\/\S+$/i.test(id)
+    || /^OPENALEX:W[1-9]\d*$/i.test(id)
+    || /^EUROPEPMC:[A-Z0-9_-]+:[A-Z0-9._:-]+$/i.test(id);
+}
+
+function isStudyRecord(value: unknown): value is Study {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  const strings = ["pmid", "title", "journal", "journalFull", "year", "volume", "issue", "pages", "doi"];
+  if (strings.some((key) => typeof record[key] !== "string")) return false;
+  if (record["pmid"] !== "" && !isStableStudyIdentifier(record["pmid"] as string)) return false;
+  if (!Array.isArray(record["authors"]) || !record["authors"].every((item) => typeof item === "string")) return false;
+  if (!Array.isArray(record["pubTypes"]) || !record["pubTypes"].every((item) => typeof item === "string")) return false;
+  if (!Array.isArray(record["abstract"]) || !record["abstract"].every((item) =>
+    item && typeof item === "object" && typeof item.label === "string" && typeof item.text === "string")) return false;
+  if (record["source"] !== undefined && !["PubMed", "Europe PMC", "OpenAlex", "Crossref"].includes(String(record["source"]))) return false;
+  if (record["sourceUrl"] !== undefined && typeof record["sourceUrl"] !== "string") return false;
+  const providers = ["PubMed", "Europe PMC", "OpenAlex", "Crossref"];
+  if (record["metadataSources"] !== undefined
+    && (!Array.isArray(record["metadataSources"]) || !record["metadataSources"].every((item) => providers.includes(String(item))))) return false;
+  const identifierTypes = ["pmid", "pmcid", "doi", "openalex", "europepmc"];
+  const isSourceReference = (item: unknown): boolean => {
+    if (!item || typeof item !== "object") return false;
+    const reference = item as Record<string, unknown>;
+    return providers.includes(String(reference["provider"]))
+      && identifierTypes.includes(String(reference["identifierType"]))
+      && typeof reference["identifier"] === "string"
+      && reference["identifier"].trim().length > 0
+      && (reference["recordUrl"] === undefined || typeof reference["recordUrl"] === "string");
+  };
+  if (record["sourceReferences"] !== undefined
+    && (!Array.isArray(record["sourceReferences"]) || !record["sourceReferences"].every(isSourceReference))) return false;
+  if (record["abstractSource"] !== undefined && !isSourceReference(record["abstractSource"])) return false;
+  if (record["abstractSource"] !== undefined
+    && !verifiedSourceRecordUrl(record["abstractSource"] as Study["abstractSource"])) return false;
+  if (record["abstractSource"] !== undefined
+    && !(record["abstract"] as Array<{ text: string }>).some((part) => part.text.trim().length > 0)) return false;
+  if (record["abstractSource"] !== undefined) {
+    const abstractSource = record["abstractSource"] as Record<string, unknown>;
+    const hasMatchingSourceReference = Array.isArray(record["sourceReferences"])
+      && record["sourceReferences"].some((item) => {
+        if (!item || typeof item !== "object") return false;
+        const reference = item as Record<string, unknown>;
+        return reference["provider"] === abstractSource["provider"]
+          && reference["identifierType"] === abstractSource["identifierType"]
+          && reference["identifier"] === abstractSource["identifier"]
+          && reference["recordUrl"] === abstractSource["recordUrl"];
+      });
+    if (!hasMatchingSourceReference) return false;
+  }
+  if (record["identityStatus"] !== undefined && record["identityStatus"] !== "unresolved") return false;
+  return true;
+}
+
+function recoverStableIdentifier(pmid: string | null | undefined, doi: string, sourceUrl: string): string {
+  const storedIdentifier = pmid?.trim() ?? "";
+  const normalizedDoi = doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "").replace(/^doi:/i, "");
+  const hasValidDoi = /^10\.\d{4,9}\/\S+$/i.test(normalizedDoi);
+  if (storedIdentifier) {
+    if (/^DOI:/i.test(storedIdentifier)) {
+      const storedDoi = storedIdentifier.replace(/^DOI:/i, "");
+      if (!hasValidDoi || storedDoi.toLowerCase() !== normalizedDoi.toLowerCase()) return "";
+      return "DOI:" + normalizedDoi;
+    }
+    if (isStableStudyIdentifier(storedIdentifier)) return storedIdentifier;
+  }
+  if (hasValidDoi) return "DOI:" + normalizedDoi;
+  try {
+    const url = new URL(sourceUrl);
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash) return "";
+    const host = url.hostname.toLowerCase();
+    const pubmedMatch = url.pathname.match(/^\/([1-9]\d*)\/?$/);
+    if (host === "pubmed.ncbi.nlm.nih.gov" && pubmedMatch) {
+      const candidate = pubmedMatch[1] ?? "";
+      return isStableStudyIdentifier(candidate) ? candidate : "";
+    }
+    const pmcMatch = url.pathname.match(/^\/(?:pmc\/)?articles\/(PMC[1-9]\d*)\/?$/i);
+    if (["ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov", "pmc.ncbi.nlm.nih.gov"].includes(host) && pmcMatch) {
+      const candidate = "PMCID:" + (pmcMatch[1] ?? "").toUpperCase();
+      return isStableStudyIdentifier(candidate) ? candidate : "";
+    }
+    const doiMatch = host === "doi.org" || host === "dx.doi.org"
+      ? url.pathname.replace(/^\/+|\/+$/g, "")
+      : "";
+    if (doiMatch) {
+      let decodedDoi = "";
+      try { decodedDoi = decodeURIComponent(doiMatch); } catch { decodedDoi = ""; }
+      if (/^10\.\d{4,9}\/\S+$/i.test(decodedDoi)) return "DOI:" + decodedDoi;
+    }
+  } catch { /* Invalid or relative URLs cannot establish an identifier. */ }
+  return "";
+}
+
+function sanitizeSavedProvenance(study: Study): Study {
+  const hasVerifiedDoi = Boolean(verifiedStudyDoiUrl(study));
+  const sourceReferences = (study.sourceReferences ?? []).filter((reference) =>
+    Boolean(verifiedSourceRecordUrl(reference))
+    || (hasVerifiedDoi && reference.identifierType === "doi"
+      && reference.identifier.trim().toLowerCase() === study.doi.trim().toLowerCase())
+  );
+  const identityUnresolved = study.identityStatus === "unresolved";
+  const abstractSource = !identityUnresolved
+    && study.abstractSource
+    && sourceReferences.some((reference) =>
+      reference.provider === study.abstractSource?.provider
+      && reference.identifierType === study.abstractSource?.identifierType
+      && reference.identifier === study.abstractSource?.identifier
+      && reference.recordUrl === study.abstractSource?.recordUrl
+    )
+    && study.abstract.some((part) => part.text.trim())
+    ? study.abstractSource
+    : undefined;
+  const allowedFields: StudyField[] = ["title", "authors", "journal", "journalFull", "year", "volume", "issue", "pages", "doi", "pubTypes"];
+  const metadataConflicts = Array.isArray(study.metadataConflicts)
+    ? [...new Set(study.metadataConflicts.filter((field): field is StudyField =>
+      typeof field === "string" && allowedFields.includes(field as StudyField)
+    ))]
+    : [];
+  const fieldSources = Object.fromEntries(
+    Object.entries(study.fieldSources ?? {}).filter(([field, reference]) =>
+      !identityUnresolved
+      && allowedFields.includes(field as StudyField)
+      && Boolean(reference && verifiedSourceRecordUrl(reference))
+      && sourceReferences.some((candidate) =>
+        candidate.provider === reference?.provider
+        && candidate.identifierType === reference?.identifierType
+        && candidate.identifier === reference?.identifier
+        && candidate.recordUrl === reference?.recordUrl
+      )
+      && (Array.isArray(study[field as StudyField])
+        ? (study[field as StudyField] as string[]).length > 0
+        : typeof study[field as StudyField] === "string" && Boolean((study[field as StudyField] as string).trim()))
+    )
+  ) as NonNullable<Study["fieldSources"]>;
+  const { sourceReferences: _savedReferences, abstractSource: _savedAbstractSource, fieldSources: _savedFieldSources, ...base } = study;
   return {
-    pmid: row.pmid ?? "", title: row.title, authors: row.authors ? row.authors.split("; ").filter(Boolean) : [],
+    ...base,
+    doi: hasVerifiedDoi ? study.doi : "",
+    ...(sourceReferences.length ? { sourceReferences } : {}),
+    ...(abstractSource ? { abstractSource } : {}),
+    ...(Object.keys(fieldSources).length ? { fieldSources } : {}),
+    ...(metadataConflicts.length ? { metadataConflicts } : {}),
+  };
+}
+
+export function decodeStudy(row: SavedStudyRow): Study {
+  const sourceUrl = row.url ?? "";
+  if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
+    try {
+      const parsed: unknown = JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length));
+      if (isStudyRecord(parsed)) {
+        const verifiedDoi = verifiedStudyDoiUrl(parsed) ? parsed.doi : "";
+        const recoveredPmid = recoverStableIdentifier(parsed.pmid, verifiedDoi, parsed.sourceUrl ?? sourceUrl);
+        if (recoveredPmid) return sanitizeSavedProvenance({ ...parsed, pmid: recoveredPmid });
+      }
+    } catch { /* fall back to the database columns below */ }
+  }
+  let doi = "";
+  try {
+    const parsedUrl = new URL(sourceUrl);
+    if (
+      parsedUrl.protocol === "https:"
+      && ["doi.org", "dx.doi.org"].includes(parsedUrl.hostname.toLowerCase())
+      && !parsedUrl.username && !parsedUrl.password && !parsedUrl.port
+      && !parsedUrl.search && !parsedUrl.hash
+    ) {
+      const encodedDoi = parsedUrl.pathname.replace(/^\/+|\/+$/g, "");
+      let decodedDoi = "";
+      try { decodedDoi = decodeURIComponent(encodedDoi); } catch { decodedDoi = ""; }
+      if (/^10\.\d{4,9}\/\S+$/i.test(decodedDoi)) doi = decodedDoi;
+    }
+  } catch { /* Keep DOI empty when the stored source URL is not a valid DOI URL. */ }
+  return {
+    pmid: recoverStableIdentifier(row.pmid, doi, sourceUrl), title: row.title, authors: row.authors ? row.authors.split("; ").filter(Boolean) : [],
     journal: row.journal ?? "", journalFull: row.journal ?? "", year: row.publication_year ?? "",
-    volume: "", issue: "", pages: "", doi: "", abstract: row.abstract ? [{ label: "", text: row.abstract }] : [], pubTypes: [],
+    volume: "", issue: "", pages: "", doi, abstract: row.abstract ? [{ label: "", text: row.abstract }] : [], pubTypes: [],
+    ...(sourceUrl ? { sourceUrl } : {}),
   };
 }
 async function loadSaved() {
@@ -25,7 +230,7 @@ async function loadSaved() {
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (version !== loadVersion) return;
-  if (!auth.user) { cache = []; loaded = true; emit(); return; }
+  if (!auth.user) { cache = []; loadError = null; loaded = true; emit(); return; }
   const { data, error } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
   if (error) throw error;
   // A slower response from a previous account must never overwrite the current account cache.
@@ -34,35 +239,80 @@ async function loadSaved() {
   if (currentAuthError) throw currentAuthError;
   if (version !== loadVersion || currentAuth.user?.id !== auth.user.id) return;
   cache = (data ?? []).map(decodeStudy).filter((study) => study.pmid);
+  loadError = null;
   loaded = true;
   emit();
 }
+export function retrySavedLoad() {
+  if (loaded) return Promise.resolve();
+  loadError = null;
+  emit();
+  return ensureLoaded();
+}
+
 function ensureLoaded() {
-  if (!loaded && !loading) loading = loadSaved().catch((error) => { console.error("[MedResearch] Could not load saved studies:", error); }).finally(() => { loading = null; });
+  if (!loaded && !loading) {
+    const request = loadSaved()
+      .catch((error) => {
+        // Ignore failures from requests invalidated by sign-out or account switching.
+        if (loading !== request) return;
+        loadError = "Could not load saved references. Please check your connection and retry.";
+        console.error("[MedResearch] Could not load saved studies:", error);
+        emit();
+      })
+      .finally(() => {
+        // An older request must not clear a newer account's in-flight load.
+        if (loading === request) loading = null;
+      });
+    loading = request;
+  }
   return loading ?? Promise.resolve();
 }
+export function useSavedLoaded() {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      void ensureLoaded();
+      const unsubscribeAuth = subscribeToAuthChanges();
+      return () => { listeners.delete(listener); unsubscribeAuth(); };
+    },
+    () => loaded,
+    () => false,
+  );
+}
+
+export function useSavedStatus() {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      void ensureLoaded();
+      const unsubscribeAuth = subscribeToAuthChanges();
+      return () => { listeners.delete(listener); unsubscribeAuth(); };
+    },
+    () => loadError,
+    () => null,
+  );
+}
+
 export function useSaved() {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       void ensureLoaded();
-      const { data } = supabase.auth.onAuthStateChange((event, session) => {
-        if (event === "SIGNED_OUT" || event === "SIGNED_IN" || event === "USER_UPDATED") {
-          loadVersion++;
-          cache = [];
-          loaded = false;
-          loading = null;
-          emit();
-          if (session?.user) void Promise.resolve().then(() => ensureLoaded());
-        }
-      });
-      return () => { listeners.delete(listener); data.subscription.unsubscribe(); };
+      const unsubscribeAuth = subscribeToAuthChanges();
+      return () => { listeners.delete(listener); unsubscribeAuth(); };
     },
     () => loaded ? cache : EMPTY,
     () => EMPTY,
   );
 }
 export async function toggleSaved(study: Study) {
+  if (!isStableStudyIdentifier(study.pmid)) {
+    throw new Error("This study does not have a valid stable source identifier and cannot be saved.");
+  }
+  if (study.identityStatus === "unresolved") {
+    throw new Error("This source record has an unresolved identity conflict and cannot be saved as a verified study.");
+  }
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (!auth.user) throw new Error("Sign in to save references to your account.");
@@ -73,7 +323,7 @@ export async function toggleSaved(study: Study) {
     if (error) throw error;
     const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
     if (currentAuthError) throw currentAuthError;
-    if (currentAuth.user?.id !== auth.user.id) { void loadSaved().catch((cause) => console.error("[MedResearch] Could not refresh saved studies:", cause)); return; }
+    if (currentAuth.user?.id !== auth.user.id) { void ensureLoaded(); return; }
     cache = cache.filter((item) => item.pmid !== study.pmid);
   } else {
     const { error } = await supabase.from("saved_studies").insert({
@@ -93,7 +343,7 @@ export async function toggleSaved(study: Study) {
     if (error) throw error;
     const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
     if (currentAuthError) throw currentAuthError;
-    if (currentAuth.user?.id !== auth.user.id) { void loadSaved().catch((cause) => console.error("[MedResearch] Could not refresh saved studies:", cause)); return; }
+    if (currentAuth.user?.id !== auth.user.id) { void ensureLoaded(); return; }
     cache = [study, ...cache.filter((item) => item.pmid !== study.pmid)];
   }
   loaded = true;
@@ -107,7 +357,7 @@ export async function removeSaved(pmid: string) {
   if (error) throw error;
   const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
   if (currentAuthError) throw currentAuthError;
-  if (currentAuth.user?.id !== auth.user.id) { void loadSaved().catch((cause) => console.error("[MedResearch] Could not refresh saved studies:", cause)); return; }
+  if (currentAuth.user?.id !== auth.user.id) { void ensureLoaded(); return; }
   cache = cache.filter((item) => item.pmid !== pmid);
   loaded = true;
   emit();

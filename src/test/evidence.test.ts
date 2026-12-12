@@ -1,28 +1,172 @@
 import { describe, expect, it } from "vitest";
-import { evidenceInputSchema, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
+import { evidenceInputSchema, hasVerifiableAbstract, matchesAuthoritativePubMedStudy, verifiedEvidenceStudiesFromPubMed, retainAvailableComparisonSelections, studyFields, toggleComparisonSelection, validateEvidenceAnalysis, type EvidenceStudy } from "@/lib/evidence";
+import type { Study } from "@/lib/pubmed";
 
 function required<T>(value: T | undefined): T {
   if (value === undefined) throw new Error("Required evidence test fixture is missing.");
   return value;
 }
 const studies: [EvidenceStudy, EvidenceStudy] = [
-  { pmid: "123", title: "Cell study", year: "2020", journal: "Journal", pubTypes: [], abstract: [{ label: "Methods", text: "Cultured human cells were exposed to compound A. The sample included 20 cultures." }] },
-  { pmid: "456", title: "Human study", year: "2021", journal: "Journal", pubTypes: ["Randomized Controlled Trial"], abstract: [{ label: "Methods", text: "Adults were randomly assigned to treatment or placebo. The sample included 40 adults." }] },
+  {
+    pmid: "123", doi: "10.1000/cell", title: "Cell study", year: "2020", journal: "Journal", pubTypes: [],
+    abstract: [{ label: "Methods", text: "Cultured human cells were exposed to compound A. The sample included 20 cultures." }],
+    sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123" }, { provider: "PubMed", identifierType: "doi", identifier: "10.1000/cell" }],
+    abstractSource: { provider: "PubMed", identifierType: "pmid", identifier: "123" },
+  },
+  {
+    pmid: "456", doi: "10.1000/human", title: "Human study", year: "2021", journal: "Journal", pubTypes: ["Randomized Controlled Trial"],
+    abstract: [{ label: "Methods", text: "Adults were randomly assigned to treatment or placebo. The sample included 40 adults." }],
+    sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "456" }, { provider: "PubMed", identifierType: "doi", identifier: "10.1000/human" }],
+    abstractSource: { provider: "PubMed", identifierType: "pmid", identifier: "456" },
+  },
 ];
 function output() {
   return { studies: studies.map((s, i) => ({ pmid: s.pmid, ...Object.fromEntries(Object.keys(studyFields).map((key) => [key, null])), evidenceType: i ? "clinical" : "in-vitro", evidenceQuote: required(s.abstract[0]).text })), agreements: [], disagreements: [], limitations: [], clinicalImplications: [] };
 }
+describe("source abstract availability", () => {
+  it("requires at least one non-empty abstract paragraph from the retrieved source", () => {
+    expect(hasVerifiableAbstract({ abstract: [{ label: "Methods", text: "  Retrieved study text.  " }] })).toBe(true);
+    expect(hasVerifiableAbstract({ abstract: [{ label: "Methods", text: "   " }] })).toBe(false);
+    expect(hasVerifiableAbstract({ abstract: [] })).toBe(false);
+  });
+});
+
+describe("authoritative PubMed matching", () => {
+  const source: Study = {
+    pmid: "123", title: "A Clinical Study", authors: [], journal: "J Test", journalFull: "Journal of Testing",
+    year: "2024", volume: "", issue: "", pages: "", doi: "10.1000/test",
+    abstract: [{ label: "BACKGROUND", text: "Background text." }, { label: "METHODS", text: "Methods text." }],
+    pubTypes: ["Clinical Trial"], source: "PubMed",
+    sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" }],
+    abstractSource: { provider: "PubMed", identifierType: "pmid", identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" },
+  };
+  const candidate: EvidenceStudy = {
+    pmid: "123", doi: "10.1000/test", title: "A Clinical Study", journal: "Different display journal",
+    year: "2023", pubTypes: ["Different provider type"],
+    abstract: [{ label: "", text: "Background text. Methods text." }],
+    sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: "10.1000/untrusted" }],
+    abstractSource: { provider: "Crossref", identifierType: "doi", identifier: "10.1000/untrusted" },
+  };
+  it("accepts a matching PMID, title and complete abstract despite provider formatting differences", () => {
+    expect(matchesAuthoritativePubMedStudy(candidate, source)).toBe(true);
+  });
+  it("does not trust a client source reference that disagrees with the PubMed record", () => {
+    expect(matchesAuthoritativePubMedStudy({ ...candidate, sourceReferences: [] }, source)).toBe(true);
+  });
+  it("rejects a different PMID or title", () => {
+    expect(matchesAuthoritativePubMedStudy({ ...candidate, pmid: "999" }, source)).toBe(false);
+    expect(matchesAuthoritativePubMedStudy({ ...candidate, title: "Another study" }, source)).toBe(false);
+  });
+  it("rejects a conflicting DOI when PubMed supplies a DOI", () => {
+    expect(matchesAuthoritativePubMedStudy({ ...candidate, doi: "10.1000/wrong" }, source)).toBe(false);
+  });
+  it("rejects missing or altered abstract text but allows a candidate without an abstract", () => {
+    expect(matchesAuthoritativePubMedStudy({ ...candidate, abstract: [{ label: "", text: "Fabricated text" }] }, source)).toBe(false);
+    expect(matchesAuthoritativePubMedStudy({ ...candidate, abstract: [] }, source)).toBe(true);
+  });
+  it("does not accept a non-empty candidate abstract when the source has no abstract", () => {
+    expect(matchesAuthoritativePubMedStudy(candidate, { ...source, abstract: [] })).toBe(false);
+  });
+  it("normalizes line breaks, tabs and repeated whitespace without changing the abstract words", () => {
+    const formattedCandidate = {
+      ...candidate,
+      abstract: [{ label: "", text: "  Background   text.\n\tMethods    text.  " }],
+    };
+    expect(matchesAuthoritativePubMedStudy(formattedCandidate, source)).toBe(true);
+  });
+  it("returns only freshly retrieved PubMed records after every selected study is verified", () => {
+    const result = verifiedEvidenceStudiesFromPubMed([candidate], [source]);
+    expect(result).toHaveLength(1);
+    expect(result?.[0]).toMatchObject({
+      pmid: source.pmid,
+      title: source.title,
+      abstract: source.abstract,
+      sourceReferences: expect.arrayContaining([
+        expect.objectContaining({ provider: "PubMed", identifierType: "pmid", identifier: source.pmid }),
+      ]),
+    });
+  });
+
+  it("fails closed when a selected PMID is missing from the PubMed response", () => {
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [])).toBeNull();
+  });
+
+  it("fails closed when the authoritative PubMed record has no abstract", () => {
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [{ ...source, abstract: [] }])).toBeNull();
+  });
+
+  it("fails closed when the abstract source reference is missing", () => {
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [{ ...source, sourceReferences: [] }])).toBeNull();
+  });
+
+  it("fails closed when the abstract source URL points to a different PubMed record", () => {
+    const mismatched = {
+      ...source,
+      abstractSource: { ...required(source.abstractSource), recordUrl: "https://pubmed.ncbi.nlm.nih.gov/999/" },
+    };
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [mismatched])).toBeNull();
+  });
+
+  it("fails closed when the selected title or abstract does not match PubMed", () => {
+    expect(verifiedEvidenceStudiesFromPubMed([{ ...candidate, title: "Altered title" }], [source])).toBeNull();
+  });
+
+  it("fails closed when PubMed returns duplicate or unexpected records", () => {
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [source, source])).toBeNull();
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [{ ...source, pmid: "999" }])).toBeNull();
+  });
+
+  it("does not normalize away changed words or punctuation inside the abstract", () => {
+    const changed = {
+      ...candidate,
+      abstract: [{ label: "", text: "Background text. Methods text changed." }],
+    };
+    expect(matchesAuthoritativePubMedStudy(changed, source)).toBe(false);
+  });
+});
+
 describe("Evidence safeguards", () => {
   it("accepts exactly 2–4 distinct saved studies, not 1 or 5", () => {
     expect(evidenceInputSchema.safeParse({ studies }).success).toBe(true);
     expect(evidenceInputSchema.safeParse({ studies: [studies[0]] }).success).toBe(false);
     expect(evidenceInputSchema.safeParse({ studies: [studies[0], studies[0]] }).success).toBe(false);
     expect(evidenceInputSchema.safeParse({ studies: Array.from({ length: 5 }, (_, i) => ({ ...studies[0], pmid: String(i + 1) })) }).success).toBe(false);
-    expect(evidenceInputSchema.safeParse({ studies: Array.from({ length: 4 }, (_, i) => ({ ...studies[0], pmid: String(i + 1) })) }).success).toBe(true);
+    expect(evidenceInputSchema.safeParse({ studies: Array.from({ length: 4 }, (_, i) => ({
+      ...studies[0],
+      pmid: String(i + 1),
+      sourceReferences: [
+        { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: String(i + 1) },
+      ],
+      abstractSource: { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: String(i + 1) },
+    })) }).success).toBe(true);
   });
-  it("accepts stable non-PubMed identifiers without pretending they are PMIDs", () => {
+  it("does not treat client-supplied provenance labels as proof or a prerequisite", () => {
+    const withoutClaims = { ...studies[0], sourceReferences: [], abstractSource: undefined };
+    expect(evidenceInputSchema.safeParse({ studies: [withoutClaims, studies[1]] }).success).toBe(true);
+    const misleadingClaims = {
+      ...studies[0],
+      sourceReferences: [{ provider: "Crossref" as const, identifierType: "doi" as const, identifier: "10.1000/fake" }],
+      abstractSource: { provider: "Crossref" as const, identifierType: "doi" as const, identifier: "10.1000/fake" },
+    };
+    expect(evidenceInputSchema.safeParse({ studies: [misleadingClaims, studies[1]] }).success).toBe(true);
+  });
+  it("requires a numeric PMID lookup key and rejects duplicate record IDs", () => {
     const doiStudy = { ...studies[0], pmid: "DOI:10.1000/example" };
-    expect(evidenceInputSchema.safeParse({ studies: [doiStudy, studies[1]] }).success).toBe(true);
+    expect(evidenceInputSchema.safeParse({ studies: [doiStudy, studies[1]] }).success).toBe(false);
+    expect(evidenceInputSchema.safeParse({ studies: [studies[0], studies[0]] }).success).toBe(false);
+  });
+  it("rejects zero and negative PMID values before any server lookup", () => {
+    for (const pmid of ["0", "-1", " 123", "123x", "1,234"]) {
+      const invalid = { ...studies[0], pmid };
+      expect(evidenceInputSchema.safeParse({ studies: [invalid, studies[1]] }).success, pmid).toBe(false);
+    }
+  });
+  it("rejects unresolved publication identities from evidence analysis", () => {
+    const unresolved = { ...studies[0], identityStatus: "unresolved" as const };
+    expect(evidenceInputSchema.safeParse({ studies: [unresolved, studies[1]] }).success).toBe(false);
+  });
+  it("removes selections for studies no longer in the current saved library", () => {
+    expect(retainAvailableComparisonSelections(["101", "202", "303"], ["202", "404"])).toEqual(["202"]);
   });
   it("does not replace existing selections when a fifth study is selected", () => {
     expect(toggleComparisonSelection(["1", "2", "3", "4"], "5")).toEqual(["1", "2", "3", "4"]);
@@ -50,12 +194,89 @@ describe("Evidence safeguards", () => {
     const bad = output(); Object.assign(required(bad.studies[0]), { numericalResults: "Cell study" });
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
+  it("rejects a quotation synthetically joined across separate source fields", () => {
+    const splitSource: EvidenceStudy = {
+      ...studies[0],
+      title: "Intervention outcomes",
+      pubTypes: ["Clinical Trial"],
+      abstract: [{ label: "Methods", text: "Participants received the intervention." }],
+    };
+    const second = studies[1];
+    const badOutput = {
+      studies: [
+        {
+          pmid: splitSource.pmid,
+          ...Object.fromEntries(Object.keys(studyFields).map((key) => [key, null])),
+          objective: "Intervention outcomes Clinical Trial",
+          evidenceType: "unclear" as const,
+          evidenceQuote: null,
+        },
+        {
+          pmid: second.pmid,
+          ...Object.fromEntries(Object.keys(studyFields).map((key) => [key, null])),
+          evidenceType: "unclear" as const,
+          evidenceQuote: null,
+        },
+      ],
+      agreements: [], disagreements: [], limitations: [], clinicalImplications: [],
+    };
+    expect(() => validateEvidenceAnalysis(badOutput, [splitSource, second])).toThrow();
+  });
   it("requires two studies to support a claimed agreement", () => {
     const bad = { ...output(), agreements: [{ text: "Similar designs.", sources: [{ pmid: "123", quote: required(studies[0].abstract[0]).text }] }] };
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
   it("rejects unsupported statistics in interpretations", () => {
     const bad = { ...output(), clinicalImplications: [{ text: "There were 999 participants.", sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }] }] };
+    expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
+  });
+
+  it("accepts a reported limitation only when the displayed text is the exact author wording", () => {
+    const limitationStudy = {
+      ...studies[0],
+      abstract: [{ label: "Limitations", text: "The study was limited by the small sample size." }],
+    };
+    const base = output();
+    required(base.studies[0]).evidenceQuote = "The study was limited by the small sample size.";
+    const valid = { ...base, limitations: [{
+      kind: "reported" as const,
+      text: "The study was limited by the small sample size.",
+      sources: [{ pmid: "123", quote: "The study was limited by the small sample size." }],
+    }] };
+    expect(validateEvidenceAnalysis(valid, [limitationStudy, studies[1]]).limitations[0]?.kind).toBe("reported");
+    const paraphrased = { ...valid, limitations: [{ ...valid.limitations[0], text: "The authors reported that the sample was too small." }] };
+    expect(() => validateEvidenceAnalysis(paraphrased, [limitationStudy, studies[1]])).toThrow();
+    const unrelatedQuote = { ...valid, limitations: [{ ...valid.limitations[0], sources: [{ pmid: "123", quote: "The study was limited by the small sample size." }] }] };
+    expect(() => validateEvidenceAnalysis(unrelatedQuote, studies)).toThrow();
+  });
+
+  it("accepts missing abstract information only as an absence statement without a fabricated quotation", () => {
+    const valid = { ...output(), limitations: [{
+      kind: "not_reported_in_abstract" as const,
+      text: "The abstract does not report the follow-up duration.",
+      sources: [{ pmid: "123" }],
+    }] };
+    expect(validateEvidenceAnalysis(valid, studies).limitations[0]?.kind).toBe("not_reported_in_abstract");
+    const misleading = { ...valid, limitations: [{ ...valid.limitations[0], sources: [{ pmid: "123", quote: "The sample included 20 cultures." }] }] };
+    expect(() => validateEvidenceAnalysis(misleading, studies)).toThrow();
+  });
+
+  it("keeps AI appraisal distinct and requires a contextual source quotation", () => {
+    const valid = { ...output(), limitations: [{
+      kind: "ai_appraisal" as const,
+      text: "Possible design constraint: the small laboratory sample may limit generalizability.",
+      sources: [{ pmid: "123", quote: required(studies[0].abstract[0]).text }],
+    }] };
+    expect(validateEvidenceAnalysis(valid, studies).limitations[0]?.kind).toBe("ai_appraisal");
+    const falselyReported = { ...valid, limitations: [{ ...valid.limitations[0], text: "The authors reported severe bias." }] };
+    expect(() => validateEvidenceAnalysis(falselyReported, studies)).toThrow();
+  });
+
+  it("does not allow limitation categories to alter ordinary interpretation source validation", () => {
+    const bad = { ...output(), agreements: [{
+      text: "Similar methods.",
+      sources: [{ pmid: "123", quote: "A fabricated quotation from nowhere." }, { pmid: "456", quote: required(studies[1].abstract[0]).text }],
+    }] };
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
   it("rejects empty, refused or unexpected result structures", () => {

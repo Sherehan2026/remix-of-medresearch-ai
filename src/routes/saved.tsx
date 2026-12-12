@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Copy, Check, Trash2, Download } from "lucide-react";
-import { removeSaved, useSaved } from "@/lib/library";
+import { removeSaved, retrySavedLoad, useSaved, useSavedLoaded, useSavedStatus } from "@/lib/library";
 import { vancouver } from "@/lib/pubmed";
 import { toBibTeX, toRis } from "@/lib/citation-export";
 import { PageHeader } from "@/components/AppShell";
@@ -22,6 +22,8 @@ export const Route = createFileRoute("/saved")({
 
 function Saved() {
   const saved = useSaved();
+  const loaded = useSavedLoaded();
+  const loadError = useSavedStatus();
   const [copied, setCopied] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState("");
   const copy = async (id: string, text: string) => {
@@ -49,7 +51,11 @@ function Saved() {
     <div>
       <PageHeader title="Saved References" sub="Synced to your MedResearch account. Citations use source metadata — verify before submission." />
       {removeError && <p role="alert" className="mb-3 text-sm text-destructive">{removeError}</p>}
-      {saved.length === 0 ? (
+      {loadError ? ( 
+        <div role="alert" className="rounded-lg border border-destructive/40 p-6 text-center text-sm text-destructive">Could not load your saved references. They have not been deleted. Please retry after checking your connection. <button onClick={() => { void retrySavedLoad(); }} className="ml-1 underline">Retry</button></div>
+      ) : !loaded ? (
+        <div role="status" className="rounded-lg border p-6 text-center text-sm text-muted-foreground">Loading your saved references…</div>
+      ) : saved.length === 0 ? (
         <div className="rounded-lg border p-6 text-center text-sm text-muted-foreground">
           No saved references yet. <Link to="/search" className="font-medium text-accent">Search research databases</Link> and tap the bookmark icon.
         </div>
@@ -70,7 +76,7 @@ function Saved() {
             {saved.map((s, i) => (
               <li key={s.pmid} className="flex gap-3 rounded-lg border bg-card p-4 text-sm">
                 <span className="font-semibold text-accent">{i + 1}.</span>
-                <p className="flex-1 leading-relaxed">{vancouver(s)}</p>
+                <div className="flex-1"><p className="leading-relaxed">{vancouver(s)}</p>{s.identityStatus === "unresolved" && <p role="alert" className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">Identity unresolved — this is a retained source record, not a verified study citation. Check the original records before use.</p>}</div>
                 <div className="flex flex-col gap-1">
                   <button aria-label="Copy citation" onClick={() => copy(s.pmid, vancouver(s))} className="p-1 text-muted-foreground hover:text-accent">
                     {copied === s.pmid ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}

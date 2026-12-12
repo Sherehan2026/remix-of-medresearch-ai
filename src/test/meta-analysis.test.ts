@@ -17,6 +17,49 @@ describe("Verified inverse-variance pooling", () => {
     expect(random.lower).toBeLessThan(random.estimate);
     expect(random.upper).toBeGreaterThan(random.estimate);
   });
+  it("uses an independently checked modified Hartung–Knapp interval for random effects with three studies", () => {
+    const result = poolStudies(estimates, "estimate", "MD", "random", "Modified Hartung-Knapp validation fixture");
+    expect(result.ciMethod).toBe("modified-hartung-knapp-dl");
+    expect(result.hkQ).toBeCloseTo(1.0296113416739894, 8);
+    expect(result.ciSe).toBeCloseTo(0.1558945363977489, 8);
+    expect(result.ciCritical).toBeCloseTo(4.302652729749462, 7);
+    expect(result.lower).toBeCloseTo(-0.49630153875607735, 7);
+    expect(result.upper).toBeCloseTo(0.8452185664135248, 7);
+    expect(result.upper - result.lower).toBeGreaterThan(2 * 1.959963984540054 * result.se);
+  });
+  it("uses the four-study t critical value at three degrees of freedom", () => {
+    const result = poolStudies(
+      [
+        row("four-1", { estimate: "1", se: "0.2" }),
+        row("four-2", { estimate: "1", se: "0.3" }),
+        row("four-3", { estimate: "1", se: "0.4" }),
+        row("four-4", { estimate: "1", se: "0.5" }),
+      ],
+      "estimate", "MD", "random", "Four-study small-sample t fixture"
+    );
+    expect(result.ciMethod).toBe("modified-hartung-knapp-dl");
+    expect(result.ciCritical).toBeCloseTo(3.1824463053, 8);
+    expect(result.hkQ).toBe(0);
+  });
+  it("retains the explicitly limited Wald interval for only two random-effects studies", () => {
+    const result = poolStudies(
+      [row("two-1", { estimate: "0.2", se: "0.2" }), row("two-2", { estimate: "0.5", se: "0.3" })],
+      "estimate", "MD", "random", "Two-study limitation fixture"
+    );
+    expect(result.ciMethod).toBe("normal-wald");
+    expect(result.hkQ).toBeNull();
+    expect(result.ciCritical).toBeCloseTo(1.959963984540054, 8);
+  });
+  it("applies the modified variance floor when three studies show no excess heterogeneity", () => {
+    const result = poolStudies(
+      [row("zero-1", { estimate: "2", se: "0.2" }), row("zero-2", { estimate: "2", se: "0.3" }), row("zero-3", { estimate: "2", se: "0.4" })],
+      "estimate", "MD", "random", "Zero heterogeneity modified interval fixture"
+    );
+    expect(result.tau2).toBe(0);
+    expect(result.hkQ).toBe(0);
+    expect(result.ciSe).toBeCloseTo(result.se, 10);
+    expect(result.ciCritical).toBeGreaterThan(1.959963984540054);
+  });
   it("calculates binary RR from events and denominators on the log scale", () => {
     const rows: [VerifiedRow, VerifiedRow, VerifiedRow] = [row("1", { nTreatment: "100", eventsTreatment: "10", nControl: "100", eventsControl: "20" }), row("2", { nTreatment: "80", eventsTreatment: "5", nControl: "90", eventsControl: "10" }), row("3", { nTreatment: "120", eventsTreatment: "20", nControl: "110", eventsControl: "15" })];
     expect(studyEffect(rows[0], "binary", "RR").y).toBeCloseTo(Math.log(.5), 10);
@@ -37,7 +80,10 @@ describe("Verified inverse-variance pooling", () => {
     expect(result.estimate).toBeCloseTo(1.526315789, 8);
     expect(result.Q).toBeCloseTo(3.289473684, 8);
     expect(result.tau2).toBeCloseTo(.160130719, 8);
-    expect(studyEffect(rows[0], "continuous", "SMD").y).toBeCloseTo(1 - 3 / 311, 10);
+    const hedges = studyEffect(rows[0], "continuous", "SMD");
+    const g = 1 - 3 / 311;
+    expect(hedges.y).toBeCloseTo(g, 10);
+    expect(hedges.variance).toBeCloseTo(0.05 + (g * g) / (2 * 78), 10);
   });
   it("derives SE from a symmetric log-scale 95% CI only", () => {
     const effect = studyEffect(row("1", { estimate: "2", lower: "1", upper: "4" }), "estimate", "RR");
@@ -52,6 +98,33 @@ describe("Verified inverse-variance pooling", () => {
     expect(() => studyEffect(row("1", {}), "estimate", "MD")).toThrow("missing");
     expect(() => studyEffect(row("1", { estimate: "1", se: "0" }), "estimate", "MD")).toThrow();
   });
+  it("blocks reported mean-difference pooling across different measurement units", () => {
+    const rows = [
+      row("estimate-mm", { units: "mm", estimate: "2", se: "0.4" }),
+      row("estimate-cm", { units: "cm", estimate: "0.2", se: "0.04" }),
+    ];
+    expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("MD requires the same measurement units");
+    expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Reported effects use different units")).toThrow("MD requires the same measurement units");
+  });
+  it("blocks mean-difference pooling when measurement units are missing", () => {
+    const rows = [
+      row("unit-1", { units: "", estimate: "1", se: "0.2" }),
+      row("unit-2", { units: "", estimate: "1.2", se: "0.3" }),
+    ];
+    expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("units is missing");
+    expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Same outcome but units omitted")).toThrow("units is missing");
+  });
+  it("blocks unsupported dependent or multi-arm designs from independent two-arm pooling", () => {
+    const designs = ["Cluster randomized trial", "Crossover trial", "Paired study", "Split-mouth randomized trial", "Repeated-measures study", "Multi-arm randomized trial", "Three-arm randomized trial", "Time-to-event analysis", "Survival analysis", "Overlapping cohorts"];
+    for (const design of designs) {
+      const rows = [
+        row("design-1", { design, estimate: "1", se: "0.2" }),
+        row("design-2", { estimate: "1.2", se: "0.3" }),
+      ];
+      expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain("not supported by the current independent two-arm pooling method");
+      expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Test unsupported design")).toThrow("not supported by the current independent two-arm pooling method");
+    }
+  });
   it("rejects sample sizes outside JavaScript safe-integer precision", () => {
     const unsafe = row("unsafe", {
       nTreatment: "9007199254740992",
@@ -60,6 +133,22 @@ describe("Verified inverse-variance pooling", () => {
       eventsControl: "10",
     });
     expect(() => studyEffect(unsafe, "binary", "RR")).toThrow("safe integer");
+  });
+  it("rejects finite inputs whose derived variance overflows or underflows", () => {
+    const hugeSd = row("huge-sd", {
+      nTreatment: "2", meanTreatment: "1", sdTreatment: "1e308",
+      nControl: "2", meanControl: "0", sdControl: "1",
+    });
+    expect(() => studyEffect(hugeSd, "continuous", "MD")).toThrow("variance must be finite and positive");
+    const hugeSe = row("huge-se", { estimate: "1", se: "1e308" });
+    expect(() => studyEffect(hugeSe, "estimate", "MD")).toThrow("variance must be finite and positive");
+  });
+  it("rejects ratio confidence limits that underflow to zero", () => {
+    const rows = [
+      row("tiny-ratio-1", { estimate: "1e-320", se: "10" }),
+      row("tiny-ratio-2", { estimate: "1e-320", se: "10" }),
+    ];
+    expect(() => poolStudies(rows, "estimate", "RR", "fixed", "Extreme ratio boundary fixture")).toThrow("overflow or underflow");
   });
   it("rejects zero cells and impossible event counts without automatic correction", () => {
     const study = row("1", { nTreatment: "100", eventsTreatment: "100", nControl: "100", eventsControl: "50" });
@@ -116,20 +205,22 @@ it("pools Hedges g across three continuous studies", () => {
     "Three-study SMD validation fixture"
   );
 
-  expect(fixed.estimate).toBeCloseTo(0.692344908, 7);
-  expect(fixed.Q).toBeCloseTo(2.570579913, 7);
-  expect(fixed.I2).toBeCloseTo(22.19654445, 6);
-  expect(fixed.tau2).toBeCloseTo(0.014570311, 7);
+  expect(fixed.estimate).toBeCloseTo(0.6921970944564492, 8);
+  expect(fixed.Q).toBeCloseTo(2.528782575461845, 8);
+  expect(fixed.I2).toBeCloseTo(20.910559120143834, 7);
+  expect(fixed.tau2).toBeCloseTo(0.013744937148599555, 8);
 
   const random = poolStudies(
     rows, "continuous", "SMD", "random",
     "Three-study random-effects validation fixture"
   );
 
-  expect(random.estimate).toBeCloseTo(0.698032647, 7);
-  expect(random.se).toBeCloseTo(0.147449544, 7);
-  expect(random.lower).toBeCloseTo(0.409036852, 7);
-  expect(random.upper).toBeCloseTo(0.987028443, 7);
+  expect(random.estimate).toBeCloseTo(0.6976152157653919, 8);
+  expect(random.se).toBeCloseTo(0.14750788192001557, 8);
+  expect(random.ciMethod).toBe("modified-hartung-knapp-dl");
+  expect(random.hkQ).toBeCloseTo(0.9906747119532656, 8);
+  expect(random.lower).toBeCloseTo(0.06294002496267559, 8);
+  expect(random.upper).toBeCloseTo(1.332290406568108, 8);
 
   expect(
     random.included.reduce((sum, study) => sum + study.weight, 0)
