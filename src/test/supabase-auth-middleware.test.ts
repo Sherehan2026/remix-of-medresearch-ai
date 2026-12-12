@@ -55,6 +55,24 @@ describe("Supabase function authentication middleware", () => {
     expect(mocks.createClient).not.toHaveBeenCalled();
   });
 
+  it("rejects requests when the request context has no headers", async () => {
+    mocks.getRequest.mockReturnValue(undefined);
+    await expect(invoke()).rejects.toMatchObject({ statusCode: 401 });
+    expect(mocks.createClient).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-Bearer authorization schemes before contacting Supabase", async () => {
+    mocks.getRequest.mockReturnValue({ headers: new Headers({ authorization: "Basic dXNlcjpwYXNz" }) });
+    await expect(invoke()).rejects.toMatchObject({ statusCode: 401 });
+    expect(mocks.createClient).not.toHaveBeenCalled();
+  });
+
+  it("rejects an empty Bearer credential before contacting Supabase", async () => {
+    mocks.getRequest.mockReturnValue({ headers: new Headers({ authorization: "Bearer " }) });
+    await expect(invoke()).rejects.toMatchObject({ statusCode: 401 });
+    expect(mocks.createClient).not.toHaveBeenCalled();
+  });
+
   it("rejects malformed bearer tokens before contacting Supabase", async () => {
     mocks.getRequest.mockReturnValue({ headers: new Headers({ authorization: "Bearer not-a-jwt" }) });
     await expect(invoke()).rejects.toMatchObject({ statusCode: 401 });
@@ -86,6 +104,44 @@ describe("Supabase function authentication middleware", () => {
     const next = vi.fn(async (args?: unknown) => args);
     await expect(invoke(next)).rejects.toMatchObject({ statusCode: 401 });
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it("keeps the user JWT as Authorization and sends the opaque publishable key as apikey", async () => {
+    mocks.getRequest.mockReturnValue({ headers: new Headers({ authorization: "Bearer user.jwt.token" }) });
+    await invoke();
+
+    const options = mocks.createClient.mock.calls[0]?.[2] as {
+      global: { fetch: typeof fetch };
+    };
+    const networkFetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", networkFetch);
+
+    await options.global.fetch("https://example.supabase.co/auth/v1/user", {
+      headers: { Authorization: "Bearer user.jwt.token" },
+    });
+
+    const forwardedHeaders = new Headers(networkFetch.mock.calls[0]?.[1]?.headers);
+    expect(forwardedHeaders.get("Authorization")).toBe("Bearer user.jwt.token");
+    expect(forwardedHeaders.get("apikey")).toBe("sb_publishable_test-key");
+  });
+
+  it("does not send a new-format publishable key as a Bearer JWT", async () => {
+    mocks.getRequest.mockReturnValue({ headers: new Headers({ authorization: "Bearer user.jwt.token" }) });
+    await invoke();
+
+    const options = mocks.createClient.mock.calls[0]?.[2] as {
+      global: { fetch: typeof fetch };
+    };
+    const networkFetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", networkFetch);
+
+    await options.global.fetch("https://example.supabase.co/auth/v1/user", {
+      headers: { Authorization: "Bearer sb_publishable_test-key" },
+    });
+
+    const forwardedHeaders = new Headers(networkFetch.mock.calls[0]?.[1]?.headers);
+    expect(forwardedHeaders.has("Authorization")).toBe(false);
+    expect(forwardedHeaders.get("apikey")).toBe("sb_publishable_test-key");
   });
 
   it("passes verified user claims into the protected function context", async () => {
