@@ -25,7 +25,18 @@ vi.mock("@tanstack/react-start/server", () => ({
   setResponseHeader: mocks.setResponseHeader,
 }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: vi.fn() }));
-vi.mock("@/lib/pubmed", () => ({ fetchPubMedStudies: mocks.fetchPubMedStudies }));
+vi.mock("@/lib/pubmed", () => ({
+  fetchPubMedStudies: mocks.fetchPubMedStudies,
+  verifiedStudyAbstractSourceUrl: (study: Study | undefined) =>
+    study?.abstractSource?.provider === "PubMed" &&
+    study.abstractSource.identifierType === "pmid" &&
+    study.abstractSource.identifier === study.pmid &&
+    study.abstractSource.recordUrl === `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/` &&
+    study.sourceReferences?.some((reference) =>
+      reference.provider === "PubMed" && reference.identifierType === "pmid" &&
+      reference.identifier === study.pmid && reference.recordUrl === study.abstractSource?.recordUrl
+    ) ? study.abstractSource.recordUrl : "",
+}));
 vi.mock("@/lib/ai/evidence.server", () => ({ runEvidenceAnalysis: mocks.runEvidenceAnalysis }));
 
 import "@/lib/evidence.functions";
