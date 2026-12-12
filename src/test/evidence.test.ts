@@ -231,15 +231,21 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
 
-  it("accepts a reported limitation only with an exact abstract quotation and explicit author attribution", () => {
+  it("accepts a reported limitation only when the displayed text is the exact author wording", () => {
+    const limitationStudy = {
+      ...studies[0],
+      abstract: [{ label: "Limitations", text: "The study was limited by the small sample size." }],
+    };
     const valid = { ...output(), limitations: [{
       kind: "reported" as const,
-      text: "The authors reported this limitation.",
-      sources: [{ pmid: "123", quote: required(studies[0].abstract[0]).text }],
+      text: "The study was limited by the small sample size.",
+      sources: [{ pmid: "123", quote: "The study was limited by the small sample size." }],
     }] };
-    expect(validateEvidenceAnalysis(valid, studies).limitations[0]?.kind).toBe("reported");
-    const fabricated = { ...valid, limitations: [{ ...valid.limitations[0], sources: [{ pmid: "123", quote: "The study had severe bias." }] }] };
-    expect(() => validateEvidenceAnalysis(fabricated, studies)).toThrow();
+    expect(validateEvidenceAnalysis(valid, [limitationStudy, studies[1]]).limitations[0]?.kind).toBe("reported");
+    const paraphrased = { ...valid, limitations: [{ ...valid.limitations[0], text: "The authors reported that the sample was too small." }] };
+    expect(() => validateEvidenceAnalysis(paraphrased, [limitationStudy, studies[1]])).toThrow();
+    const unrelatedQuote = { ...valid, limitations: [{ ...valid.limitations[0], sources: [{ pmid: "123", quote: "The study was limited by the small sample size." }] }] };
+    expect(() => validateEvidenceAnalysis(unrelatedQuote, studies)).toThrow();
   });
 
   it("accepts missing abstract information only as an absence statement without a fabricated quotation", () => {
