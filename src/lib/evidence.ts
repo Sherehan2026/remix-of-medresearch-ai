@@ -212,7 +212,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
           if (limitation.sources.some((s) => s.quote !== undefined)) fail();
           // Keep this category to a narrowly scoped absence statement. A phrase such as
           // "not reported in the abstract, therefore ineffective" would add an unsupported conclusion.
-          if (!/^(?:the abstract (?:does not|doesn't) (?:report|provide|describe|specify|state) the [a-z][a-z -]{1,80}|the [a-z][a-z -]{1,80} (?:is|was) not (?:reported|provided|described|specified|stated) in the abstract)\\.$/i.test(normalize(limitation.text))) fail();
+          if (!/^(?:the abstract (?:does not|doesn't) (?:report|provide|describe|specify|state) the [a-z][a-z -]{1,80}|the [a-z][a-z -]{1,80} (?:is|was) not (?:reported|provided|described|specified|stated) in the abstract)\.$/i.test(normalize(limitation.text))) fail();
         } else {
           if (limitation.sources.some((s) => !s.quote || !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
           if (!/(?:AI appraisal|possible|potential|may|might|could)/i.test(limitation.text)) fail();
