@@ -261,6 +261,25 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(misleading, studies)).toThrow();
   });
 
+  it("rejects absence claims contradicted by the abstract and unknown unverifiable topics", () => {
+    const abstractWithFollowUp = {
+      ...studies[0],
+      abstract: [{ label: "Methods", text: "Cultured human cells were exposed to compound A and followed for 12 weeks. The sample included 20 cultures." }],
+    };
+    const falseAbsence = { ...output(), limitations: [{
+      kind: "not_reported_in_abstract" as const,
+      text: "The abstract does not report the follow-up duration.",
+      sources: [{ pmid: "123" }],
+    }] };
+    expect(() => validateEvidenceAnalysis(falseAbsence, [abstractWithFollowUp, studies[1]])).toThrow();
+
+    const unknownTopic = { ...falseAbsence, limitations: [{
+      ...falseAbsence.limitations[0],
+      text: "The abstract does not report the clinical relevance.",
+    }] };
+    expect(() => validateEvidenceAnalysis(unknownTopic, studies)).toThrow();
+  });
+
   it("keeps AI appraisal distinct and requires a contextual source quotation", () => {
     const valid = { ...output(), limitations: [{
       kind: "ai_appraisal" as const,
