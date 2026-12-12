@@ -347,6 +347,27 @@ describe("Evidence safeguards", () => {
     expect(validateEvidenceAnalysis(accepted, intervalStudies).clinicalImplications).toHaveLength(1);
   });
 
+  it("rejects zero-based confidence-interval claims for ratio measures", () => {
+    const ratioStudy = {
+      ...studies[1],
+      abstract: [{
+        label: "Results",
+        text: "The odds ratio was 1.2 (95% CI 1.1 to 1.3).",
+      }],
+    };
+    const ratioStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], ratioStudy];
+    const base = output();
+    required(base.studies[1]).evidenceQuote = required(ratioStudy.abstract[0]).text;
+    const unsupportedNullClaim = {
+      ...base,
+      clinicalImplications: [{
+        text: "The 95% CI excludes zero.",
+        sources: [{ pmid: "456", quote: required(ratioStudy.abstract[0]).text }],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(unsupportedNullClaim, ratioStudies)).toThrow();
+  });
+
   it("accepts a reported limitation only when the displayed text is the exact author wording", () => {
     const limitationStudy = {
       ...studies[0],
