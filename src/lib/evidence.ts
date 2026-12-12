@@ -274,6 +274,23 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       };
       const claimedSignificance = significanceStatus(item.text);
       if (claimedSignificance !== null && significanceStatus(citedExcerpts) !== claimedSignificance) fail();
+
+      // Claims that a confidence interval includes/excludes zero must agree with
+      // an explicitly reported interval in the cited excerpt. If the excerpt has
+      // multiple intervals or an unparseable interval, do not guess.
+      const intervalClaim = /\b(?:confidence interval|95%\s*ci|ci)\b[^.!?]{0,100}\b(?:includes?|contains?|crosses?|excludes?|does not include|doesn't include|does not cross|doesn't cross)\s+zero\b|\b(?:includes?|contains?|crosses?|excludes?|does not include|doesn't include|does not cross|doesn't cross)\s+zero\b[^.!?]{0,100}\b(?:confidence interval|95%\s*ci|ci)\b/i.test(item.text);
+      if (intervalClaim) {
+        const intervalPattern = /\b(?:95\s*%\s*)?ci\b[^.!?]{0,40}?([-+−]?\d+(?:[.,]\d+)?)\s*(?:to|–|—|-)\s*([-+−]?\d+(?:[.,]\d+)?)/gi;
+        const intervals = [...citedExcerpts.matchAll(intervalPattern)];
+        if (intervals.length !== 1) fail();
+        const parseBound = (value: string) => Number(value.replace(",", ".").replace("−", "-"));
+        const lower = parseBound(intervals[0]![1]!);
+        const upper = parseBound(intervals[0]![2]!);
+        if (!Number.isFinite(lower) || !Number.isFinite(upper) || lower > upper) fail();
+        const includesZero = lower <= 0 && upper >= 0;
+        const claimsIncludeZero = /\b(?:includes?|contains?|crosses?)\s+zero\b/i.test(item.text);
+        if (includesZero !== claimsIncludeZero) fail();
+      }
       // The evidence assistant may discuss research relevance, but must never issue treatment instructions.
       if (group.items === parsed.clinicalImplications
         && /\b(?:patients?|clinicians?)\s+(?:should|must|need to|are advised to)\s+(?:take|use|start|stop|receive|undergo|be treated|be prescribed|be administered|prescribe|administer)\b|\b(?:do not|don't)\s+(?:take|use|start|stop)\b|\bclinically proven to (?:be )?(?:effective|safe)\b/i.test(item.text)) fail();
