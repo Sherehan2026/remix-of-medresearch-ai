@@ -170,11 +170,12 @@ describe("verified study DOI links", () => {
     expect(verifiedStudyDoiUrl({ ...base, identityStatus: "unresolved" })).toBe("");
   });
 
-  it("recovers DOI provenance for legacy saved records only with a known provider and exact URL", () => {
+  it("recovers legacy DOI provenance only from the provider's canonical record URL", () => {
     const { sourceReferences: _sourceReferences, ...legacyBase } = base;
-    const legacy: Study = { ...legacyBase, source: "Crossref", sourceUrl: "https://doi.org/10.1000/example" };
+    const legacy: Study = { ...legacyBase, source: "Crossref", sourceUrl: "https://api.crossref.org/works/10.1000/example" };
     expect(verifiedStudyDoiUrl(legacy)).toBe("https://doi.org/10.1000/example");
-    expect(verifiedStudyDoiUrl({ ...legacy, sourceUrl: "https://doi.org/10.1000/other" })).toBe("");
+    expect(verifiedStudyDoiUrl({ ...legacy, sourceUrl: "https://doi.org/10.1000/example" })).toBe("");
+    expect(verifiedStudyDoiUrl({ ...legacy, sourceUrl: "https://api.crossref.org/works/10.1000/other" })).toBe("");
     expect(verifiedStudyDoiUrl({ ...legacy, sourceUrl: "https://attacker.example/10.1000/example" })).toBe("");
     const { source: _source, metadataSources: _metadataSources, ...unattributed } = legacy;
     expect(verifiedStudyDoiUrl(unattributed)).toBe("");
