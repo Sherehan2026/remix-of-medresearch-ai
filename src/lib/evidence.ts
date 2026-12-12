@@ -196,9 +196,10 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       const citedStudies = new Set(item.sources.map((s) => s.pmid));
       if (group.items === parsed.limitations) {
         const limitation = item as z.infer<typeof limitationSchema>;
+        if (limitation.sources.some((source) => !studiesById.has(source.pmid)) || citedStudies.size !== limitation.sources.length) fail();
         if (limitation.kind === "reported") {
           if (limitation.sources.some((s) => !s.quote || !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
-          if (!/reported|authors? (?:state|report|note|acknowledge)/i.test(limitation.text)) fail();
+          if (!/\b(?:the )?authors? (?:reported|state|stated|note|noted|acknowledge|acknowledged)\b/i.test(limitation.text)) fail();
         } else if (limitation.kind === "not_reported_in_abstract") {
           if (limitation.sources.some((s) => s.quote !== undefined)) fail();
           if (!/(?:not|no) (?:reported|provided|described|specified|stated)|does not (?:report|provide|describe|specify|state)|absent from (?:the )?abstract/i.test(limitation.text)) fail();
