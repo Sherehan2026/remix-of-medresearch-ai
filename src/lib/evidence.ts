@@ -258,8 +258,21 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       // Keep the original decimal/grouping notation and percent/per-mille suffix.
       const numericTokens = (value: string) =>
         value.match(/(?<![\p{L}\p{N}_])[-+−]?\d+(?:[.,]\d+)*(?:[eE][-+]?\d+)?(?:%|‰)?/gu) ?? [];
+      const citedExcerpts = interpretation.sources.map((source) => normalize(source.quote)).join(" ");
       const quotedNumbers = new Set(interpretation.sources.flatMap((s) => numericTokens(s.quote)));
       if (numericTokens(item.text).some((n) => !quotedNumbers.has(n))) fail();
+      // A matching p-value alone does not establish how the source classified significance.
+      // Require significance labels to be present in the cited excerpts themselves.
+      const significancePhrases = [
+        /\bnot statistically significant\b/i,
+        /\bstatistically significant\b/i,
+        /\bnot significant\b/i,
+        /\bsignificant(?:ly)?\b/i,
+        /\bnon[ -]?significant\b/i,
+      ];
+      for (const phrase of significancePhrases) {
+        if (phrase.test(item.text) && !phrase.test(citedExcerpts)) fail();
+      }
       // The evidence assistant may discuss research relevance, but must never issue treatment instructions.
       if (group.items === parsed.clinicalImplications
         && /\b(?:patients?|clinicians?)\s+(?:should|must|need to|are advised to)\s+(?:take|use|start|stop|receive|undergo|be treated|be prescribed|be administered|prescribe|administer)\b|\b(?:do not|don't)\s+(?:take|use|start|stop)\b|\bclinically proven to (?:be )?(?:effective|safe)\b/i.test(item.text)) fail();
