@@ -241,7 +241,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
           if (limitation.sources.some((s) => !s.quote || !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
           // Each sentence must remain explicitly tentative. A hedge in one sentence
           // must not license an unsupported categorical claim in another.
-          const appraisalSentences = normalize(limitation.text).split(/(?<=[.!?])\\s+/).filter(Boolean);
+          const appraisalSentences = normalize(limitation.text).split(/(?<=[.!?])\s+/).filter(Boolean);
           if (
             appraisalSentences.length === 0 ||
             appraisalSentences.some((sentence) => !/(?:AI appraisal|possible|potential|may|might|could)/i.test(sentence))
