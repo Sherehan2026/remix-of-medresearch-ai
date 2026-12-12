@@ -473,7 +473,7 @@ function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "
       ? [{ provider: "OpenAlex", identifierType: "openalex", identifier: "W123", recordUrl: "https://openalex.org/W123" }]
       : source === "Europe PMC"
         ? [{ provider: "Europe PMC", identifierType: "europepmc", identifier: "MED:123", recordUrl: "https://europepmc.org/article/MED/123" }]
-        : /^[1-9]\\d*$/.test(pmid)
+        : /^[1-9]\d*$/.test(pmid)
           ? [{ provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/" }]
           : [];
   const doiReference = hasDoi && source !== "Crossref"
@@ -1201,12 +1201,18 @@ describe("publication identity merging", () => {
       {
         ...record("123", "10.1000/first", "PubMed"),
         sourceUrl: "https://doi.org/10.1000/first",
-        sourceReferences: [{ provider: "PubMed" as const, identifierType: "doi" as const, identifier: "10.1000/first", recordUrl: "https://doi.org/10.1000/first" }],
+        sourceReferences: [
+          { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" },
+          { provider: "PubMed" as const, identifierType: "doi" as const, identifier: "10.1000/first", recordUrl: "https://doi.org/10.1000/first" },
+        ],
       },
       {
         ...record("123", "10.1000/second", "Europe PMC"),
         sourceUrl: "https://europepmc.org/article/MED/123",
-        sourceReferences: [{ provider: "Europe PMC" as const, identifierType: "doi" as const, identifier: "10.1000/second", recordUrl: "https://doi.org/10.1000/second" }],
+        sourceReferences: [
+          { provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://europepmc.org/article/MED/123" },
+          { provider: "Europe PMC" as const, identifierType: "doi" as const, identifier: "10.1000/second", recordUrl: "https://doi.org/10.1000/second" },
+        ],
       },
       { ...record("DOI:10.1000/first", "10.1000/first", "Crossref"), sourceUrl: "https://api.crossref.org/works/10.1000/first" },
       { ...record("DOI:10.1000/second", "10.1000/second", "OpenAlex"), sourceUrl: "https://openalex.org/works/W123" },
@@ -1363,11 +1369,17 @@ describe("publication identity merging", () => {
     const records = [
       {
         ...record("PMCID:PMC7654321", "10.1000/first", "Europe PMC"),
-        sourceReferences: [{ provider: "Europe PMC" as const, identifierType: "doi" as const, identifier: "10.1000/first", recordUrl: "https://doi.org/10.1000/first" }],
+        sourceReferences: [
+          { provider: "Europe PMC" as const, identifierType: "pmcid" as const, identifier: "PMC7654321", recordUrl: "https://europepmc.org/article/PMC/PMC7654321" },
+          { provider: "Europe PMC" as const, identifierType: "doi" as const, identifier: "10.1000/first", recordUrl: "https://doi.org/10.1000/first" },
+        ],
       },
       {
         ...record("PMCID:PMC7654321", "10.1000/second", "OpenAlex"),
-        sourceReferences: [{ provider: "OpenAlex" as const, identifierType: "doi" as const, identifier: "10.1000/second", recordUrl: "https://doi.org/10.1000/second" }],
+        sourceReferences: [
+          { provider: "OpenAlex" as const, identifierType: "openalex" as const, identifier: "W123", recordUrl: "https://openalex.org/W123" },
+          { provider: "OpenAlex" as const, identifierType: "doi" as const, identifier: "10.1000/second", recordUrl: "https://doi.org/10.1000/second" },
+        ],
       },
     ];
     const merged = mergeStudiesByIdentity(records);
