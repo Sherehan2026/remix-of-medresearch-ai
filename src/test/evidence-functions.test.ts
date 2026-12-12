@@ -92,7 +92,7 @@ describe("Evidence Analysis server verification boundary", () => {
   });
 
   it("registers the Supabase authentication middleware on the server function", () => {
-    expect(mocks.middlewareFunctions).toContain(mocks.requireSupabaseAuth);
+    expect(mocks.middlewareFunctions.flat()).toContain(mocks.requireSupabaseAuth);
   });
 
   it("rejects duplicate or malformed PMID input before any PubMed or AI request", async () => {
