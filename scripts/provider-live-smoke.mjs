@@ -37,7 +37,7 @@ const checks = [
     const result = data?.esearchresult;
     const count = Number(result?.count);
     return Array.isArray(result?.idlist) && result.idlist.length > 0
-      && result.idlist.every((id) => /^[1-9]\d*/.test(String(id)))
+      && result.idlist.every((id) => /^[1-9]\d*$/.test(String(id)))
       && Number.isSafeInteger(count) && count > 0
       ? { ok: true, count }
       : { ok: false, reason: "Invalid ESearch envelope or no matching records" };
@@ -53,7 +53,7 @@ const checks = [
   requestJson("OpenAlex", `https://api.openalex.org/works?${openAlexParams}`, (data) => {
     const count = Number(data?.meta?.count);
     return Array.isArray(data?.results) && data.results.length > 0
-      && data.results.every((work) => typeof work?.id === "string" && /^https:\\/\\/openalex\\.org\\/W[1-9]\\d*$/i.test(work.id) && typeof work?.title === "string" && work.title.trim())
+      && data.results.every((work) => typeof work?.id === "string" && work.id.startsWith("https://openalex.org/W") && /^[1-9]\d*$/i.test(work.id.slice("https://openalex.org/W".length)) && typeof work?.title === "string" && work.title.trim())
       && Number.isSafeInteger(count) && count > 0
       ? { ok: true, count }
       : { ok: false, reason: "Invalid works envelope or no matching records" };
