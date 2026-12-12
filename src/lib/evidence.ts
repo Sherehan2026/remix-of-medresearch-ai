@@ -253,8 +253,13 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       if (interpretation.sources.some((s) => !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
       if (group.needsMultipleStudies && citedStudies.size < 2) fail();
       // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
-      const quotedNumbers = new Set(interpretation.sources.flatMap((s) => s.quote.match(/\d+(?:[.,]\d+)*%?/g) ?? []));
-      if ((item.text.match(/\d+(?:[.,]\d+)*%?/g) ?? []).some((n) => !quotedNumbers.has(n))) fail();
+      // Preserve numeric meaning when checking interpretation claims. In particular,
+      // do not let -2.4 pass merely because the source contains +2.4 or 2.4.
+      // Keep the original decimal/grouping notation and percent/per-mille suffix.
+      const numericTokens = (value: string) =>
+        value.match(/(?<![\p{L}\p{N}_])[-+−]?\d+(?:[.,]\d+)*(?:[eE][-+]?\d+)?(?:%|‰)?/gu) ?? [];
+      const quotedNumbers = new Set(interpretation.sources.flatMap((s) => numericTokens(s.quote)));
+      if (numericTokens(item.text).some((n) => !quotedNumbers.has(n))) fail();
       // The evidence assistant may discuss research relevance, but must never issue treatment instructions.
       if (group.items === parsed.clinicalImplications
         && /\b(?:patients?|clinicians?)\s+(?:should|must|need to|are advised to)\s+(?:take|use|start|stop|receive|undergo|be treated|be prescribed|be administered|prescribe|administer)\b|\b(?:do not|don't)\s+(?:take|use|start|stop)\b|\bclinically proven to (?:be )?(?:effective|safe)\b/i.test(item.text)) fail();
