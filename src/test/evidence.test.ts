@@ -305,6 +305,18 @@ describe("Evidence safeguards", () => {
     expect(validateEvidenceAnalysis(valid, studies).limitations[0]?.kind).toBe("ai_appraisal");
     const falselyReported = { ...valid, limitations: [{ ...valid.limitations[0], text: "The authors reported severe bias." }] };
     expect(() => validateEvidenceAnalysis(falselyReported, studies)).toThrow();
+
+    const mixedCertainty = { ...valid, limitations: [{
+      ...valid.limitations[0],
+      text: "The small sample may limit generalizability. This proves the intervention is ineffective.",
+    }] };
+    expect(() => validateEvidenceAnalysis(mixedCertainty, studies)).toThrow();
+
+    const hedgedEachSentence = { ...valid, limitations: [{
+      ...valid.limitations[0],
+      text: "The small sample may limit generalizability. This could affect external validity.",
+    }] };
+    expect(() => validateEvidenceAnalysis(hedgedEachSentence, studies)).not.toThrow();
   });
 
   it("does not allow limitation categories to alter ordinary interpretation source validation", () => {
