@@ -31,7 +31,7 @@ export const evidenceInputSchema = z.object({
   for (const study of studies) {
     // A numeric PMID is only a lookup key here, not proof. The server independently
     // fetches that exact record from PubMed and verifies its title and abstract.
-    if (!/^\d+$/.test(study.pmid)) {
+    if (!/^[1-9]\d*$/.test(study.pmid)) {
       ctx.addIssue({ code: "custom", message: "Evidence analysis currently requires a numeric PubMed identifier that can be independently retrieved." });
     }
   }
