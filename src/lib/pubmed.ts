@@ -918,7 +918,7 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
 async function searchOpenAlex(term: string, start: number, max: number, signal?: AbortSignal) {
   const q = new URLSearchParams({ search: plainSearchTerm(term), per_page: String(Math.min(max, 25)), page: String(Math.floor(start / Math.min(max, 25)) + 1),
     select: "id,doi,title,publication_year,authorships,primary_location,ids,biblio,abstract_inverted_index,type" });
-  const res = await fetchOpenAlexWithRetry(`${OPENALEX}?${q}`, { signal });
+  const res = await fetchOpenAlexWithRetry(`${OPENALEX}?${q}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`OpenAlex search failed (HTTP ${res.status}).`);
   const { records: rawRecords, total } = normalizeOpenAlexSearchResponse(await res.json());
   const mapped = rawRecords.map(mapOpenAlexRecord);
