@@ -231,6 +231,39 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
 
+  it("preserves signs, decimals, grouping and statistical suffixes when validating numbers", () => {
+    const numericStudy = {
+      ...studies[1],
+      abstract: [{
+        label: "Results",
+        text: "The estimated change was -2.4% (95% CI -3.1 to -1.7), with p=0.03, among 1,250.5 measured units.",
+      }],
+    };
+    const numericStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], numericStudy];
+    const valid = {
+      ...output(),
+      clinicalImplications: [{
+        text: "The estimated change was -2.4% (95% CI -3.1 to -1.7), with p=0.03, among 1,250.5 measured units.",
+        sources: [{ pmid: "456", quote: required(numericStudy.abstract[0]).text }],
+      }],
+    };
+    expect(validateEvidenceAnalysis(valid, numericStudies).clinicalImplications).toHaveLength(1);
+
+    for (const text of [
+      "The estimated change was 2.4%.",
+      "The estimated change was -2,4%.",
+      "The estimated change was -2.4.",
+      "The estimated change was -2.4% and p=0.3.",
+      "The estimated change was -2.4% among 1250.5 units.",
+    ]) {
+      const altered = {
+        ...valid,
+        clinicalImplications: [{ ...valid.clinicalImplications[0], text }],
+      };
+      expect(() => validateEvidenceAnalysis(altered, numericStudies)).toThrow(text);
+    }
+  });
+
   it("accepts a reported limitation only when the displayed text is the exact author wording", () => {
     const limitationStudy = {
       ...studies[0],
