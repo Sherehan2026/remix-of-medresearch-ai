@@ -29,6 +29,37 @@ describe("PICO planning boundaries", () => {
     expect(() => asPlanningSuggestion({ question: "", objectives: ["Assess outcomes."], clarifications: [] })).toThrow();
     expect(() => asPlanningSuggestion({ question: "Question?", objectives: [""], clarifications: [] })).toThrow();
   });
+  it("rejects unbounded question, objective and clarification text", () => {
+    expect(() => asPlanningSuggestion({
+      question: "Q".repeat(1201),
+      objectives: ["Assess outcomes."],
+      clarifications: [],
+    })).toThrow();
+    expect(() => asPlanningSuggestion({
+      question: "Question?",
+      objectives: ["O".repeat(501)],
+      clarifications: [],
+    })).toThrow();
+    expect(() => asPlanningSuggestion({
+      question: "",
+      objectives: [],
+      clarifications: ["C".repeat(301)],
+    })).toThrow();
+  });
+
+  it("rejects excessive objective and clarification counts before truncation", () => {
+    expect(() => asPlanningSuggestion({
+      question: "Question?",
+      objectives: Array.from({ length: 21 }, (_, index) => `Objective ${index + 1}`),
+      clarifications: [],
+    })).toThrow();
+    expect(() => asPlanningSuggestion({
+      question: "",
+      objectives: [],
+      clarifications: Array.from({ length: 21 }, (_, index) => `Clarification ${index + 1}`),
+    })).toThrow();
+  });
+
   it("validates drafts before an AI request", () => {
     expect(draftSchema.safeParse({ draft: " " }).success).toBe(false);
     expect(draftSchema.safeParse({ draft: "In adults with asthma, does treatment A reduce exacerbations compared with B?" }).success).toBe(true);
