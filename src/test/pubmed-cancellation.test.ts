@@ -65,3 +65,15 @@ describe("PubMed detail request cancellation", () => {
     expect(receivedSignal?.aborted).toBe(true);
   });
 });
+
+describe("PubMed detail XML validation", () => {
+  it("rejects malformed XML even when the browser parser recovers a PubMed article fragment", async () => {
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response(
+      '<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>123</PMID></MedlineCitation></PubmedArticle><broken',
+      { status: 200, headers: { "Content-Type": "text/xml" } },
+    )));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(fetchPubMedStudies(["123"])).rejects.toThrow("PubMed returned malformed study details.");
+  });
+});
