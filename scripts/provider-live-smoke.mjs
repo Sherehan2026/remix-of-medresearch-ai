@@ -1,4 +1,4 @@
-const timeoutMs = 15_000;
+const timeoutMs = 30_000;
 const query = "malaria";
 
 async function requestJson(name, url, validate) {
