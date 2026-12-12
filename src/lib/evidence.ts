@@ -117,17 +117,28 @@ export const evidenceLabels = { "in-vitro": "In vitro · non-clinical", animal: 
 export const studyFields = { objective: "Research objective", design: "Study design", population: "Population", sampleSize: "Sample size", inclusionCriteria: "Inclusion criteria", followUp: "Follow-up duration", intervention: "Intervention / exposure", comparator: "Comparator", outcomes: "Outcomes measured", methods: "Methods", numericalResults: "Numerical results", effectEstimates: "Effect estimates", confidenceIntervals: "Confidence intervals", pValues: "P-values", findings: "Key findings", reportedLimitations: "Reported limitations" } as const;
 
 const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
-function corpus(study: EvidenceStudy) {
-  return [study.title, ...study.pubTypes, ...study.abstract.flatMap((p) => [p.label, p.text])].map(normalize).filter(Boolean).join("\n");
+
+// Keep each published field as a separate quote boundary. Joining title,
+// publication types and abstract paragraphs could validate a synthetic
+// quotation assembled across unrelated source fields.
+function permittedStudyQuote(study: EvidenceStudy, field: keyof typeof studyFields, quote: string): boolean {
+  const normalizedQuote = normalize(quote);
+  if (!normalizedQuote) return false;
+  const permittedTexts = field === "objective" || field === "design"
+    ? [study.title, ...study.pubTypes, ...study.abstract.map((paragraph) => paragraph.text)]
+    : study.abstract.map((paragraph) => paragraph.text);
+  return permittedTexts.some((text) => {
+    const normalizedText = normalize(text);
+    return Boolean(normalizedText && normalizedText.includes(normalizedQuote));
+  });
 }
 
 // Publish only extractive study details and interpretations with verifiable source excerpts.
 export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[]): EvidenceAnalysis {
   const parsed = evidenceAnalysisSchema.parse(input);
-  const sources = new Map(studies.map((s) => [s.pmid, corpus(s)]));
+  const studiesById = new Map(studies.map((study) => [study.pmid, study]));
   const abstractParagraphs = new Map(studies.map((s) => [s.pmid, s.abstract.map((p) => normalize(p.text)).filter(Boolean)]));
   const fail = () => { throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed."); };
-  const isQuote = (pmid: string, quote: string) => Boolean(normalize(quote) && sources.get(pmid)?.includes(normalize(quote)));
   const isAbstractQuote = (pmid: string, quote: string) => {
     const normalized = normalize(quote);
     return Boolean(normalized && abstractParagraphs.get(pmid)?.some((paragraph) => paragraph.includes(normalized)));
@@ -137,8 +148,8 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
     if (!sources.has(study.pmid)) fail();
     for (const key of Object.keys(studyFields) as (keyof typeof studyFields)[]) {
       const quote = study[key];
-      if (quote !== null && !isQuote(study.pmid, quote)) fail();
-      if (quote !== null && !["objective", "design"].includes(key) && !isAbstractQuote(study.pmid, quote)) fail();
+      const sourceStudy = studiesById.get(study.pmid);
+      if (quote !== null && (!sourceStudy || !permittedStudyQuote(sourceStudy, key, quote))) fail();
     }
     // Evidence-setting labels must be grounded in abstract text, never inferred from a title alone.
     if (study.evidenceQuote !== null && !isAbstractQuote(study.pmid, study.evidenceQuote)) fail();
