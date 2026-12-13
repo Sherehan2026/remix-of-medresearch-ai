@@ -53,7 +53,7 @@ export function toRis(studies: Study[]): string {
     }
     // Never export a DOI from a record whose identity is explicitly unresolved.
     if (!hasMetadataConflict(study, "doi") && verifiedStudyDoiUrl(study)) lines.push(`DO  - ${risValue(study.doi)}`);
-    if (/^\d+$/.test(study.pmid)) lines.push(`AN  - PMID: ${study.pmid}`);
+    if (study.identityStatus !== "unresolved" && /^\d+$/.test(study.pmid)) lines.push(`AN  - PMID: ${study.pmid}`);
     else if (study.pmid) lines.push(`ID  - ${risValue(study.pmid)}`);
     const studyUrl = verifiedStudyUrl(study);
     if (studyUrl) lines.push(`UR  - ${risValue(studyUrl)}`);
