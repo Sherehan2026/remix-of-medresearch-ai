@@ -59,7 +59,7 @@ export function toRis(studies: Study[]): string {
     if (studyUrl) lines.push(`UR  - ${risValue(studyUrl)}`);
     // Preserve provider provenance independently from the canonical merged ID.
     for (const reference of study.sourceReferences ?? []) {
-      if (!reference.identifier) continue;
+      if (!reference.identifier || (hasMetadataConflict(study, "doi") && reference.identifierType === "doi")) continue;
       lines.push(`N1  - Source record: ${risValue(reference.provider)}:${risValue(reference.identifierType)}:${risValue(reference.identifier)}`);
       const verifiedUrl = verifiedSourceRecordUrl(reference);
       if (verifiedUrl) lines.push(`N1  - Source record URL: ${risValue(reference.provider)}: ${risValue(verifiedUrl)}`);
@@ -111,10 +111,11 @@ export function toBibTeX(studies: Study[]): string {
     const studyUrl = verifiedStudyUrl(study);
     if (studyUrl) fields.push(["url", studyUrl]);
     const provenance = (study.sourceReferences ?? [])
-      .filter((reference) => reference.identifier)
+      .filter((reference) => reference.identifier && !(hasMetadataConflict(study, "doi") && reference.identifierType === "doi"))
       .map((reference) => `${reference.provider}:${reference.identifierType}:${reference.identifier}`)
       .join("; ");
     const recordUrls = (study.sourceReferences ?? [])
+      .filter((reference) => !(hasMetadataConflict(study, "doi") && reference.identifierType === "doi"))
       .map((reference) => ({ provider: reference.provider, url: verifiedSourceRecordUrl(reference) }))
       .filter((reference) => reference.url)
       .map((reference) => `${reference.provider}: ${reference.url}`)
