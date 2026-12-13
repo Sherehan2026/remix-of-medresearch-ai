@@ -27,8 +27,14 @@ const z95 = jstat.jStat.normal.inv(0.975, 0, 1);
 // pooling at four studies, so these are the only modified-HK degrees of freedom.
 const smallSampleTCritical = [Number.NaN, 12.7062047364, 4.3026527297, 3.1824463053] as const;
 const number = (value: string, name: string): number => {
-  if (!value.trim()) throw new Error(`${name} is missing.`);
-  const n = Number(value);
+  const normalized = value.trim();
+  if (!normalized) throw new Error(`${name} is missing.`);
+  // Accept ordinary decimal and scientific notation only. Number() also accepts
+  // hexadecimal, binary and octal strings, which are not valid research values.
+  if (!/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?$/i.test(normalized)) {
+    throw new Error(`${name} must use standard decimal notation.`);
+  }
+  const n = Number(normalized);
   if (!Number.isFinite(n)) throw new Error(`${name} must be a finite number.`);
   return n;
 };
