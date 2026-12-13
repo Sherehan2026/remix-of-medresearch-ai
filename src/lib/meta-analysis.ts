@@ -30,6 +30,7 @@ export const analysisSettingsSchema = z.object({ mode: z.enum(["binary", "contin
   }
 });
 export const MAX_DRAFT_ROWS = 1000;
+export const MAX_IMPORT_FILE_BYTES = 2_000_000;
 function addUniquePmidValidation<T extends { rows: { pmid: string }[] }>(schema: z.ZodType<T>) {
   return schema.superRefine((payload, ctx) => {
     const seen = new Set<string>();
