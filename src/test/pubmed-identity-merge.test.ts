@@ -1197,7 +1197,7 @@ describe("publication identity merging", () => {
       const verifiedPmids = merged.filter((study) => /^[1-9]\d*$/.test(study.pmid));
       expect(verifiedPmids, "verified PMIDs for permutation " + index).toHaveLength(2);
       expect(verifiedPmids.map((study) => study.pmid).sort()).toEqual(["123456", "654321"]);
-      expect(verifiedPmids.every((study) => !study.metadataSources.includes("Europe PMC"))).toBe(true);
+      expect(verifiedPmids.every((study) => !(study.metadataSources ?? []).includes("Europe PMC"))).toBe(true);
       const ambiguousPmcid = merged.find((study) => study.pmid === "PMCID:PMC7654321");
       expect(ambiguousPmcid?.identityStatus).toBe("unresolved");
     }
