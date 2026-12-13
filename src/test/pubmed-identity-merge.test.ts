@@ -1459,6 +1459,22 @@ describe("publication identity merging", () => {
     expect(merged[0]?.metadataConflicts).toEqual(expect.arrayContaining(["year", "authors", "title"]));
   });
 
+  it("does not restore a DOI during later enrichment after a DOI conflict was recorded", () => {
+    const conflicted = {
+      ...record("123", "", "PubMed"),
+      metadataConflicts: ["doi" as const],
+    };
+    const laterEnrichment = record("123", "10.1000/later", "Europe PMC");
+
+    const merged = mergeStudiesByIdentity([conflicted, laterEnrichment]);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.metadataConflicts).toContain("doi");
+    expect(merged[0]?.doi).toBe("");
+    expect(verifiedStudyDoiUrl(merged[0])).toBe("");
+    expect(merged[0]?.fieldSources?.doi).toBeUndefined();
+  });
+
   it("does not use identical or similar titles to merge distinct verified PMIDs", () => {
     const first = { ...record("111", "", "PubMed"), title: "Immediate dentine sealing in indirect restorations" };
     const second = { ...record("222", "", "OpenAlex"), title: "Immediate dentin sealing for indirect restorations" };
