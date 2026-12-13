@@ -143,6 +143,12 @@ describe("Verified inverse-variance pooling", () => {
     const hugeSe = row("huge-se", { estimate: "1", se: "1e308" });
     expect(() => studyEffect(hugeSe, "estimate", "MD")).toThrow("variance must be finite and positive");
   });
+  it("rejects simultaneous SE and confidence-interval inputs instead of silently ignoring bounds", () => {
+    const withBothBounds = row("both", { estimate: "1.5", se: "0.2", lower: "1.1", upper: "1.9" });
+    expect(() => studyEffect(withBothBounds, "estimate", "MD")).toThrow("either the effect SE or both 95% CI bounds");
+    const withOneBound = row("one-bound", { estimate: "1.5", se: "0.2", lower: "1.1" });
+    expect(() => studyEffect(withOneBound, "estimate", "MD")).toThrow("either the effect SE or both 95% CI bounds");
+  });
   it("rejects ratio confidence limits that underflow to zero", () => {
     const rows = [
       row("tiny-ratio-1", { estimate: "1e-320", se: "10" }),
