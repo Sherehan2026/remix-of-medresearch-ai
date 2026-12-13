@@ -141,10 +141,18 @@ function recoverStableIdentifier(pmid: string | null | undefined, doi: string, s
 
 function sanitizeSavedProvenance(study: Study): Study {
   const hasVerifiedDoi = Boolean(verifiedStudyDoiUrl(study));
+  const allowedFields: StudyField[] = ["title", "authors", "journal", "journalFull", "year", "volume", "issue", "pages", "doi", "pubTypes"];
+  const metadataConflicts = Array.isArray(study.metadataConflicts)
+    ? [...new Set(study.metadataConflicts.filter((field): field is StudyField =>
+      typeof field === "string" && allowedFields.includes(field as StudyField)
+    ))]
+    : [];
+  const doiConflicted = metadataConflicts.includes("doi");
   const sourceReferences = (study.sourceReferences ?? []).filter((reference) =>
-    Boolean(verifiedSourceRecordUrl(reference))
-    || (hasVerifiedDoi && reference.identifierType === "doi"
-      && reference.identifier.trim().toLowerCase() === study.doi.trim().toLowerCase())
+    !(doiConflicted && reference.identifierType === "doi")
+    && (Boolean(verifiedSourceRecordUrl(reference))
+      || (hasVerifiedDoi && reference.identifierType === "doi"
+        && reference.identifier.trim().toLowerCase() === study.doi.trim().toLowerCase()))
   );
   const identityUnresolved = study.identityStatus === "unresolved";
   const abstractSource = !identityUnresolved
@@ -158,12 +166,6 @@ function sanitizeSavedProvenance(study: Study): Study {
     && study.abstract.some((part) => part.text.trim())
     ? study.abstractSource
     : undefined;
-  const allowedFields: StudyField[] = ["title", "authors", "journal", "journalFull", "year", "volume", "issue", "pages", "doi", "pubTypes"];
-  const metadataConflicts = Array.isArray(study.metadataConflicts)
-    ? [...new Set(study.metadataConflicts.filter((field): field is StudyField =>
-      typeof field === "string" && allowedFields.includes(field as StudyField)
-    ))]
-    : [];
   const fieldSources = Object.fromEntries(
     Object.entries(study.fieldSources ?? {}).filter(([field, reference]) =>
       !identityUnresolved
