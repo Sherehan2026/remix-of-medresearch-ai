@@ -872,6 +872,26 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(unrelatedQuote, studies)).toThrow();
   });
 
+  it("does not misclassify attrition or a descriptive small sample as an author-stated limitation", () => {
+    const cases = [
+      "Twenty participants were lost to follow-up.",
+      "The study had a small sample size of 20 participants.",
+      "Follow-up lasted only 4 weeks.",
+    ];
+    for (const sentence of cases) {
+      const source = { ...studies[0], abstract: [{ label: "Results", text: sentence }] };
+      const candidate = {
+        ...output(),
+        limitations: [{
+          kind: "reported" as const,
+          text: sentence,
+          sources: [{ pmid: "123", quote: sentence }],
+        }],
+      };
+      expect(() => validateEvidenceAnalysis(candidate, [source, studies[1]]), sentence).toThrow();
+    }
+  });
+
   it("rejects an unrelated verbatim abstract sentence mislabeled as an author-reported limitation", () => {
     const unrelated = "Cultured human cells were exposed to compound A.";
     const source = {
