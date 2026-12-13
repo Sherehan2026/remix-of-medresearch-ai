@@ -10,7 +10,7 @@ function verifiedStudyUrl(study: Study): string {
 }
 
 /** Conflicted metadata must not be exported as if one provider's value were authoritative. */
-function hasMetadataConflict(study: Study, ...fields: Study["metadataConflicts"]): boolean {
+function hasMetadataConflict(study: Study, ...fields: NonNullable<Study["metadataConflicts"]>): boolean {
   return fields.some((field) => Boolean(field && study.metadataConflicts?.includes(field)));
 }
 
