@@ -142,7 +142,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       if (file.size > 200000) throw new Error("Import file is too large; keep it under 200 KB.");
       const parsed = importSchema.parse(JSON.parse(await file.text()));
       if (activeStorageKey.current !== importStorageKey) throw new Error("The active account changed while the file was being read. Please import it again.");
-      if (new Set(parsed.rows.map((r) => r.pmid)).size !== parsed.rows.length || parsed.rows.some((r) => !studies.some((s) => s.pmid === r.pmid))) throw new Error("Imported rows must have unique source identifiers matching selected studies.");
+      if (new Set(parsed.rows.map((r) => r.pmid)).size !== parsed.rows.length) throw new Error("Imported rows must have unique source identifiers.");
       setRecords((old) => ({ ...old, ...Object.fromEntries(parsed.rows.map((row) => { const imported = sanitizeImportedRow(row); return [imported.pmid, imported]; })) }));
       if (parsed.analysis) { setMode(parsed.analysis.mode); setMeasure(parsed.analysis.measure); setModel(parsed.analysis.model); setJustification(parsed.analysis.justification); }
       setResult(null); setError(""); onStep("data");
