@@ -175,6 +175,18 @@ describe("citation export", () => {
     expect(bib).toContain("Identity unresolved; verify before citation.");
   });
 
+  it("does not label an unresolved numeric identifier as a verified PMID in Vancouver citations", () => {
+    const unresolved: Study = {
+      ...study,
+      pmid: "123456",
+      identityStatus: "unresolved",
+    };
+    const citation = vancouver(unresolved);
+    expect(citation).toContain("Source ID: 123456.");
+    expect(citation).not.toContain("PMID: 123456.");
+    expect(citation).toContain("[IDENTITY UNRESOLVED — VERIFY BEFORE CITATION]");
+  });
+
   it("does not leak conflicted author, year or title values into the BibTeX entry key", () => {
     const conflicted: Study = { ...study, title: "SecretTitle", authors: ["SecretAuthor AB"], year: "2099", metadataConflicts: ["title", "authors", "year"] };
     const bib = toBibTeX([conflicted]);
