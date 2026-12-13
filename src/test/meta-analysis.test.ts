@@ -298,10 +298,13 @@ describe("Verified inverse-variance pooling", () => {
     expect(merged.find((item) => item.pmid === "older-study")?.outcome).toBe("Previously extracted");
     expect(merged.find((item) => item.pmid === "current-study")?.outcome).toBe("Current edit");
   });
-  it("allows a saved draft to retain more than the four currently selected studies", () => {
+  it("round-trips retained draft rows beyond the currently visible four-study selection", () => {
     const fiveRows = Array.from({ length: 5 }, (_, index) => row(`draft-${index + 1}`, {}));
     expect(draftSchema.safeParse({ version: 1, rows: fiveRows }).success).toBe(true);
-    expect(importSchema.safeParse({ version: 1, rows: fiveRows }).success).toBe(false);
+    expect(importSchema.safeParse({ version: 1, rows: fiveRows }).success).toBe(true);
+    const maximumRows = Array.from({ length: 1000 }, (_, index) => row(`draft-${index + 1}`, {}));
+    expect(importSchema.safeParse({ version: 1, rows: maximumRows }).success).toBe(true);
+    expect(importSchema.safeParse({ version: 1, rows: [...maximumRows, row("draft-1001", {})] }).success).toBe(false);
   });
   it("preserves imported provenance when recording verification attestations", () => {
     const imported = row("imported-1", { provenance: "imported" });
