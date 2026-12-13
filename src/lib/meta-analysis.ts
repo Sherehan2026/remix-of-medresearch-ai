@@ -62,6 +62,10 @@ export function prepareImportedRecords(existing: Record<string, VerifiedRow>, in
   return { ok: true, records: { ...existing, ...imported } };
 }
 
+export function recordsFromDraftRows(rows: VerifiedRow[]): Record<string, VerifiedRow> {
+  return Object.fromEntries(rows.map((row) => [row.pmid, row]));
+}
+
 export function mergeDraftRows(records: Record<string, VerifiedRow>, visibleRows: VerifiedRow[]): VerifiedRow[] {
   return Object.values({ ...records, ...Object.fromEntries(visibleRows.map((row) => [row.pmid, row])) });
 }
