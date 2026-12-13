@@ -366,6 +366,7 @@ describe("Evidence safeguards", () => {
     const intervalStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], intervalStudy];
     const base = output();
     required(base.studies[1]).evidenceQuote = required(intervalStudy.abstract[0]).text;
+    required(base.studies[1]).evidenceType = "unclear";
     const accepted = {
       ...base,
       clinicalImplications: [{
