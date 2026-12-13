@@ -1095,4 +1095,34 @@ describe("Evidence safeguards", () => {
     required(accepted.studies[1]).evidenceQuote = required(explicit.abstract[0]).text;
     expect(() => validateEvidenceAnalysis(accepted, [studies[0], explicit])).not.toThrow();
   });
+
+  it("accepts explicit study-level wording for clinical, animal, in-vitro and review evidence types", () => {
+    const cases = [
+      ["clinical", "This clinical trial enrolled 120 patients with condition X."],
+      ["animal", "Animal models were used to evaluate intervention A."],
+      ["in-vitro", "The in vitro study was conducted using cultured human cells."],
+      ["review", "This systematic review evaluated the available clinical evidence."],
+    ] as const;
+    for (const [evidenceType, abstractText] of cases) {
+      const source: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: abstractText }] };
+      const candidate = output();
+      required(candidate.studies[1]).evidenceType = evidenceType;
+      required(candidate.studies[1]).evidenceQuote = abstractText;
+      expect(() => validateEvidenceAnalysis(candidate, [studies[0], source]), evidenceType).not.toThrow();
+    }
+  });
+
+  it("does not label a study clinical when the same evidence quote identifies animal or in-vitro work", () => {
+    const cases = [
+      "This clinical trial enrolled 120 patients, and animal models were used for the experiments.",
+      "This clinical trial enrolled 120 patients, while cells were cultured and exposed in vitro.",
+    ];
+    for (const abstractText of cases) {
+      const source: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: abstractText }] };
+      const candidate = output();
+      required(candidate.studies[1]).evidenceType = "clinical";
+      required(candidate.studies[1]).evidenceQuote = abstractText;
+      expect(() => validateEvidenceAnalysis(candidate, [studies[0], source])).toThrow();
+    }
+  });
 });
