@@ -1285,20 +1285,24 @@ describe("publication identity merging", () => {
       { ...record("DOI:10.1000/second", "10.1000/second", "OpenAlex"), sourceUrl: "https://openalex.org/works/W123" },
     ];
 
-    for (const [order, records] of [
-      ["PubMed first", samePmidDifferentDoi],
-      ["Europe PMC first", [...samePmidDifferentDoi].reverse()],
-    ] as const) {
+    const permutations = (items: typeof samePmidDifferentDoi): typeof samePmidDifferentDoi[] =>
+      items.length <= 1
+        ? [items]
+        : items.flatMap((item, index) =>
+            permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]),
+          );
+
+    for (const [index, records] of permutations(samePmidDifferentDoi).entries()) {
       const merged = mergeStudiesByIdentity(records);
       const verified = merged.filter((study) => /^\d+$/.test(study.pmid));
       const unresolved = merged.filter((study) => study.identityStatus === "unresolved");
-      expect(verified, "verified records for " + order).toHaveLength(1);
+      expect(verified, "verified records for permutation " + index).toHaveLength(1);
       expect(verified[0]?.pmid).toBe("123");
       expect(verified[0]?.doi).toBe("");
       expect(verified[0]?.metadataConflicts).toContain("doi");
       expect(verified[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi")).toBe(false);
       expect(verified[0]?.sourceUrl?.includes("doi.org")).toBe(false);
-      expect(unresolved, "unresolved provider records for " + order).toHaveLength(2);
+      expect(unresolved, "unresolved provider records for permutation " + index).toHaveLength(2);
       expect(unresolved.map((study) => study.source).sort()).toEqual(["Crossref", "OpenAlex"]);
       expect(unresolved.every((study) => Boolean(study.doi))).toBe(true);
       expect(unresolved.every((study) => study.identityStatus === "unresolved")).toBe(true);
