@@ -571,6 +571,27 @@ describe("Evidence safeguards", () => {
     expect(validateEvidenceAnalysis(accepted, intervalStudies).clinicalImplications).toHaveLength(1);
   });
 
+  it("requires numeric values alongside effect-estimate and confidence-interval labels", () => {
+    const cases = [
+      ["effectEstimates", "The adjusted mean difference was statistically significant."],
+      ["confidenceIntervals", "The confidence interval was reported."],
+      ["confidenceIntervals", "The 95% CI was not provided in the abstract."],
+    ] as const;
+    for (const [field, sentence] of cases) {
+      const intervalStudy = {
+        ...studies[1],
+        abstract: [{ label: "Results", text: sentence }],
+      };
+      const intervalStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], intervalStudy];
+      const candidate = output();
+      const record = required(candidate.studies[1]);
+      record.evidenceType = "unclear";
+      record.evidenceQuote = sentence;
+      Object.assign(record, { [field]: sentence });
+      expect(() => validateEvidenceAnalysis(candidate, intervalStudies)).toThrow();
+    }
+  });
+
   it("rejects zero-based confidence-interval claims for ratio measures", () => {
     const ratioStudy = {
       ...studies[1],
