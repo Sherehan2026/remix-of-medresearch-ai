@@ -34,7 +34,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 const study: Study = { pmid: "123456", title: "Saved library test fixture", authors: ["Smith AB"], journal: "Journal", journalFull: "Journal", year: "2020", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [] };
-function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoaded(); const error = useSavedStatus(); return <><span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span><span data-testid="saved-loaded">{String(loaded)}</span><span data-testid="saved-error">{error ?? ""}</span><button onClick={() => { void retrySavedLoad(); }}>Retry saved load</button></>; }
+function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoaded(); const error = useSavedStatus(); return <><span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span><span data-testid="saved-doi-provenance">{String(saved[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi") ?? false)}</span><span data-testid="saved-loaded">{String(loaded)}</span><span data-testid="saved-error">{error ?? ""}</span><button onClick={() => { void retrySavedLoad(); }}>Retry saved load</button></>; }
 afterEach(() => { cleanup(); if (mockState.pendingOrderResolve) { mockState.authListener?.("SIGNED_OUT", null); mockState.pendingOrderResolve({ data: [], error: null }); } mockState.rows = []; mockState.nextOrderError = false; mockState.authActiveCount = mockState.authListener ? 1 : 0; mockState.maxAuthActiveCount = mockState.authActiveCount; mockState.authUserId = "test-user"; mockState.nextOrderPromise = null; mockState.orderCallCount = 0; mockState.pendingOrderResolve = null; mockState.nextInsertPromise = null; mockState.nextInsertError = null; mockState.nextInsertRaceRow = null; mockState.insertCallCount = 0; mockState.nextDeletePromise = null; mockState.deleteCallCount = 0; });
 describe("Saved PubMed records", () => {
 
@@ -257,6 +257,25 @@ describe("Saved PubMed records", () => {
     await waitFor(() => expect(mockState.rows).toHaveLength(0));
     expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
   });
+  it("keeps the in-memory saved cache aligned with sanitized DOI-conflict provenance", async () => {
+    const conflicted: Study = {
+      ...study,
+      pmid: "OPENALEX:W123456789",
+      source: "OpenAlex",
+      sourceUrl: "https://openalex.org/W123456789",
+      doi: "10.1000/conflicted",
+      metadataConflicts: ["doi"],
+      sourceReferences: [
+        { provider: "OpenAlex", identifierType: "openalex", identifier: "https://openalex.org/W123456789", recordUrl: "https://openalex.org/W123456789" },
+        { provider: "Crossref", identifierType: "doi", identifier: "10.1000/conflicted", recordUrl: "https://doi.org/10.1000/conflicted" },
+      ],
+    };
+    render(<SavedReadback />);
+    await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));
+    await act(async () => { await toggleSaved(conflicted); });
+    expect(screen.getByTestId("saved-doi-provenance")).toHaveTextContent("false");
+  });
+
   it("recovers the existing saved record when another tab wins the unique-identifier race", async () => {
     mockState.nextInsertError = { code: "23505", message: "duplicate key value violates unique constraint" };
     mockState.nextInsertRaceRow = {
