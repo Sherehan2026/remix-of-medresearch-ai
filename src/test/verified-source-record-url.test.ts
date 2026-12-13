@@ -241,6 +241,7 @@ describe("verified study field source links", () => {
       title: "Conflicted DOI record",
       authors: [],
       journal: "",
+      journalFull: "",
       year: "",
       volume: "",
       issue: "",
