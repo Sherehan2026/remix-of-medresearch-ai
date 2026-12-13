@@ -711,7 +711,7 @@ describe("Evidence safeguards", () => {
       const record = required(candidate.studies[1]);
       record.evidenceType = "unclear";
       record.evidenceQuote = sentence;
-      record.effectEstimates = sentence;
+      Object.assign(record, { effectEstimates: sentence });
       if (accepted) {
         expect(validateEvidenceAnalysis(candidate, selected).studies[1]?.effectEstimates).toBe(sentence);
       } else {
