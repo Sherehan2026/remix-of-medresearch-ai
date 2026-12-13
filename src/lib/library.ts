@@ -359,7 +359,7 @@ export async function toggleSaved(study: Study) {
     const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
     if (currentAuthError) throw currentAuthError;
     if (currentAuth.user?.id !== auth.user.id) { void ensureLoaded(); return; }
-    cache = [study, ...cache.filter((item) => item.pmid !== study.pmid)];
+    cache = [savedStudy, ...cache.filter((item) => item.pmid !== study.pmid)];
   }
   loaded = true;
   emit();
