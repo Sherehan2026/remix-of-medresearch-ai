@@ -971,7 +971,8 @@ export function applyCrossrefWorkMetadata(
   const year = /^\d{4}$/.test(yearValue) && yearNumber >= 1000 && yearNumber <= 9999 ? yearValue : "";
   const volume = safeField(work.volume);
   const issue = safeField(work.issue);
-  const pages = safeField(work.page) || safeField(work["article-number"]);
+  // An article number is not a page range. Keep it out of the pages field until the Study model has a dedicated article-number field.
+  const pages = safeField(work.page);
   let enriched = false;
   const crossrefReference: SourceReference = {
     provider: "Crossref",
