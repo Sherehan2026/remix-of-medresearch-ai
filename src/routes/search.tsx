@@ -6,7 +6,7 @@ import { AlertCircle, Loader2, Search } from "lucide-react";
 import { searchPubMed } from "@/lib/pubmed";
 import { StudyCard } from "@/components/StudyCard";
 import { PageHeader } from "@/components/AppShell";
-import { areAllSearchProvidersUnavailable, getSearchProviderStatusLabel, hasPartialSearchProvider } from "@/lib/search-status";
+import { areAllSearchProvidersUnavailable, getSearchProviderStatusLabel, hasIncompleteSearchProvider } from "@/lib/search-status";
 
 const PAGE = 10;
 const SEARCH_WINDOW = 100;
