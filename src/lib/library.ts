@@ -184,8 +184,11 @@ function sanitizeSavedProvenance(study: Study): Study {
     )
   ) as NonNullable<Study["fieldSources"]>;
   const { sourceReferences: _savedReferences, abstractSource: _savedAbstractSource, fieldSources: _savedFieldSources, ...base } = study;
+  const verifiedIndependentSourceUrl = sourceReferences.find((reference) =>
+    reference.identifierType !== "doi" && Boolean(verifiedSourceRecordUrl(reference))
+  )?.recordUrl;
   const sourceUrl = doiConflicted && /^https?:\/\/(?:dx\.)?doi\.org\//i.test(study.sourceUrl ?? "")
-    ? ""
+    ? verifiedIndependentSourceUrl ?? ""
     : study.sourceUrl;
   return {
     ...base,
