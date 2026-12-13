@@ -1197,7 +1197,15 @@ describe("publication identity merging", () => {
     const records = [
       { ...first, sourceReferences: [...(first.sourceReferences ?? []), reference("PMC7654321")] },
       { ...second, sourceReferences: [...(second.sourceReferences ?? []), reference("PMC7654321")] },
-      record("PMCID:PMC7654321", "", "Europe PMC"),
+      {
+        ...record("PMCID:PMC7654321", "", "Europe PMC"),
+        sourceReferences: [{
+          provider: "Europe PMC",
+          identifierType: "pmcid",
+          identifier: "PMC7654321",
+          recordUrl: "https://europepmc.org/article/PMC/PMC7654321",
+        }],
+      },
     ];
 
     for (const [index, order] of permutations(records).entries()) {
