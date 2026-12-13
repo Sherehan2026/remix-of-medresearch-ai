@@ -275,6 +275,28 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(wrongPValue, detailedStudies)).toThrow();
   });
 
+  it("does not collapse enrollment and follow-up completion or attrition counts into one sample size", () => {
+    const cases = [
+      "The trial enrolled 120 adults, of whom 96 completed follow-up.",
+      "A total of 120 participants were randomized and 18 were lost to follow-up.",
+      "The study recruited 80 patients; 12 withdrew before the final assessment.",
+      "The analysis included 74 completers from the original enrolled cohort of 90.",
+    ];
+    for (const sentence of cases) {
+      const detailedStudy: EvidenceStudy = {
+        ...studies[1],
+        abstract: [{ label: "Methods and results", text: sentence }],
+      };
+      const detailedStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], detailedStudy];
+      const candidate = output();
+      const record = required(candidate.studies[1]);
+      record.evidenceType = "unclear";
+      record.evidenceQuote = sentence;
+      Object.assign(record, { sampleSize: sentence });
+      expect(() => validateEvidenceAnalysis(candidate, detailedStudies), sentence).toThrow();
+    }
+  });
+
   it("rejects generic time, receipt, control and enrollment sentences in unrelated fields", () => {
     const abstractText = [
       "The intervention lasted 12 weeks.",
