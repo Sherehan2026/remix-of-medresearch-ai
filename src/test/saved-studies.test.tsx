@@ -362,6 +362,7 @@ describe("Saved PubMed records", () => {
     await toggleSaved(completeStudy);
     expect(mockState.rows).toHaveLength(1);
     const row = mockState.rows[0]!;
+    expect(row["url"]).toBe("");
     const restored = decodeStudy({
       pmid: String(row["pmid"]),
       title: String(row["title"]),
@@ -651,6 +652,21 @@ describe("Saved PubMed records", () => {
     });
     expect(recovered.pmid).toBe("");
     expect(recovered.doi).toBe("10.1000/second");
+  });
+
+  it("does not recover a conflicted DOI from a legacy URL when the saved study payload is malformed", () => {
+    const recovered = decodeStudy({
+      pmid: "DOI:10.1000/conflicted",
+      title: "Malformed conflicted DOI row",
+      authors: null,
+      journal: null,
+      publication_year: null,
+      abstract: null,
+      notes: "MEDRESEARCH_STUDY_JSON:{malformed",
+      url: "https://doi.org/10.1000/conflicted",
+    });
+    expect(recovered.pmid).toBe("");
+    expect(recovered.doi).toBe("");
   });
 
   it("does not recover a malformed DOI as a stable saved identifier", () => {
