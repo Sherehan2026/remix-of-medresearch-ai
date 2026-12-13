@@ -224,6 +224,28 @@ describe("Verified inverse-variance pooling", () => {
     expect(draftSchema.safeParse({ ...payload, analysis: { ...analysis, model: "unsupported" } }).success).toBe(false);
     expect(draftSchema.safeParse({ version: 1, rows: payload.rows }).success).toBe(true);
   });
+  it("rejects effect measures that do not match the imported data mode", () => {
+    const base = { version: 1, rows: [row("mode-measure-1", {})] };
+    const invalidSettings = [
+      { mode: "binary", measure: "MD", model: "fixed", justification: "A sufficiently detailed rationale" },
+      { mode: "binary", measure: "SMD", model: "fixed", justification: "A sufficiently detailed rationale" },
+      { mode: "continuous", measure: "RR", model: "fixed", justification: "A sufficiently detailed rationale" },
+      { mode: "continuous", measure: "OR", model: "fixed", justification: "A sufficiently detailed rationale" },
+    ];
+    for (const analysis of invalidSettings) {
+      expect(importSchema.safeParse({ ...base, analysis }).success).toBe(false);
+      expect(draftSchema.safeParse({ ...base, analysis }).success).toBe(false);
+    }
+  });
+  it("accepts every supported effect measure for reported-estimate input mode", () => {
+    for (const measure of ["RR", "OR", "MD", "SMD"] as const) {
+      expect(importSchema.safeParse({
+        version: 1,
+        rows: [row("estimate-mode-" + measure, {})],
+        analysis: { mode: "estimate", measure, model: "fixed", justification: "" },
+      }).success).toBe(true);
+    }
+  });
   it("exports all retained draft rows while refreshing currently visible edits", () => {
     const older = row("older-study", { outcome: "Previously extracted" });
     const current = row("current-study", { outcome: "Old value" });
