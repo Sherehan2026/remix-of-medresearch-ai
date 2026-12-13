@@ -1030,4 +1030,41 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(titleOnly, [studies[0], titleSource])).toThrow();
   });
 
+
+  it("rejects generic keywords as proof of outcomes, eligibility or reported limitations", () => {
+    const source: EvidenceStudy = {
+      ...studies[1],
+      abstract: [{ label: "Abstract", text: "Participants were included. The score was recorded. The study had bias." }],
+    };
+    const selected: [EvidenceStudy, EvidenceStudy] = [studies[0], source];
+    const cases = [
+      ["inclusionCriteria", "Participants were included."],
+      ["outcomes", "The score was recorded."],
+      ["reportedLimitations", "The study had bias."],
+    ] as const;
+    for (const [field, quote] of cases) {
+      const candidate = output();
+      const record = required(candidate.studies[1]);
+      record.evidenceType = "unclear";
+      record.evidenceQuote = required(source.abstract[0]).text;
+      Object.assign(record, { [field]: quote });
+      expect(() => validateEvidenceAnalysis(candidate, selected), field).toThrow();
+    }
+  });
+
+  it("accepts explicit abstract language for objectives, methods, outcomes and eligibility", () => {
+    const abstract = "This study aimed to evaluate intervention A. Methods: participants were randomly assigned. Inclusion criteria required adults aged 18 to 65 years. The primary outcome was measured at 12 weeks.";
+    const source: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: abstract }] };
+    const candidate = output();
+    const record = required(candidate.studies[1]);
+    record.evidenceType = "unclear";
+    record.evidenceQuote = abstract;
+    Object.assign(record, {
+      objective: "This study aimed to evaluate intervention A.",
+      methods: "Methods: participants were randomly assigned.",
+      inclusionCriteria: "Inclusion criteria required adults aged 18 to 65 years.",
+      outcomes: "The primary outcome was measured at 12 weeks.",
+    });
+    expect(() => validateEvidenceAnalysis(candidate, [studies[0], source])).not.toThrow();
+  });
 });
