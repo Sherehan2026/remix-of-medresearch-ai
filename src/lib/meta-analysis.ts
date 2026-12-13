@@ -102,7 +102,7 @@ export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: Effe
     try { studyEffect(row, mode, measure); } catch (e) { issues.push(prefix + (e instanceof Error ? e.message : "Invalid numerical inputs.")); }
   }
   if (rows.length > 1) {
-    for (const key of ["outcome", "definition", "intervention", "comparator", "design"] as const) if (new Set(rows.map((r) => normalized(r[key]))).size > 1) issues.push(`Harmonize ${key} across studies or use narrative comparison.`);
+    for (const key of ["outcome", "definition", "population", "intervention", "comparator", "followUp", "design"] as const) if (new Set(rows.map((r) => normalized(r[key]))).size > 1) issues.push(`Harmonize ${key} across studies or use narrative comparison.`);
     if (measure === "MD" && new Set(rows.map((r) => normalized(r.units))).size > 1) issues.push("MD requires the same measurement units.");
   }
   return issues;
