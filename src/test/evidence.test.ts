@@ -253,6 +253,28 @@ describe("Evidence safeguards", () => {
     expect(validateEvidenceAnalysis(detailedOutput, detailedStudies).studies[1]).toMatchObject(extracted);
   });
 
+  it("rejects exact abstract sentences assigned to semantically unrelated fields", () => {
+    const detailedStudy: EvidenceStudy = {
+      ...studies[1],
+      abstract: [{
+        label: "Results",
+        text: "The study was limited by short follow-up in one participating center. The primary outcome was change in score. The p-value was 0.03.",
+      }],
+    };
+    const detailedStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], detailedStudy];
+    const wrongSampleSize = output();
+    required(wrongSampleSize.studies[1]).evidenceQuote = required(detailedStudy.abstract[0]).text;
+    required(wrongSampleSize.studies[1]).evidenceType = "unclear";
+    Object.assign(required(wrongSampleSize.studies[1]), { sampleSize: "The study was limited by short follow-up in one participating center." });
+    expect(() => validateEvidenceAnalysis(wrongSampleSize, detailedStudies)).toThrow();
+
+    const wrongPValue = output();
+    required(wrongPValue.studies[1]).evidenceQuote = required(detailedStudy.abstract[0]).text;
+    required(wrongPValue.studies[1]).evidenceType = "unclear";
+    Object.assign(required(wrongPValue.studies[1]), { pValues: "The primary outcome was change in score." });
+    expect(() => validateEvidenceAnalysis(wrongPValue, detailedStudies)).toThrow();
+  });
+
   it("rejects paraphrased or cross-paragraph study-characteristic details", () => {
     const detailedStudy: EvidenceStudy = {
       ...studies[1],
