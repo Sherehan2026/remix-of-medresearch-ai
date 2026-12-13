@@ -210,6 +210,75 @@ describe("Evidence safeguards", () => {
     const bad = output(); Object.assign(required(bad.studies[0]), { sampleSize: "1000 participants" });
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
+  it("accepts study-characteristic fields only as exact excerpts from the retrieved abstract", () => {
+    const detailedStudy: EvidenceStudy = {
+      ...studies[1],
+      abstract: [
+        {
+          label: "Methods",
+          text: "This randomized controlled trial enrolled 120 adults with condition X. Eligible participants were adults aged 18–65 with confirmed condition X. Participants received intervention A or comparator B. The intervention group received 10 mg daily for 12 weeks. The comparator group received placebo. Participants were followed for 12 months.",
+        },
+        {
+          label: "Outcomes",
+          text: "The primary outcome was change in score at 12 months. The mean change was -2.4 points. The adjusted mean difference was -2.4 points. The 95% confidence interval was -3.1 to -1.7. The p-value was 0.03. The intervention group had a lower mean score at follow-up.",
+        },
+        {
+          label: "Limitations",
+          text: "The study was limited by short follow-up in one participating center.",
+        },
+      ],
+    };
+    const detailedStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], detailedStudy];
+    const detailedOutput = output();
+    const extracted = required(detailedOutput.studies[1]);
+    Object.assign(extracted, {
+      evidenceType: "unclear",
+      evidenceQuote: null,
+      design: "This randomized controlled trial",
+      methods: "Participants received intervention A or comparator B.",
+      population: "120 adults with condition X",
+      sampleSize: "This randomized controlled trial enrolled 120 adults with condition X.",
+      inclusionCriteria: "Eligible participants were adults aged 18–65 with confirmed condition X.",
+      followUp: "Participants were followed for 12 months.",
+      intervention: "The intervention group received 10 mg daily for 12 weeks.",
+      comparator: "The comparator group received placebo.",
+      outcomes: "The primary outcome was change in score at 12 months.",
+      numericalResults: "The mean change was -2.4 points.",
+      effectEstimates: "The adjusted mean difference was -2.4 points.",
+      confidenceIntervals: "The 95% confidence interval was -3.1 to -1.7.",
+      pValues: "The p-value was 0.03.",
+      findings: "The intervention group had a lower mean score at follow-up.",
+      reportedLimitations: "The study was limited by short follow-up in one participating center.",
+    });
+    expect(validateEvidenceAnalysis(detailedOutput, detailedStudies).studies[1]).toMatchObject(extracted);
+  });
+
+  it("rejects paraphrased or cross-paragraph study-characteristic details", () => {
+    const detailedStudy: EvidenceStudy = {
+      ...studies[1],
+      abstract: [
+        { label: "Methods", text: "The trial enrolled 120 adults. Participants received intervention A." },
+        { label: "Results", text: "The mean difference was -2.4 points." },
+      ],
+    };
+    const detailedStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], detailedStudy];
+    const base = output();
+    required(base.studies[1]).evidenceType = "unclear";
+    required(base.studies[1]).evidenceQuote = null;
+
+    const paraphrased = structuredClone(base);
+    Object.assign(required(paraphrased.studies[1]), { sampleSize: "Approximately 120 adults took part." });
+    expect(() => validateEvidenceAnalysis(paraphrased, detailedStudies)).toThrow();
+
+    const crossParagraph = structuredClone(base);
+    Object.assign(required(crossParagraph.studies[1]), { numericalResults: "The trial enrolled 120 adults. The mean difference was -2.4 points." });
+    expect(() => validateEvidenceAnalysis(crossParagraph, detailedStudies)).toThrow();
+
+    const titleAsMethods = structuredClone(base);
+    Object.assign(required(titleAsMethods.studies[1]), { methods: "Human study" });
+    expect(() => validateEvidenceAnalysis(titleAsMethods, detailedStudies)).toThrow();
+  });
+
   it("rejects unknown study IDs and fabricated source excerpts", () => {
     const bad = output(); const first = required(bad.studies[0]); first.pmid = "999";
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
