@@ -264,7 +264,7 @@ describe("Evidence safeguards", () => {
     const detailedStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], detailedStudy];
     const base = output();
     required(base.studies[1]).evidenceType = "unclear";
-    required(base.studies[1]).evidenceQuote = null;
+    required(base.studies[1]).evidenceQuote = required(detailedStudy.abstract[0]).text;
 
     const paraphrased = structuredClone(base);
     Object.assign(required(paraphrased.studies[1]), { sampleSize: "Approximately 120 adults took part." });
