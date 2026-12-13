@@ -188,6 +188,12 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(mislabeledCellCulture, studies)).toThrow();
   });
 
+  it("rejects mixed evidence classification when one abstract excerpt merely mentions multiple domains", () => {
+    const mixedMention = output();
+    required(mixedMention.studies[0]).evidenceType = "mixed";
+    expect(() => validateEvidenceAnalysis(mixedMention, studies)).toThrow();
+  });
+
   it("does not infer animal or review evidence without explicit source markers", () => {
     const unsupportedAnimal = output();
     required(unsupportedAnimal.studies[1]).evidenceType = "animal";
