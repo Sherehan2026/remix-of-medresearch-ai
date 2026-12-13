@@ -152,10 +152,11 @@ function evidenceTypeSupported(study: EvidenceStudy, type: z.infer<typeof eviden
   const animal = /\b(?:(?:animals?|mice|mouse|rats?|murine|rabbits?|dogs?|pigs?|swine|zebrafish|nonhuman primates?)\s+(?:(?:was|were)\s+)?(?:used|studied|enrolled|assigned|treated|administered|exposed|randomi[sz]ed|randomly\s+assigned|injected|fed|monitored)|(?:animal|mouse|mice|rat|rats|murine|rabbit|rabbits|dog|dogs|pig|pigs|swine|zebrafish|nonhuman primate)\s+(?:models?\s+)?(?:(?:was|were)\s+)?(?:used|studied|treated|administered|exposed|randomi[sz]ed))\b/.test(text);
   const clinical = /\b(?:(?:this|the)\s+clinical trial\s+(?:enrolled|recruited|randomi[sz]ed|included)|we\s+conducted\s+(?:a\s+)?clinical trial|human participants?\s+(?:were\s+)?(?:enrolled|recruited|randomi[sz]ed|assigned|treated)|human subjects?\s+(?:were\s+)?(?:enrolled|recruited|randomi[sz]ed|assigned|treated)|(?:participants?|patients?|adults?|children|volunteers?|subjects?)\s+(?:(?:was|were)\s+)?(?:enrolled|recruited|randomi[sz]ed|assigned|allocated|received|underwent|treated)|randomi[sz]ed\s+(?:to|into|in)|randomly\s+assigned|enrolled\s+(?:\d+\s+)?(?:patients|participants|adults|children|volunteers|subjects))\b/.test(text) && !animal && !inVitro;
   const review = /\b(?:(?:this|the)\s+(?:systematic|scoping)\s+review\s+(?:aimed|sought|was|evaluated|examined|assessed|included|identified|synthesized|synthesised)|(?:systematic|scoping)\s+review\s+(?:was\s+)?(?:conducted|performed|undertaken)|we\s+(?:conducted|performed|undertook)\s+(?:a\s+)?(?:systematic|scoping)\s+review|(?:this|the)\s+meta[ -]?analysis\s+(?:aimed|was|evaluated|examined|assessed|included|identified)|meta[ -]?analysis\s+(?:was\s+)?(?:conducted|performed|undertaken)|we\s+(?:conducted|performed)\s+(?:a\s+)?meta[ -]?analysis)\b/.test(text);
-  switch (type) {
-    case "in-vitro": return inVitro;
-    case "animal": return animal;
-    case "clinical": return clinical && !inVitro;
+  // Conflicting animal and laboratory signals in one excerpt do not establish a single setting.
+  // Reject both labels rather than guessing which component defines the study.
+  case "in-vitro": return inVitro && !animal;
+    case "animal": return animal && !inVitro;
+    case "clinical": return clinical && !inVitro && !animal;
     // A single abstract excerpt containing multiple domain terms does not prove a mixed-design study.
     // Keep this classification unavailable until distinct study components can be verified independently.
     case "mixed": return false;
