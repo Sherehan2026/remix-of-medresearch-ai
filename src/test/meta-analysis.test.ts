@@ -60,6 +60,32 @@ describe("Verified inverse-variance pooling", () => {
     expect(result.ciSe).toBeCloseTo(result.se, 10);
     expect(result.ciCritical).toBeGreaterThan(1.959963984540054);
   });
+  it("preserves the intervention-minus-comparator direction for MD and SMD", () => {
+    const md = studyEffect(row("md-direction", {
+      nTreatment: "40", meanTreatment: "6", sdTreatment: "2",
+      nControl: "40", meanControl: "8", sdControl: "2",
+    }), "continuous", "MD");
+    expect(md.y).toBeLessThan(0);
+    const reversed = studyEffect(row("md-reversed", {
+      nTreatment: "40", meanTreatment: "8", sdTreatment: "2",
+      nControl: "40", meanControl: "6", sdControl: "2",
+    }), "continuous", "MD");
+    expect(reversed.y).toBeGreaterThan(0);
+  });
+  it("preserves intervention-to-comparator direction for RR and OR", () => {
+    const protective = row("protective", {
+      nTreatment: "100", eventsTreatment: "10",
+      nControl: "100", eventsControl: "20",
+    });
+    expect(studyEffect(protective, "binary", "RR").y).toBeLessThan(0);
+    expect(studyEffect(protective, "binary", "OR").y).toBeLessThan(0);
+    const reversed = row("reversed", {
+      nTreatment: "100", eventsTreatment: "20",
+      nControl: "100", eventsControl: "10",
+    });
+    expect(studyEffect(reversed, "binary", "RR").y).toBeGreaterThan(0);
+    expect(studyEffect(reversed, "binary", "OR").y).toBeGreaterThan(0);
+  });
   it("calculates binary RR from events and denominators on the log scale", () => {
     const rows: [VerifiedRow, VerifiedRow, VerifiedRow] = [row("1", { nTreatment: "100", eventsTreatment: "10", nControl: "100", eventsControl: "20" }), row("2", { nTreatment: "80", eventsTreatment: "5", nControl: "90", eventsControl: "10" }), row("3", { nTreatment: "120", eventsTreatment: "20", nControl: "110", eventsControl: "15" })];
     expect(studyEffect(rows[0], "binary", "RR").y).toBeCloseTo(Math.log(.5), 10);
