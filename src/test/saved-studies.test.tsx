@@ -817,6 +817,9 @@ describe("Saved PubMed records", () => {
       metadataConflicts: ["title", "authors", "journal", "journalFull", "year", "doi"],
     };
     render(<StudyCard s={conflicted} />);
+    const fieldSourceLabels = Array.from(screen.getByLabelText("Field-level source attribution").querySelectorAll("li"))
+      .map((item) => item.textContent ?? "");
+    expect(fieldSourceLabels.some((label) => label.startsWith("Journal:") || label.startsWith("Full journal name:"))).toBe(false);
     expect(screen.getByText("Title withheld — source records disagree")).toBeInTheDocument();
     expect(screen.queryByText("Disputed study title")).not.toBeInTheDocument();
     expect(screen.queryByText("Disputed Author AB")).not.toBeInTheDocument();
