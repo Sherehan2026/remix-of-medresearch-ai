@@ -144,6 +144,14 @@ describe("citation export", () => {
     expect(bib).toContain("pmid = {123456}");
   });
 
+  it("does not leak conflicted author, year or title values into the BibTeX entry key", () => {
+    const conflicted: Study = { ...study, title: "SecretTitle", authors: ["SecretAuthor AB"], year: "2099", metadataConflicts: ["title", "authors", "year"] };
+    const bib = toBibTeX([conflicted]);
+    expect(bib).toMatch(/^@article\\{medresearchndstudy1,/);
+    expect(bib).not.toContain("SecretTitle");
+    expect(bib).not.toContain("SecretAuthor");
+    expect(bib).not.toContain("2099");
+  });
   it("omits conflicted metadata from Vancouver citations too", () => {
     const conflicted: Study = { ...study, metadataConflicts: ["title", "authors", "journal", "year", "volume", "issue", "pages", "doi"] };
     const citation = vancouver(conflicted);
