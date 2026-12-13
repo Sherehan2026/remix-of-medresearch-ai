@@ -403,7 +403,7 @@ describe("Evidence safeguards", () => {
     const record = required(candidate.studies[1]);
     record.evidenceType = "unclear";
     record.evidenceQuote = required(source.abstract[0]).text;
-    record.numericalResults = required(source.abstract[0]).text;
+    Object.assign(record, { numericalResults: required(source.abstract[0]).text });
     expect(() => validateEvidenceAnalysis(candidate, selected)).toThrow();
   });
   it("rejects a quotation synthetically joined across separate source fields", () => {
