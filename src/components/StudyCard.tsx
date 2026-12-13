@@ -11,7 +11,13 @@ export function StudyCard({ s }: { s: Study }) {
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
   const save = async () => { setSaving(true); setSaveError(""); try { await toggleSaved(s); } catch (cause) { setSaveError(cause instanceof Error ? cause.message : "Could not save this study."); } finally { setSaving(false); } };
-  const authors = s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
+  const conflictedFields = new Set(s.metadataConflicts ?? []);
+  const authors = conflictedFields.has("authors")
+    ? ""
+    : s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
+  const displayJournal = !conflictedFields.has("journalFull") && s.journalFull
+    ? s.journalFull
+    : !conflictedFields.has("journal") ? s.journal : "";
   const abstractSourceUrl = verifiedStudyAbstractSourceUrl(s);
   const originalSourceUrl = verifiedStudyPrimarySourceUrl(s);
   const fieldLabels: Partial<Record<StudyField, string>> = {
@@ -27,21 +33,21 @@ export function StudyCard({ s }: { s: Study }) {
     pubTypes: "Publication type",
   };
   const populatedFields: StudyField[] = [
-    ...(s.title ? ["title" as const] : []),
-    ...(s.authors.length ? ["authors" as const] : []),
-    ...(s.journal ? ["journal" as const] : []),
-    ...(s.journalFull && s.journalFull !== s.journal ? ["journalFull" as const] : []),
-    ...(s.year ? ["year" as const] : []),
-    ...(s.volume ? ["volume" as const] : []),
-    ...(s.issue ? ["issue" as const] : []),
-    ...(s.pages ? ["pages" as const] : []),
-    ...(s.doi ? ["doi" as const] : []),
-    ...(s.pubTypes.length ? ["pubTypes" as const] : []),
+    ...(s.title && !conflictedFields.has("title") ? ["title" as const] : []),
+    ...(s.authors.length && !conflictedFields.has("authors") ? ["authors" as const] : []),
+    ...(s.journal && !conflictedFields.has("journal") ? ["journal" as const] : []),
+    ...(s.journalFull && s.journalFull !== s.journal && !conflictedFields.has("journalFull") ? ["journalFull" as const] : []),
+    ...(s.year && !conflictedFields.has("year") ? ["year" as const] : []),
+    ...(s.volume && !conflictedFields.has("volume") ? ["volume" as const] : []),
+    ...(s.issue && !conflictedFields.has("issue") ? ["issue" as const] : []),
+    ...(s.pages && !conflictedFields.has("pages") ? ["pages" as const] : []),
+    ...(s.doi && !conflictedFields.has("doi") ? ["doi" as const] : []),
+    ...(s.pubTypes.length && !conflictedFields.has("pubTypes") ? ["pubTypes" as const] : []),
   ];
   return (
     <article className="rounded-lg border bg-card p-4 md:p-5">
       <div className="flex gap-3">
-        <h3 className="flex-1 text-base font-semibold leading-snug md:text-lg">{s.title}</h3>
+        <h3 className="flex-1 text-base font-semibold leading-snug md:text-lg">{conflictedFields.has("title") ? "Title withheld — source records disagree" : s.title}</h3>
         <Button onClick={save} disabled={saving || s.identityStatus === "unresolved"} aria-label={saved ? "Unsave study" : "Save Study"} aria-pressed={saved} variant={saved ? "secondary" : "outline"} size="sm" className="h-fit shrink-0 px-2 py-2" title={s.identityStatus === "unresolved" ? "This source record has an unresolved identity conflict and cannot be saved as a verified study." : saved ? "Remove from Saved References" : "Save to Saved References"}>
           {saved ? <BookmarkCheck /> : <Bookmark />}<span>{saved ? "Saved" : "Save Study"}</span>
         </Button>
@@ -52,7 +58,7 @@ export function StudyCard({ s }: { s: Study }) {
       {s.metadataConflicts?.length ? (
         <div role="status" className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
           {s.metadataConflicts.includes("doi") ? <p>Conflicting DOI values were withheld; no DOI is displayed for this record. Verify the original source records before using a DOI citation.</p> : null}
-          {s.metadataConflicts.some((field) => field !== "doi") ? <p>{s.metadataConflicts.some((field) => field !== "doi") ? `Source metadata disagreement: ${s.metadataConflicts.filter((field) => field !== "doi").map((field) => ({ title: "title", authors: "authors", journal: "journal", journalFull: "full journal name", year: "publication year", volume: "volume", issue: "issue", pages: "pages", pubTypes: "publication type" })[field]).join(", ")} differ between records sharing this identifier. The displayed value is retained from the selected record; verify the original source records before citing these details.` : ""}</p> : null}
+          {s.metadataConflicts.some((field) => field !== "doi") ? <p>{s.metadataConflicts.some((field) => field !== "doi") ? `Source metadata disagreement: ${s.metadataConflicts.filter((field) => field !== "doi").map((field) => ({ title: "title", authors: "authors", journal: "journal", journalFull: "full journal name", year: "publication year", volume: "volume", issue: "issue", pages: "pages", pubTypes: "publication type" })[field]).join(", ")} differ between records sharing this identifier. Conflicting fields are withheld from display and citation exports until the original records are verified.` : ""}</p> : null}
         </div>
       ) : null}
       <div className="mt-2" aria-label="Metadata contributing records"><p className="mb-1 text-xs text-muted-foreground">Records contributing metadata (not field-by-field attribution):</p><div className="flex flex-wrap gap-1">{(s.metadataSources ?? [s.source ?? "PubMed"]).map((source) => <span key={source} className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{source}</span>)}</div></div>
@@ -86,7 +92,7 @@ export function StudyCard({ s }: { s: Study }) {
           <p role="note" className="mt-2 text-xs text-amber-700 dark:text-amber-300">Abstract source attribution unavailable. Verify this text against the original record before using it as evidence.</p>
         )
       )}
-      <p className="mt-1 text-sm"><span className="italic">{s.journalFull || s.journal}</span>{s.year && ` · ${s.year}`}</p>
+      <p className="mt-1 text-sm"><span className="italic">{displayJournal}</span>{s.year && !conflictedFields.has("year") && ` · ${s.year}`}</p>
       {s.pubTypes.length ? s.pubTypes.filter((t) => t !== "Journal Article").slice(0, 3).map((t) => (
         <span key={t} className="mr-1 mt-2 inline-block rounded bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{formatPublicationTypeLabel(t)}</span>
       )) : (
@@ -104,7 +110,7 @@ export function StudyCard({ s }: { s: Study }) {
       ) : <p className="mt-3 text-sm italic text-muted-foreground">No abstract available from the indexed source.</p>}
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
         <span>{studyIdentifierLabel(s)}</span>
-        {s.doi && verifiedStudyDoiUrl(s) && <span className="text-muted-foreground">DOI: {s.doi}</span>}
+        {s.doi && !conflictedFields.has("doi") && verifiedStudyDoiUrl(s) && <span className="text-muted-foreground">DOI: {s.doi}</span>}
         {originalSourceUrl ? (
           <a className="inline-flex items-center gap-1 font-medium text-accent" href={originalSourceUrl} target="_blank" rel="noreferrer">
             View original source <ExternalLink className="h-3 w-3" />
