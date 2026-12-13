@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftSchema, emptyVerifiedRow, importSchema, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
+import { draftSchema, emptyVerifiedRow, importSchema, sanitizeImportedRow, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
@@ -215,6 +215,29 @@ describe("Verified inverse-variance pooling", () => {
     expect(importSchema.safeParse({ version: 1, rows: [doi, pmcid] }).success).toBe(true);
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "   " }] }).success).toBe(false);
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "x".repeat(201) }] }).success).toBe(false);
+  });
+  it("resets imported attestations while preserving numerical values and source provenance", () => {
+    const source = row("imported-attestation", {
+      provenance: "user-entered",
+      verified: true,
+      independent: true,
+      compatible: true,
+      estimate: "0.42",
+      se: "0.12",
+      sourceUrl: "https://example.org/full-text",
+      sourceLocation: "Supplementary Table S2, row 4",
+      sourceQuote: "Reported estimate and confidence interval excerpt",
+    });
+    const imported = sanitizeImportedRow(source);
+    expect(imported.provenance).toBe("imported");
+    expect(imported.verified).toBe(false);
+    expect(imported.independent).toBe(false);
+    expect(imported.compatible).toBe(false);
+    expect(imported.estimate).toBe("0.42");
+    expect(imported.se).toBe("0.12");
+    expect(imported.sourceUrl).toBe(source.sourceUrl);
+    expect(imported.sourceLocation).toBe(source.sourceLocation);
+    expect(imported.sourceQuote).toBe(source.sourceQuote);
   });
   it("validates and preserves analysis settings in saved drafts and portable exports", () => {
     const analysis = { mode: "continuous", measure: "SMD", model: "random", justification: "Prespecified clinical and methodological rationale" };
