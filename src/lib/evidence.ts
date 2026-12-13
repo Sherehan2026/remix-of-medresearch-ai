@@ -252,6 +252,14 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       const interpretation = item as z.infer<typeof interpretationSchema>;
       if (interpretation.sources.some((s) => !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
       if (group.needsMultipleStudies && citedStudies.size < 2) fail();
+      // An attached excerpt alone does not prove a paraphrased claim.
+      // Until claim-level entailment and contradiction checks exist, only permit
+      // agreements whose exact wording occurs in every cited abstract.
+      const claimSentences = normalize(item.text).split(/(?<=[.!?])\\s+/).filter(Boolean);
+      if (group.items === parsed.disagreements) fail();
+      if (group.items === parsed.agreements && claimSentences.some((sentence) =>
+        interpretation.sources.some((source) => !isAbstractQuote(source.pmid, sentence))
+      )) fail();
       // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
       // Preserve numeric meaning when checking interpretation claims. In particular,
       // do not let -2.4 pass merely because the source contains +2.4 or 2.4.
@@ -279,6 +287,13 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       // an explicitly reported interval in the cited excerpt. If the excerpt has
       // multiple intervals or an unparseable interval, do not guess.
       const intervalClaim = /\b(?:confidence interval|95%\s*ci|ci)\b[^.!?]{0,100}\b(?:includes?|contains?|crosses?|excludes?|does not include|doesn't include|does not cross|doesn't cross)\s+zero\b|\b(?:includes?|contains?|crosses?|excludes?|does not include|doesn't include|does not cross|doesn't cross)\s+zero\b[^.!?]{0,100}\b(?:confidence interval|95%\s*ci|ci)\b/i.test(item.text);
+      // Clinical implications must quote a sentence from the cited abstract.
+      // The sole derived exception is the narrowly validated confidence-interval
+      // relation below; no free-form qualitative paraphrase is treated as verified.
+      if (group.items === parsed.clinicalImplications && claimSentences.some((sentence) =>
+        !interpretation.sources.some((source) => isAbstractQuote(source.pmid, sentence)) &&
+        !(intervalClaim && claimSentences.length === 1 && sentence === normalize(item.text))
+      )) fail();
       if (intervalClaim) {
         const intervalPattern = /\b(?:95\s*%\s*)?(?:confidence interval|ci)\b[^.!?]{0,40}?([-+−]?\d+(?:[.,]\d+)?)\s*(?:to|–|—|-)\s*([-+−]?\d+(?:[.,]\d+)?)/gi;
         const intervals = [...citedExcerpts.matchAll(intervalPattern)];
