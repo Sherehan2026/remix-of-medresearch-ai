@@ -144,6 +144,25 @@ describe("citation export", () => {
     expect(bib).toContain("pmid = {123456}");
   });
 
+  it("withholds conflicted DOI identifiers and DOI record URLs from export provenance", () => {
+    const conflicted: Study = {
+      ...study,
+      metadataConflicts: ["doi"],
+      sourceReferences: [
+        { provider: "Crossref", identifierType: "doi", identifier: "10.9999/conflicted", recordUrl: "https://api.crossref.org/works/10.9999%2Fconflicted" },
+        { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
+      ],
+    };
+    const ris = toRis([conflicted]);
+    const bib = toBibTeX([conflicted]);
+    expect(ris).not.toContain("10.9999/conflicted");
+    expect(ris).not.toContain("api.crossref.org");
+    expect(bib).not.toContain("10.9999/conflicted");
+    expect(bib).not.toContain("api.crossref.org");
+    expect(ris).toContain("PubMed: PMID:123456");
+    expect(bib).toContain("PubMed:pmid:123456");
+  });
+
   it("does not leak conflicted author, year or title values into the BibTeX entry key", () => {
     const conflicted: Study = { ...study, title: "SecretTitle", authors: ["SecretAuthor AB"], year: "2099", metadataConflicts: ["title", "authors", "year"] };
     const bib = toBibTeX([conflicted]);
