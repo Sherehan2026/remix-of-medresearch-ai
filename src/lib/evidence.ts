@@ -255,7 +255,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       // An attached excerpt alone does not prove a paraphrased claim.
       // Until claim-level entailment and contradiction checks exist, only permit
       // agreements whose exact wording occurs in every cited abstract.
-      const claimSentences = normalize(item.text).split(/(?<=[.!?])\\s+/).filter(Boolean);
+      const claimSentences = normalize(item.text).split(/(?<=[.!?])\s+/).filter(Boolean);
       if (group.items === parsed.disagreements) fail();
       if (group.items === parsed.agreements && claimSentences.some((sentence) =>
         interpretation.sources.some((source) => !isAbstractQuote(source.pmid, sentence))
