@@ -468,6 +468,18 @@ describe("Evidence safeguards", () => {
     }
   });
 
+  it("recognizes leading-decimal p-values in the field relevance check", () => {
+    const sentence = "The p-value was .03.";
+    const pStudy = { ...studies[1], abstract: [{ label: "Results", text: sentence }] };
+    const pStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], pStudy];
+    const candidate = output();
+    const record = required(candidate.studies[1]);
+    record.evidenceType = "unclear";
+    record.evidenceQuote = sentence;
+    Object.assign(record, { pValues: sentence });
+    expect(validateEvidenceAnalysis(candidate, pStudies).studies[1]?.pValues).toBe(sentence);
+  });
+
   it("accepts valid p-values and strict bounds within the probability range", () => {
     for (const sentence of [
       "The p-value was 0.",
