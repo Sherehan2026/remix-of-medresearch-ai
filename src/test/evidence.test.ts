@@ -1067,4 +1067,32 @@ describe("Evidence safeguards", () => {
     });
     expect(() => validateEvidenceAnalysis(candidate, [studies[0], source])).not.toThrow();
   });
+
+  it("does not classify background mentions of patients or animals as the study evidence type", () => {
+    const backgroundOnlyHuman = { ...studies[1], abstract: [{ label: "Background", text: "Patients with this disease are commonly treated with therapy A." }] };
+    const backgroundOnlyAnimal = { ...studies[1], abstract: [{ label: "Background", text: "Animal models are often used to study this disease." }] };
+    const humanOutput = output();
+    required(humanOutput.studies[1]).evidenceType = "clinical";
+    required(humanOutput.studies[1]).evidenceQuote = required(backgroundOnlyHuman.abstract[0]).text;
+    expect(() => validateEvidenceAnalysis(humanOutput, [studies[0], backgroundOnlyHuman])).toThrow();
+
+    const animalOutput = output();
+    required(animalOutput.studies[1]).evidenceType = "animal";
+    required(animalOutput.studies[1]).evidenceQuote = required(backgroundOnlyAnimal.abstract[0]).text;
+    expect(() => validateEvidenceAnalysis(animalOutput, [studies[0], backgroundOnlyAnimal])).toThrow();
+  });
+
+  it("requires abstract wording for review classification, not publication metadata alone", () => {
+    const metadataOnly = { ...studies[1], pubTypes: ["Systematic Review"], abstract: [{ label: "Abstract", text: "This study evaluated the available evidence." }] };
+    const candidate = output();
+    required(candidate.studies[1]).evidenceType = "review";
+    required(candidate.studies[1]).evidenceQuote = required(metadataOnly.abstract[0]).text;
+    expect(() => validateEvidenceAnalysis(candidate, [studies[0], metadataOnly])).toThrow();
+
+    const explicit = { ...metadataOnly, abstract: [{ label: "Abstract", text: "This systematic review evaluated the available evidence." }] };
+    const accepted = output();
+    required(accepted.studies[1]).evidenceType = "review";
+    required(accepted.studies[1]).evidenceQuote = required(explicit.abstract[0]).text;
+    expect(() => validateEvidenceAnalysis(accepted, [studies[0], explicit])).not.toThrow();
+  });
 });
