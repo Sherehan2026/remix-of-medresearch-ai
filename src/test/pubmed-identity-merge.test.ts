@@ -1095,7 +1095,15 @@ describe("publication identity merging", () => {
     };
     const merged = mergeStudiesByIdentity([
       { ...record("123456"), sourceReferences: [pmcidReference] },
-      record("PMCID:PMC7654321", "", "Europe PMC"),
+      {
+        ...record("PMCID:PMC7654321", "", "Europe PMC"),
+        sourceReferences: [{
+          provider: "Europe PMC",
+          identifierType: "pmcid",
+          identifier: "PMC7654321",
+          recordUrl: "https://europepmc.org/article/PMC/PMC7654321",
+        }],
+      },
     ]);
     expect(merged).toHaveLength(1);
     expect(merged[0]?.pmid).toBe("123456");
