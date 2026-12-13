@@ -676,7 +676,7 @@ describe("safe Crossref metadata application", () => {
     expect(study.year).toBe("");
   });
 
-  it("uses article number when page range is absent", () => {
+  it("does not mislabel a Crossref article number as a page range", () => {
     const study = record("123", "10.1000/ABC");
     study.title = "A Reliable Clinical Study";
     expect(applyCrossrefWorkMetadata(study, {
@@ -684,7 +684,21 @@ describe("safe Crossref metadata application", () => {
       title: "A Reliable Clinical Study",
       "article-number": "e12345",
     })).toBe(true);
-    expect(study.pages).toBe("e12345");
+    expect(study.pages).toBe("");
+    expect(study.fieldSources?.pages).toBeUndefined();
+  });
+
+  it("uses the actual Crossref page field when available", () => {
+    const study = record("123", "10.1000/ABC");
+    study.title = "A Reliable Clinical Study";
+    expect(applyCrossrefWorkMetadata(study, {
+      DOI: "10.1000/ABC",
+      title: "A Reliable Clinical Study",
+      page: "45-52",
+      "article-number": "e12345",
+    })).toBe(true);
+    expect(study.pages).toBe("45-52");
+    expect(study.fieldSources?.pages?.provider).toBe("Crossref");
   });
 
   it("ignores malformed Crossref field types and invalid publication years", () => {
