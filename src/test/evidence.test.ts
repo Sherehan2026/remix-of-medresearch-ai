@@ -398,6 +398,74 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(unsupportedNullClaim, ratioStudies)).toThrow();
   });
 
+  it("fails closed when a cited abstract contains multiple confidence intervals", () => {
+    const intervalStudy = {
+      ...studies[1],
+      abstract: [{
+        label: "Results",
+        text: "The primary outcome was -2.4 (95% CI -3.1 to -1.7), while the subgroup outcome was 0.2 (95% CI -0.4 to 0.8).",
+      }],
+    };
+    const intervalStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], intervalStudy];
+    const base = output();
+    required(base.studies[1]).evidenceQuote = required(intervalStudy.abstract[0]).text;
+    required(base.studies[1]).evidenceType = "unclear";
+    const ambiguous = {
+      ...base,
+      clinicalImplications: [{
+        text: "The 95% CI excludes zero.",
+        sources: [{ pmid: "456", quote: required(intervalStudy.abstract[0]).text }],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(ambiguous, intervalStudies)).toThrow();
+  });
+
+  it("fails closed when confidence interval bounds use ambiguous comma-only notation", () => {
+    const intervalStudy = {
+      ...studies[1],
+      abstract: [{
+        label: "Results",
+        text: "The estimated ratio was 1.1 (95% CI 0.8, 1.4).",
+      }],
+    };
+    const intervalStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], intervalStudy];
+    const base = output();
+    required(base.studies[1]).evidenceQuote = required(intervalStudy.abstract[0]).text;
+    required(base.studies[1]).evidenceType = "unclear";
+    const ambiguous = {
+      ...base,
+      clinicalImplications: [{
+        text: "The 95% CI excludes zero.",
+        sources: [{ pmid: "456", quote: required(intervalStudy.abstract[0]).text }],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(ambiguous, intervalStudies)).toThrow();
+  });
+
+  it("does not infer the null-value interpretation for OR, RR or HR from a zero-based claim", () => {
+    for (const measure of ["odds ratio", "risk ratio", "hazard ratio"]) {
+      const ratioStudy = {
+        ...studies[1],
+        abstract: [{
+          label: "Results",
+          text: `The ${measure} was 1.2 (95% CI 1.1 to 1.3).`,
+        }],
+      };
+      const ratioStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], ratioStudy];
+      const base = output();
+      required(base.studies[1]).evidenceQuote = required(ratioStudy.abstract[0]).text;
+      required(base.studies[1]).evidenceType = "unclear";
+      const unsupportedNullClaim = {
+        ...base,
+        clinicalImplications: [{
+          text: "The 95% CI excludes zero.",
+          sources: [{ pmid: "456", quote: required(ratioStudy.abstract[0]).text }],
+        }],
+      };
+      expect(() => validateEvidenceAnalysis(unsupportedNullClaim, ratioStudies), measure).toThrow();
+    }
+  });
+
   it("accepts a reported limitation only when the displayed text is the exact author wording", () => {
     const limitationStudy = {
       ...studies[0],
