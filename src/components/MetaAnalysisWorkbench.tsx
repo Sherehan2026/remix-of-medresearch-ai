@@ -48,6 +48,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
           const parsed = draftSchema.parse(JSON.parse(value));
           if (generation !== storageGeneration.current || !alive) return;
           setRecords(Object.fromEntries(parsed.rows.map((r) => [r.pmid, r])));
+          if (parsed.analysis) { setMode(parsed.analysis.mode); setMeasure(parsed.analysis.measure); setModel(parsed.analysis.model); setJustification(parsed.analysis.justification); }
         }
       } catch {
         if (generation === storageGeneration.current && alive) setError("Stored extraction data could not be read. Your saved research references are unchanged.");
@@ -89,12 +90,12 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   }
   function exportRows() {
     if (!hydrated || !scopedStorageKey || activeStorageKey.current !== scopedStorageKey) return;
-    const blob = new Blob([JSON.stringify({ version: 1, rows: allDraftRows }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ version: 1, analysis: { mode, measure, model, justification }, rows: allDraftRows }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = "medresearch-evidence-data.json"; a.click(); URL.revokeObjectURL(url);
   }
   function saveDraft() {
     if (!scopedStorageKey || !hydrated || activeStorageKey.current !== scopedStorageKey) { setError("Wait for the active account's extraction draft to load before saving."); return; }
-    try { localStorage.setItem(scopedStorageKey, JSON.stringify({ version: 1, rows: allDraftRows })); setError(""); }
+    try { localStorage.setItem(scopedStorageKey, JSON.stringify({ version: 1, analysis: { mode, measure, model, justification }, rows: allDraftRows })); setError(""); }
     catch { setError("Could not save extraction data in this browser. Export the data instead."); }
   }
   async function importRows(file: File | undefined) {
@@ -110,6 +111,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       if (activeStorageKey.current !== importStorageKey) throw new Error("The active account changed while the file was being read. Please import it again.");
       if (new Set(parsed.rows.map((r) => r.pmid)).size !== parsed.rows.length || parsed.rows.some((r) => !studies.some((s) => s.pmid === r.pmid))) throw new Error("Imported rows must have unique source identifiers matching selected studies.");
       setRecords((old) => ({ ...old, ...Object.fromEntries(parsed.rows.map((r) => [r.pmid, { ...r, provenance: "imported" as const, verified: false, independent: false, compatible: false }])) }));
+      if (parsed.analysis) { setMode(parsed.analysis.mode); setMeasure(parsed.analysis.measure); setModel(parsed.analysis.model); setJustification(parsed.analysis.justification); }
       setResult(null); setError(""); onStep("data");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not import the evidence data."); }
     if (fileInput.current) fileInput.current.value = "";
