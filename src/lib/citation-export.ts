@@ -86,10 +86,11 @@ function bibtexEscape(value: string): string {
   return clean(value).replace(/[\\{}%&#_$^~]/g, (character) => replacements[character] ?? character);
 }
 function bibtexKey(study: Study, index: number): string {
-  const firstAuthor = clean(study.authors[0] ?? "medresearch").split(/[\s,]+/)[0];
-  const author = (firstAuthor ?? "medresearch").replace(/[^\p{L}\p{N}]/gu, "") || "medresearch";
-  const year = study.year.replace(/[^\d]/g, "") || "nd";
-  const titleWord = clean(study.title).split(/\s+/)[0]?.replace(/[^\p{L}\p{N}]/gu, "") || "study";
+  const conflicts = new Set(study.metadataConflicts ?? []);
+  const firstAuthor = conflicts.has("authors") ? "" : clean(study.authors[0] ?? "").split(/[\s,]+/)[0] ?? "";
+  const author = firstAuthor.replace(/[^\p{L}\p{N}]/gu, "") || "medresearch";
+  const year = conflicts.has("year") ? "nd" : study.year.replace(/[^\d]/g, "") || "nd";
+  const titleWord = conflicts.has("title") ? "study" : clean(study.title).split(/\s+/)[0]?.replace(/[^\p{L}\p{N}]/gu, "") || "study";
   return `${author}${year}${titleWord}${index + 1}`;
 }
 
