@@ -1172,6 +1172,17 @@ describe("Evidence safeguards", () => {
     }
   });
 
+  it("rejects a single evidence-setting label when one excerpt signals both animal and in-vitro work", () => {
+    const abstractText = "Mice were treated with intervention A, and isolated cells were cultured and exposed to compound B.";
+    for (const evidenceType of ["animal", "in-vitro"] as const) {
+      const source: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: abstractText }] };
+      const candidate = output();
+      required(candidate.studies[1]).evidenceType = evidenceType;
+      required(candidate.studies[1]).evidenceQuote = abstractText;
+      expect(() => validateEvidenceAnalysis(candidate, [studies[0], source]), evidenceType).toThrow();
+    }
+  });
+
   it("does not classify incidental animal or cell mentions as performed study designs", () => {
     const cases = [
       ["animal", "Animal models are discussed as a possible future direction."],
