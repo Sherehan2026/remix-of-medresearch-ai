@@ -146,6 +146,22 @@ export const studyFields = { objective: "Research objective", design: "Study des
 
 const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
 
+function evidenceTypeSupported(study: EvidenceStudy, type: z.infer<typeof evidenceAnalysisSchema>["studies"][number]["evidenceType"], quote: string): boolean {
+  const text = normalize(quote).toLowerCase();
+  const inVitro = /\b(?:in[ -]?vitro|ex[ -]?vivo|cell cultures?|cultured cells?|cell lines?|isolated (?:human )?cells?|tissue cultures?)\b/.test(text);
+  const animal = /\b(?:animal models?|animals?|mice|mouse|rats?|murine|rabbits?|dogs?|pigs?|swine|zebrafish|nonhuman primates?)\b/.test(text);
+  const clinical = /\b(?:clinical trial|human participants?|human subjects?|participants? were|patients? were|adults? were|children were|volunteers? were|subjects? were|randomi[sz]ed (?:to|into|in)|enrolled (?:\d+\s+)?(?:patients|participants|adults|children|volunteers|subjects))\b/.test(text);
+  const review = study.pubTypes.some((value) => /\b(?:review|meta[ -]?analysis)\b/i.test(value));
+  switch (type) {
+    case "in-vitro": return inVitro;
+    case "animal": return animal;
+    case "clinical": return clinical && !inVitro;
+    case "mixed": return Number(inVitro) + Number(animal) + Number(clinical) >= 2;
+    case "review": return review;
+    case "unclear": return true;
+  }
+}
+
 // Keep each published field as a separate quote boundary. Joining title,
 // publication types and abstract paragraphs could validate a synthetic
 // quotation assembled across unrelated source fields.
@@ -181,7 +197,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
     }
     // Evidence-setting labels must be grounded in abstract text, never inferred from a title alone.
     if (study.evidenceQuote !== null && !isAbstractQuote(study.pmid, study.evidenceQuote)) fail();
-    if (study.evidenceType !== "unclear" && study.evidenceQuote === null) fail();
+    if (study.evidenceType !== "unclear" && (study.evidenceQuote === null || !sourceStudy || !evidenceTypeSupported(sourceStudy, study.evidenceType, study.evidenceQuote))) fail();
   }
   const groups = [
     { items: parsed.agreements, max: 4, needsMultipleStudies: true },
