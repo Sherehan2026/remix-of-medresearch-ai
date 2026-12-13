@@ -210,9 +210,11 @@ function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: str
     // A sentence mixing enrollment with attrition or analysis counts is ambiguous as a single sample-size value.
     return false;
   }
-  if (field === "numericalResults" && /\\bmean\\s+age\\b/i.test(text)
-    && !/\\b(?:mean\\s+difference|odds\\s+ratio|risk\\s+ratio|hazard\\s+ratio|effect\\s+estimate|primary\\s+outcome|secondary\\s+outcome)\\b/i.test(text)) {
-    // A descriptive baseline age is a population characteristic, not by itself a study result.
+  if (field === "numericalResults" && /\b(?:mean|median|average)\s+age\b/i.test(text)
+    && !/\b(?:age\s+(?:was|were|is|are)\s+(?:the\s+)?(?:primary|secondary)\s+outcome|age\s+as\s+(?:the\s+)?(?:primary|secondary)\s+endpoint)\b/i.test(text)) {
+    // Descriptive age statistics characterize the sample; they are not an outcome by default.
+    return false;
+  }
     return false;
   }
   if (field === "pValues") {
