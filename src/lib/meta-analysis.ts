@@ -47,6 +47,13 @@ export const draftSchema = addUniquePmidValidation(z.object({ version: z.literal
 export function draftSnapshotMatches(currentValue: string | null, savedSnapshot: string | null): boolean {
   return currentValue === savedSnapshot;
 }
+export function findImportConflicts(existing: Record<string, VerifiedRow>, incoming: VerifiedRow[]): string[] {
+  const dataFields: (keyof VerifiedRow)[] = ["outcome", "definition", "units", "population", "intervention", "comparator", "followUp", "design", "sourceUrl", "sourceLocation", "sourceQuote", ...numericFields];
+  return incoming.filter((row) => {
+    const current = existing[row.pmid];
+    return current && dataFields.some((field) => String(current[field]).trim() !== "");
+  }).map((row) => row.pmid);
+}
 export function mergeDraftRows(records: Record<string, VerifiedRow>, visibleRows: VerifiedRow[]): VerifiedRow[] {
   return Object.values({ ...records, ...Object.fromEntries(visibleRows.map((row) => [row.pmid, row])) });
 }
