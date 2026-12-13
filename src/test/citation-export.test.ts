@@ -163,6 +163,18 @@ describe("citation export", () => {
     expect(bib).toContain("PubMed:pmid:123456");
   });
 
+  it("does not export an unresolved numeric identifier as a verified BibTeX PMID", () => {
+    const unresolved: Study = {
+      ...study,
+      pmid: "123456",
+      identityStatus: "unresolved",
+    };
+    const bib = toBibTeX([unresolved]);
+    expect(bib).not.toContain("pmid = {123456}");
+    expect(bib).toContain("Unresolved source ID: 123456");
+    expect(bib).toContain("Identity unresolved; verify before citation.");
+  });
+
   it("does not leak conflicted author, year or title values into the BibTeX entry key", () => {
     const conflicted: Study = { ...study, title: "SecretTitle", authors: ["SecretAuthor AB"], year: "2099", metadataConflicts: ["title", "authors", "year"] };
     const bib = toBibTeX([conflicted]);
