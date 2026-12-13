@@ -36,8 +36,8 @@ export function StudyCard({ s }: { s: Study }) {
   const populatedFields: StudyField[] = [
     ...(s.title && !conflictedFields.has("title") ? ["title" as const] : []),
     ...(s.authors.length && !conflictedFields.has("authors") ? ["authors" as const] : []),
-    ...(s.journal && !conflictedFields.has("journal") ? ["journal" as const] : []),
-    ...(s.journalFull && s.journalFull !== s.journal && !conflictedFields.has("journalFull") ? ["journalFull" as const] : []),
+    ...(s.journal && !conflictedFields.has("journal") && !conflictedFields.has("journalFull") ? ["journal" as const] : []),
+    ...(s.journalFull && s.journalFull !== s.journal && !conflictedFields.has("journal") && !conflictedFields.has("journalFull") ? ["journalFull" as const] : []),
     ...(s.year && !conflictedFields.has("year") ? ["year" as const] : []),
     ...(s.volume && !conflictedFields.has("volume") ? ["volume" as const] : []),
     ...(s.issue && !conflictedFields.has("issue") ? ["issue" as const] : []),
