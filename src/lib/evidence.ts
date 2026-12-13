@@ -326,7 +326,10 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
         if (/\b(?:odds|risk|hazard)\s+ratio\b/i.test(citedExcerpts)) fail();
         const includesZero = lower <= 0 && upper >= 0;
         const claimsIncludeZero = /\b(?:includes?|contains?|crosses?)\s+zero\b/i.test(item.text);
-        if (includesZero !== claimsIncludeZero) fail();
+        const claimsExcludeZero = /\b(?:excludes?|does not include|doesn't include|does not cross|doesn't cross)\s+zero\b/i.test(item.text);
+        // A claim must state one unambiguous relation. Negated wording must not
+        // collapse to "false" and accidentally match an interval crossing zero.
+        if (claimsIncludeZero === claimsExcludeZero || includesZero !== claimsIncludeZero) fail();
       }
       // The evidence assistant may discuss research relevance, but must never issue treatment instructions.
       if (group.items === parsed.clinicalImplications
