@@ -411,7 +411,7 @@ describe("Saved PubMed records", () => {
     });
 
     expect(restored.metadataConflicts).toEqual(conflicts);
-    expect(toRis([restored])).not.toMatch(/(?:TI|AU|JO|PY|DO)  -/);
+    expect(toRis([restored])).not.toMatch(/(?:TI|AU|JO|PY|DO)\s{2}-/);
     expect(toBibTeX([restored])).not.toMatch(/(?:title|author|journal|year|doi) =/);
     expect(vancouver(restored)).not.toContain("Disputed");
     expect(vancouver(restored)).not.toContain("2099");
