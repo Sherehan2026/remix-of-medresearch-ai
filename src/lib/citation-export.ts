@@ -98,9 +98,9 @@ export function toBibTeX(studies: Study[]): string {
     const fields: Array<[string, string]> = [];
     if (study.title && !hasMetadataConflict(study, "title")) fields.push(["title", study.title]);
     if (study.authors.length && !hasMetadataConflict(study, "authors")) fields.push(["author", study.authors.map(exportAuthor).join(" and ")]);
-    const journal = !hasMetadataConflict(study, "journalFull") && study.journalFull
-      ? study.journalFull
-      : !hasMetadataConflict(study, "journal") ? study.journal : "";
+    const journal = !hasMetadataConflict(study, "journalFull", "journal")
+      ? study.journalFull || study.journal
+      : "";
     if (journal) fields.push(["journal", journal]);
     if (study.year && !hasMetadataConflict(study, "year")) fields.push(["year", study.year]);
     if (study.volume && !hasMetadataConflict(study, "volume")) fields.push(["volume", study.volume]);
