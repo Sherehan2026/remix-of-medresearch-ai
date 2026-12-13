@@ -463,6 +463,45 @@ describe("Evidence safeguards", () => {
     }] };
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
+  it("rejects a qualitative agreement when real quotations do not contain the claimed shared finding", () => {
+    const deceptive = {
+      ...output(),
+      agreements: [{
+        text: "Both studies demonstrate improved patient survival.",
+        sources: [
+          { pmid: "123", quote: required(studies[0].abstract[0]).text },
+          { pmid: "456", quote: required(studies[1].abstract[0]).text },
+        ],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(deceptive, studies)).toThrow();
+  });
+
+  it("rejects a clinical implication attached to an unrelated but authentic abstract quotation", () => {
+    const deceptive = {
+      ...output(),
+      clinicalImplications: [{
+        text: "These findings establish that the intervention is safe and effective in patients.",
+        sources: [{ pmid: "123", quote: required(studies[0].abstract[0]).text }],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(deceptive, studies)).toThrow();
+  });
+
+  it("fails closed on disagreements until claim-level comparison can be verified", () => {
+    const unsupported = {
+      ...output(),
+      disagreements: [{
+        text: "The studies report conflicting effects.",
+        sources: [
+          { pmid: "123", quote: required(studies[0].abstract[0]).text },
+          { pmid: "456", quote: required(studies[1].abstract[0]).text },
+        ],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(unsupported, studies)).toThrow();
+  });
+
   it("rejects empty, refused or unexpected result structures", () => {
     expect(() => validateEvidenceAnalysis(undefined, studies)).toThrow();
     expect(() => validateEvidenceAnalysis({ ...output(), citations: ["Invented"] }, studies)).toThrow();
