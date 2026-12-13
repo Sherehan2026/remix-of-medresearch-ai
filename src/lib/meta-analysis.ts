@@ -30,7 +30,11 @@ export const analysisSettingsSchema = z.object({ mode: z.enum(["binary", "contin
   }
 });
 export const importSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).min(1).max(4), analysis: analysisSettingsSchema.optional() }).strict();
-export const draftSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).max(1000), analysis: analysisSettingsSchema.optional() }).strict();
+export const MAX_DRAFT_ROWS = 1000;
+export function isDraftRowCountSupported(count: number): boolean {
+  return Number.isInteger(count) && count >= 0 && count <= MAX_DRAFT_ROWS;
+}
+export const draftSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).max(MAX_DRAFT_ROWS), analysis: analysisSettingsSchema.optional() }).strict();
 export function draftSnapshotMatches(currentValue: string | null, savedSnapshot: string | null): boolean {
   return currentValue === savedSnapshot;
 }
