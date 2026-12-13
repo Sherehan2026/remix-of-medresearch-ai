@@ -412,6 +412,8 @@ describe("Saved PubMed records", () => {
     });
 
     expect(restored.metadataConflicts).toEqual(conflicts);
+    expect(restored.sourceReferences?.some((reference) => reference.identifierType === "doi")).toBe(false);
+
     expect(toRis([restored])).not.toMatch(/(?:TI|AU|JO|PY|DO)\s{2}-/);
     expect(toBibTeX([restored])).not.toMatch(/(?:title|author|journal|year|doi) =/);
     expect(vancouver(restored)).not.toContain("Disputed");
