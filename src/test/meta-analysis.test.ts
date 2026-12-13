@@ -269,6 +269,12 @@ describe("Verified inverse-variance pooling", () => {
       }).success).toBe(true);
     }
   });
+  it("protects non-empty existing rows from silent import replacement", () => {
+    const existing = { "123": row("123", { outcome: "Existing outcome", sourceQuote: "Existing excerpt" }) };
+    expect(findImportConflicts(existing, [row("123", { outcome: "New outcome" })])).toEqual(["123"]);
+    expect(findImportConflicts(existing, [row("456", { outcome: "New study" })])).toEqual([]);
+    expect(findImportConflicts({ "123": emptyVerifiedRow("123") }, [row("123", { outcome: "Imported outcome" })])).toEqual([]);
+  });
   it("rejects duplicate study identifiers in imports and stored drafts", () => {
     const duplicateRows = [row("duplicate-pmid", {}), row("duplicate-pmid", { outcome: "Conflicting duplicate" })];
     expect(importSchema.safeParse({ version: 1, rows: duplicateRows }).success).toBe(false);
