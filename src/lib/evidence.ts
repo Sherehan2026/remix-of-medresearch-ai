@@ -179,6 +179,28 @@ function permittedStudyQuote(study: EvidenceStudy, field: keyof typeof studyFiel
   });
 }
 
+// A literal source match is necessary but not sufficient: require a field-specific
+// signal so an unrelated sentence cannot be relabeled as a sample size, follow-up,
+// effect estimate, confidence interval, or p-value.
+function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: string): boolean {
+  const text = normalize(quote).toLowerCase();
+  const signals: Partial<Record<keyof typeof studyFields, RegExp>> = {
+    sampleSize: /\\b(?:sample size|sample|enrolled|included|recruited|randomi[sz]ed|participants?|patients?|subjects?|n\\s*=)\\b/i,
+    inclusionCriteria: /\\b(?:eligible|eligibility|inclusion|excluded|exclusion|criteria|aged?\\s+\\d+)\\b/i,
+    followUp: /\\b(?:follow[ -]?up|followed|months?|weeks?|days?|years?|duration|period)\\b/i,
+    intervention: /\\b(?:intervention|received|administered|treated|therapy|dose|mg|placebo|exposure)\\b/i,
+    comparator: /\\b(?:comparator|control|placebo|usual care|standard care|compared with|versus|\\bvs\\.?\\b)\\b/i,
+    outcomes: /\\b(?:outcome|endpoint|measure|assessed|evaluated|score|incidence|mortality|response)\\b/i,
+    numericalResults: /[-+−]?\\d+(?:[.,]\\d+)?|\\b(?:increased|decreased|higher|lower|reduced|improved|worsened)\\b/i,
+    effectEstimates: /\\b(?:mean difference|odds ratio|risk ratio|hazard ratio|relative risk|absolute risk|regression coefficient|effect estimate)\\b/i,
+    confidenceIntervals: /\\b(?:confidence interval|\\bci\\b)\\b/i,
+    pValues: /\\bp\\s*(?:value)?\\s*[<=>≤≥]/i,
+    reportedLimitations: /\\b(?:limitation|limited|bias|small sample|short follow[ -]?up|loss to follow[ -]?up)\\b/i,
+  };
+  const signal = signals[field];
+  return signal ? signal.test(text) : true;
+}
+
 // Publish only extractive study details and interpretations with verifiable source excerpts.
 export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[]): EvidenceAnalysis {
   const parsed = evidenceAnalysisSchema.parse(input);
@@ -197,7 +219,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
     }
     for (const key of Object.keys(studyFields) as (keyof typeof studyFields)[]) {
       const quote = study[key];
-      if (quote !== null && !permittedStudyQuote(sourceStudy, key, quote)) fail();
+      if (quote !== null && (!permittedStudyQuote(sourceStudy, key, quote) || !studyFieldHasRelevantSignal(key, quote))) fail();
     }
     // Evidence-setting labels must be grounded in abstract text, never inferred from a title alone.
     if (study.evidenceQuote !== null && !isAbstractQuote(study.pmid, study.evidenceQuote)) fail();
