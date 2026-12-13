@@ -297,6 +297,32 @@ describe("Evidence safeguards", () => {
     }
   });
 
+  it("requires an explicit follow-up interval rather than any time or attrition mention", () => {
+    const valid = "The median follow-up was 18 months.";
+    const invalid = [
+      "The intervention lasted 12 weeks.",
+      "Loss to follow-up was 14%.",
+      "Participants were observed during the study period.",
+    ];
+    const validateFollowUp = (sentence: string) => {
+      const detailedStudy: EvidenceStudy = {
+        ...studies[1],
+        abstract: [{ label: "Methods and results", text: sentence }],
+      };
+      const detailedStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], detailedStudy];
+      const candidate = output();
+      const record = required(candidate.studies[1]);
+      record.evidenceType = "unclear";
+      record.evidenceQuote = sentence;
+      Object.assign(record, { followUp: sentence });
+      return () => validateEvidenceAnalysis(candidate, detailedStudies);
+    };
+    expect(validateFollowUp(valid)().studies[1]?.followUp).toBe(valid);
+    for (const sentence of invalid) {
+      expect(validateFollowUp(sentence), sentence).toThrow();
+    }
+  });
+
   it("rejects generic time, receipt, control and enrollment sentences in unrelated fields", () => {
     const abstractText = [
       "The intervention lasted 12 weeks.",
