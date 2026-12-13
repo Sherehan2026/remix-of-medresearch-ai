@@ -292,6 +292,10 @@ describe("Evidence safeguards", () => {
     Object.assign(required(paraphrased.studies[1]), { sampleSize: "Approximately 120 adults took part." });
     expect(() => validateEvidenceAnalysis(paraphrased, detailedStudies)).toThrow();
 
+    const participantSentenceIsNotACount = structuredClone(base);
+    Object.assign(required(participantSentenceIsNotACount.studies[1]), { sampleSize: "Participants received intervention A." });
+    expect(() => validateEvidenceAnalysis(participantSentenceIsNotACount, detailedStudies)).toThrow();
+
     const crossParagraph = structuredClone(base);
     Object.assign(required(crossParagraph.studies[1]), { numericalResults: "The trial enrolled 120 adults. The mean difference was -2.4 points." });
     expect(() => validateEvidenceAnalysis(crossParagraph, detailedStudies)).toThrow();
