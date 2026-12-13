@@ -31,7 +31,7 @@ const number = (value: string, name: string): number => {
   if (!normalized) throw new Error(`${name} is missing.`);
   // Accept ordinary decimal and scientific notation only. Number() also accepts
   // hexadecimal, binary and octal strings, which are not valid research values.
-  if (!/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?$/i.test(normalized)) {
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)) {
     throw new Error(`${name} must use standard decimal notation.`);
   }
   const n = Number(normalized);
