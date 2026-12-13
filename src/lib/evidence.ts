@@ -190,7 +190,9 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
   if (parsed.studies.length !== studies.length || new Set(parsed.studies.map((s) => s.pmid)).size !== studies.length) fail();
   for (const study of parsed.studies) {
     const sourceStudy = studiesById.get(study.pmid);
-    if (!sourceStudy) fail();
+    if (!sourceStudy) {
+      throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed.");
+    }
     for (const key of Object.keys(studyFields) as (keyof typeof studyFields)[]) {
       const quote = study[key];
       if (quote !== null && !permittedStudyQuote(sourceStudy, key, quote)) fail();
