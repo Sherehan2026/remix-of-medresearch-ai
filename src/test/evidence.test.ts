@@ -872,6 +872,23 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(unrelatedQuote, studies)).toThrow();
   });
 
+  it("rejects an unrelated verbatim abstract sentence mislabeled as an author-reported limitation", () => {
+    const unrelated = "Cultured human cells were exposed to compound A.";
+    const source = {
+      ...studies[0],
+      abstract: [{ label: "Methods", text: unrelated }],
+    };
+    const candidate = {
+      ...output(),
+      limitations: [{
+        kind: "reported" as const,
+        text: unrelated,
+        sources: [{ pmid: "123", quote: unrelated }],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(candidate, [source, studies[1]])).toThrow();
+  });
+
   it("fails closed on abstract-absence claims until completeness-aware verification exists", () => {
     const plausibleAbsence = { ...output(), limitations: [{
       kind: "not_reported_in_abstract" as const,
