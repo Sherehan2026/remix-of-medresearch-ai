@@ -416,6 +416,20 @@ describe("field-level bibliographic provenance", () => {
     expect(study?.fieldSources?.pubTypes?.provider).toBeUndefined();
   });
 
+  it("does not expose field provenance for values marked as conflicting after identity merge", () => {
+    const study = mapOpenAlexRecord({
+      id: "https://openalex.org/W1234567890",
+      title: "Conflicted title",
+      publication_year: 2024,
+    });
+    expect(study).not.toBeNull();
+    const conflicted: Study = {
+      ...study!,
+      metadataConflicts: ["title", "year"],
+    };
+    expect(verifiedStudyFieldSourceUrl(conflicted, "title")).toBe("");
+    expect(verifiedStudyFieldSourceUrl(conflicted, "year")).toBe("");
+  });
   it("does not invent field provenance for empty values", () => {
     const study = mapOpenAlexRecord({
       id: "https://openalex.org/W1234567890",
