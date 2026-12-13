@@ -202,7 +202,7 @@ function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: str
     return false;
   }
   if (field === "pValues") {
-    const match = text.match(/\bp(?:[ -]?value)?\s*(?:(?:was|is|of)\s*)?[=:]?\s*([<=>≤≥]?)\s*([-+−]?\d+(?:[.,]\d+)?(?:e[-+]?\d+)?)/i);
+    const match = text.match(/\bp(?:[ -]?value)?\s*(?:(?:was|is|of)\s*)?[=:]?\s*([<=>≤≥]?)\s*([-+−]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:e[-+]?\d+)?)/i);
     if (match) {
       const operator = match[1]!;
       const value = Number(match[2]!.replace(",", ".").replace("−", "-"));
