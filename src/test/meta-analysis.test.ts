@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftSchema, emptyVerifiedRow, importSchema, sanitizeImportedRow, draftSnapshotMatches, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
+import { draftSchema, emptyVerifiedRow, importSchema, sanitizeImportedRow, draftSnapshotMatches, isDraftRowCountSupported, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
@@ -268,6 +268,13 @@ describe("Verified inverse-variance pooling", () => {
         analysis: { mode: "estimate", measure, model: "fixed", justification: "" },
       }).success).toBe(true);
     }
+  });
+  it("enforces the local draft row limit without silently truncating saved data", () => {
+    expect(isDraftRowCountSupported(0)).toBe(true);
+    expect(isDraftRowCountSupported(1000)).toBe(true);
+    expect(isDraftRowCountSupported(1001)).toBe(false);
+    expect(isDraftRowCountSupported(-1)).toBe(false);
+    expect(isDraftRowCountSupported(1.5)).toBe(false);
   });
   it("detects cross-tab draft changes without treating an unchanged snapshot as a conflict", () => {
     expect(draftSnapshotMatches(null, null)).toBe(true);
