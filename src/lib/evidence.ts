@@ -185,7 +185,7 @@ function permittedStudyQuote(study: EvidenceStudy, field: keyof typeof studyFiel
 function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: string): boolean {
   const text = normalize(quote).toLowerCase();
   const signals: Partial<Record<keyof typeof studyFields, RegExp>> = {
-    sampleSize: /\b(?:sample size|sample|enrolled|included|recruited|randomi[sz]ed|participants?|patients?|subjects?|n\s*=)\b/i,
+    sampleSize: /(?:\b(?:sample size|sample|n)\s*[:=]?\s*\d+\b|\b(?:enrolled|included|recruited|randomi[sz]ed|among)\s+(?:a total of\s+)?\d+\b|\b\d+\s+(?:patients?|participants?|adults?|children|subjects?|volunteers?)\b)/i,
     inclusionCriteria: /\b(?:eligible|eligibility|inclusion|excluded|exclusion|criteria|aged?\s+\d+)\b/i,
     followUp: /\b(?:follow[ -]?up|followed|months?|weeks?|days?|years?|duration|period)\b/i,
     intervention: /\b(?:intervention|received|administered|treated|therapy|dose|mg|placebo|exposure)\b/i,
