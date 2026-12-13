@@ -271,8 +271,8 @@ describe("Verified inverse-variance pooling", () => {
   });
   it("rebuilds the live record index when restoring a saved draft", () => {
     const restored = recordsFromDraftRows([row("123", { sourceQuote: "Saved excerpt" }), row("456", { outcome: "Saved outcome" })]);
-    expect(restored["123"].sourceQuote).toBe("Saved excerpt");
-    expect(restored["456"].outcome).toBe("Saved outcome");
+    expect(restored["123"]?.sourceQuote).toBe("Saved excerpt");
+    expect(restored["456"]?.outcome).toBe("Saved outcome");
     expect(Object.keys(restored)).toEqual(["123", "456"]);
   });
   it("checks import conflicts against the latest records snapshot before merging", () => {
