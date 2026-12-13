@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftSchema, emptyVerifiedRow, importSchema, MAX_IMPORT_FILE_BYTES, sanitizeImportedRow, draftSnapshotMatches, isDraftRowCountSupported, findImportConflicts, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
+import { draftSchema, emptyVerifiedRow, importSchema, MAX_IMPORT_FILE_BYTES, sanitizeImportedRow, draftSnapshotMatches, isDraftRowCountSupported, findImportConflicts, prepareImportedRecords, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
@@ -268,6 +268,14 @@ describe("Verified inverse-variance pooling", () => {
         analysis: { mode: "estimate", measure, model: "fixed", justification: "" },
       }).success).toBe(true);
     }
+  });
+  it("checks import conflicts against the latest records snapshot before merging", () => {
+    const initial = { "123": emptyVerifiedRow("123") };
+    const latest = { "123": row("123", { sourceQuote: "Edited while file was being read" }) };
+    const incoming = [row("123", { outcome: "Imported outcome" })];
+    expect(prepareImportedRecords(initial, incoming).ok).toBe(true);
+    const latestResult = prepareImportedRecords(latest, incoming);
+    expect(latestResult).toEqual({ ok: false, conflicts: ["123"] });
   });
   it("protects non-empty existing rows from silent import replacement", () => {
     const existing = { "123": row("123", { outcome: "Existing outcome", sourceQuote: "Existing excerpt" }) };
