@@ -1927,7 +1927,7 @@ export function vancouver(s: Study): string {
   if (!conflicts.has("volume") && s.volume) publication += `;${s.volume}`;
   if (!conflicts.has("issue") && s.issue) publication += `(${s.issue})`;
   if (!conflicts.has("pages") && s.pages) publication += `:${s.pages}`;
-  const sourceId = /^[1-9]\d*$/.test(s.pmid) ? `PMID: ${s.pmid}.` : s.pmid ? `Source ID: ${s.pmid}.` : "";
+  const sourceId = s.identityStatus !== "unresolved" && /^[1-9]\d*$/.test(s.pmid) ? `PMID: ${s.pmid}.` : s.pmid ? `Source ID: ${s.pmid}.` : "";
   const verifiedDoi = !conflicts.has("doi") && verifiedStudyDoiUrl(s) ? `doi:${normalizedDoi(s.doi)}.` : "";
   const identityWarning = s.identityStatus === "unresolved" ? "[IDENTITY UNRESOLVED — VERIFY BEFORE CITATION]" : "";
   return [...(au ? [au + "."] : []), ...(title ? [title + "."] : []), ...(publication ? [publication + "."] : []), verifiedDoi, sourceId, identityWarning].filter(Boolean).join(" ");
