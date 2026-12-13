@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftSchema, emptyVerifiedRow, importSchema, MAX_IMPORT_FILE_BYTES, sanitizeImportedRow, draftSnapshotMatches, isDraftRowCountSupported, findImportConflicts, prepareImportedRecords, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
+import { draftSchema, emptyVerifiedRow, importSchema, MAX_IMPORT_FILE_BYTES, sanitizeImportedRow, draftSnapshotMatches, isDraftRowCountSupported, findImportConflicts, prepareImportedRecords, recordsFromDraftRows, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
@@ -268,6 +268,12 @@ describe("Verified inverse-variance pooling", () => {
         analysis: { mode: "estimate", measure, model: "fixed", justification: "" },
       }).success).toBe(true);
     }
+  });
+  it("rebuilds the live record index when restoring a saved draft", () => {
+    const restored = recordsFromDraftRows([row("123", { sourceQuote: "Saved excerpt" }), row("456", { outcome: "Saved outcome" })]);
+    expect(restored["123"].sourceQuote).toBe("Saved excerpt");
+    expect(restored["456"].outcome).toBe("Saved outcome");
+    expect(Object.keys(restored)).toEqual(["123", "456"]);
   });
   it("checks import conflicts against the latest records snapshot before merging", () => {
     const initial = { "123": emptyVerifiedRow("123") };
