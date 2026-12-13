@@ -194,7 +194,7 @@ function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: str
     numericalResults: /(?:\b(?:mean|median|difference|ratio|risk|rate|odds|hazard|incidence|prevalence|score|percentage|proportion)\b[^.;]{0,45}[-+−]?\d+(?:[.,]\d+)?|[-+−]?\d+(?:[.,]\d+)?[^.;]{0,30}\b(?:points?|percent|%|patients?|participants?|events?|cases?)\b)/i,
     effectEstimates: /\b(?:mean difference|odds ratio|risk ratio|hazard ratio|relative risk|absolute risk|regression coefficient|effect estimate)\b[^.;]{0,35}[-+−]?\d+(?:[.,]\d+)?/i,
     confidenceIntervals: /\b(?:confidence interval|\bci\b)\b[^.;]{0,45}[-+−]?\d+(?:[.,]\d+)?\s*(?:to|–|—|-)\s*[-+−]?\d+(?:[.,]\d+)?/i,
-    pValues: /\bp(?:[ -]?value)?\s*(?:(?:was|is|of)\s*)?[<=>≤≥]?\s*\d/i,
+    pValues: /\bp(?:[ -]?value)?\s*(?:(?:was|is|of)\s*)?[<=>≤≥]?\s*(?:\d+(?:[.,]\d+)?|[.,]\d+)/i,
     reportedLimitations: /\b(?:limitation|limited|bias|small sample|short follow[ -]?up|loss to follow[ -]?up)\b/i,
   };
   if (field === "sampleSize" && /\b(?:completed|completers?|withdrew|withdrawn|lost\s+to\s+follow[ -]?up|retained|analysed|analyzed|per[ -]?protocol)\b/i.test(text)) {
