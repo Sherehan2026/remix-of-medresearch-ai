@@ -189,7 +189,7 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
 
 /** Return a DOI resolver only for a syntactically valid, non-conflicted DOI. */
 export function verifiedStudyDoiUrl(study: Study | undefined): string {
-  if (!study || study.identityStatus === "unresolved") return "";
+  if (!study || study.identityStatus === "unresolved" || study.metadataConflicts?.includes("doi")) return "";
   const doi = normalizedDoi(study.doi);
   if (!isValidNormalizedDoi(doi)) return "";
   const explicitReference = study.sourceReferences?.find((candidate) =>
