@@ -21,6 +21,7 @@ export function InterpretationList({ title, items, empty, studies }: { title: st
 
 
 export function LimitationList({ items, empty, studies }: { items: EvidenceLimitation[]; empty: string; studies: Study[] }) {
+  // ai_appraisal remains in the shared schema for compatibility, but the validator rejects it.
   const labels = {
     reported: "Reported by authors · abstract quotation",
     not_reported_in_abstract: "Not reported in the abstract · absence of information",
