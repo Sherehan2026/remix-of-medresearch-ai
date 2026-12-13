@@ -194,7 +194,7 @@ function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: str
     numericalResults: /[-+−]?\d+(?:[.,]\d+)?|\b(?:increased|decreased|higher|lower|reduced|improved|worsened)\b/i,
     effectEstimates: /\b(?:mean difference|odds ratio|risk ratio|hazard ratio|relative risk|absolute risk|regression coefficient|effect estimate)\b/i,
     confidenceIntervals: /\b(?:confidence interval|\bci\b)\b/i,
-    pValues: /\bp\s*(?:value)?\s*[<=>≤≥]/i,
+    pValues: /\bp(?:[ -]?value)?\s*(?:(?:was|is|of)\s*)?[<=>≤≥]?\s*\d/i,
     reportedLimitations: /\b(?:limitation|limited|bias|small sample|short follow[ -]?up|loss to follow[ -]?up)\b/i,
   };
   const signal = signals[field];
