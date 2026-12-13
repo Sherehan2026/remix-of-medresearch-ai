@@ -100,7 +100,7 @@ function isStudyRecord(value: unknown): value is Study {
   return true;
 }
 
-function recoverStableIdentifier(pmid: string | null | undefined, doi: string, sourceUrl: string): string {
+function recoverStableIdentifier(pmid: string | null | undefined, doi: string, sourceUrl: string, allowDoiUrl = true): string {
   const storedIdentifier = pmid?.trim() ?? "";
   const normalizedDoi = doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "").replace(/^doi:/i, "");
   const hasValidDoi = /^10\.\d{4,9}\/\S+$/i.test(normalizedDoi);
@@ -130,7 +130,7 @@ function recoverStableIdentifier(pmid: string | null | undefined, doi: string, s
     const doiMatch = host === "doi.org" || host === "dx.doi.org"
       ? url.pathname.replace(/^\/+|\/+$/g, "")
       : "";
-    if (doiMatch) {
+    if (doiMatch && allowDoiUrl) {
       let decodedDoi = "";
       try { decodedDoi = decodeURIComponent(doiMatch); } catch { decodedDoi = ""; }
       if (/^10\.\d{4,9}\/\S+$/i.test(decodedDoi)) return "DOI:" + decodedDoi;
@@ -168,6 +168,7 @@ function sanitizeSavedProvenance(study: Study): Study {
     Object.entries(study.fieldSources ?? {}).filter(([field, reference]) =>
       !identityUnresolved
       && allowedFields.includes(field as StudyField)
+      && !metadataConflicts.includes(field as StudyField)
       && Boolean(reference && verifiedSourceRecordUrl(reference))
       && sourceReferences.some((candidate) =>
         candidate.provider === reference?.provider
@@ -193,7 +194,8 @@ function sanitizeSavedProvenance(study: Study): Study {
 
 export function decodeStudy(row: SavedStudyRow): Study {
   const sourceUrl = row.url ?? "";
-  if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
+  const hasStoredStudyPayload = row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:") ?? false;
+  if (hasStoredStudyPayload) {
     try {
       const parsed: unknown = JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length));
       if (isStudyRecord(parsed)) {
@@ -211,6 +213,7 @@ export function decodeStudy(row: SavedStudyRow): Study {
       && ["doi.org", "dx.doi.org"].includes(parsedUrl.hostname.toLowerCase())
       && !parsedUrl.username && !parsedUrl.password && !parsedUrl.port
       && !parsedUrl.search && !parsedUrl.hash
+      && !hasStoredStudyPayload
     ) {
       const encodedDoi = parsedUrl.pathname.replace(/^\/+|\/+$/g, "");
       let decodedDoi = "";
@@ -219,7 +222,7 @@ export function decodeStudy(row: SavedStudyRow): Study {
     }
   } catch { /* Keep DOI empty when the stored source URL is not a valid DOI URL. */ }
   return {
-    pmid: recoverStableIdentifier(row.pmid, doi, sourceUrl), title: row.title, authors: row.authors ? row.authors.split("; ").filter(Boolean) : [],
+    pmid: recoverStableIdentifier(row.pmid, doi, sourceUrl, !hasStoredStudyPayload), title: row.title, authors: row.authors ? row.authors.split("; ").filter(Boolean) : [],
     journal: row.journal ?? "", journalFull: row.journal ?? "", year: row.publication_year ?? "",
     volume: "", issue: "", pages: "", doi, abstract: row.abstract ? [{ label: "", text: row.abstract }] : [], pubTypes: [],
     ...(sourceUrl ? { sourceUrl } : {}),
@@ -330,7 +333,7 @@ export async function toggleSaved(study: Study) {
       user_id: auth.user.id, pmid: study.pmid, title: study.title,
       authors: study.authors.join("; "), journal: study.journalFull || study.journal,
       publication_year: study.year, abstract: study.abstract.map((part) => part.text).join("\n\n"),
-      url: study.sourceUrl || (/^\d+$/.test(study.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/` : study.doi ? `https://doi.org/${encodeURIComponent(study.doi)}` : ""),
+      url: study.sourceUrl || (/^\d+$/.test(study.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/` : study.doi && !study.metadataConflicts?.includes("doi") ? `https://doi.org/${encodeURIComponent(study.doi)}` : ""),
       notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(study),
     });
     if (error && error.code === "23505") {
