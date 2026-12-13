@@ -1192,21 +1192,31 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(candidate, [studies[0], source])).not.toThrow();
   });
 
-  it("does not treat randomization alone as proof of a human clinical study", () => {
-    const abstractText = "Participants were randomly assigned to two treatment groups.";
-    const source: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: abstractText }] };
+  it("does not treat generic participants or subjects as proof of a human clinical study", () => {
+    const unsupportedTexts = [
+      "Participants were randomly assigned to two treatment groups.",
+      "Participants were enrolled into two experimental groups.",
+      "Subjects were assigned to two treatment groups.",
+    ];
+    for (const abstractText of unsupportedTexts) {
+      const source: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: abstractText }] };
+      const unsupported = output();
+      required(unsupported.studies[1]).evidenceType = "clinical";
+      required(unsupported.studies[1]).evidenceQuote = abstractText;
+      expect(() => validateEvidenceAnalysis(unsupported, [studies[0], source]), abstractText).toThrow();
+    }
 
-    const unsupported = output();
-    required(unsupported.studies[1]).evidenceType = "clinical";
-    required(unsupported.studies[1]).evidenceQuote = abstractText;
-    expect(() => validateEvidenceAnalysis(unsupported, [studies[0], source])).toThrow();
-
-    const supportedText = "Human participants were randomly assigned to two treatment groups.";
-    const supportedSource: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: supportedText }] };
-    const supported = output();
-    required(supported.studies[1]).evidenceType = "clinical";
-    required(supported.studies[1]).evidenceQuote = supportedText;
-    expect(() => validateEvidenceAnalysis(supported, [studies[0], supportedSource])).not.toThrow();
+    const supportedTexts = [
+      "Human participants were randomly assigned to two treatment groups.",
+      "Patients were enrolled into two treatment groups.",
+    ];
+    for (const abstractText of supportedTexts) {
+      const source: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: abstractText }] };
+      const supported = output();
+      required(supported.studies[1]).evidenceType = "clinical";
+      required(supported.studies[1]).evidenceQuote = abstractText;
+      expect(() => validateEvidenceAnalysis(supported, [studies[0], source])).not.toThrow();
+    }
   });
 
   it("rejects animal or clinical labels when one excerpt signals both human and animal research", () => {
