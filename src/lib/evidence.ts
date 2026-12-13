@@ -150,7 +150,7 @@ function evidenceTypeSupported(study: EvidenceStudy, type: z.infer<typeof eviden
   const text = normalize(quote).toLowerCase();
   const inVitro = /\b(?:in[ -]?vitro|ex[ -]?vivo|cell cultures?|cultured (?:human )?cells?|cell lines?|isolated (?:human )?cells?|tissue cultures?)\b/.test(text);
   const animal = /\b(?:animal models?|animals?|mice|mouse|rats?|murine|rabbits?|dogs?|pigs?|swine|zebrafish|nonhuman primates?)\b/.test(text);
-  const clinical = /\b(?:clinical trial|human participants?|human subjects?|participants? were|patients? were|adults? were|children were|volunteers? were|subjects? were|randomi[sz]ed (?:to|into|in)|enrolled (?:\d+\s+)?(?:patients|participants|adults|children|volunteers|subjects))\b/.test(text);
+  const clinical = /\b(?:clinical trial|human participants?\s+(?:were\s+)?(?:enrolled|recruited|randomi[sz]ed|assigned|treated)|human subjects?\s+(?:were\s+)?(?:enrolled|recruited|randomi[sz]ed|assigned|treated)|(?:participants?|patients?|adults?|children|volunteers?|subjects?)\s+(?:were\s+)?(?:enrolled|recruited|randomi[sz]ed|assigned|allocated|received|underwent|treated)|randomi[sz]ed\s+(?:to|into|in)|randomly\s+assigned|enrolled\s+(?:\d+\s+)?(?:patients|participants|adults|children|volunteers|subjects))\b/.test(text);
   const review = study.pubTypes.some((value) => /\b(?:review|meta[ -]?analysis)\b/i.test(value));
   switch (type) {
     case "in-vitro": return inVitro;
