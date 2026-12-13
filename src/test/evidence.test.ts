@@ -216,7 +216,7 @@ describe("Evidence safeguards", () => {
       abstract: [
         {
           label: "Methods",
-          text: "This randomized controlled trial enrolled 120 adults with condition X. Eligible participants were adults aged 18–65 with confirmed condition X. Participants received intervention A or comparator B. The intervention group received 10 mg daily for 12 weeks. The comparator group received placebo. Participants were followed for 12 months.",
+          text: "This study aimed to evaluate intervention A. This randomized controlled trial enrolled 120 adults with condition X. Eligible participants were adults aged 18–65 with confirmed condition X. Participants received intervention A or comparator B. The intervention group received 10 mg daily for 12 weeks. The comparator group received placebo. Participants were followed for 12 months. Data were collected at baseline and follow-up. The intervention group had a significantly lower mean score at follow-up.",
         },
         {
           label: "Outcomes",
@@ -234,7 +234,11 @@ describe("Evidence safeguards", () => {
     Object.assign(extracted, {
       evidenceType: "unclear",
       evidenceQuote: null,
+      objective: "This study aimed to evaluate intervention A.",
       design: "This randomized controlled trial",
+      methods: "Data were collected at baseline and follow-up.",
+      population: "120 adults with condition X",
+      findings: "The intervention group had a significantly lower mean score at follow-up.",
       methods: "Participants received intervention A or comparator B.",
       population: "120 adults with condition X",
       sampleSize: "This randomized controlled trial enrolled 120 adults with condition X.",
@@ -999,4 +1003,33 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(undefined, studies)).toThrow();
     expect(() => validateEvidenceAnalysis({ ...output(), citations: ["Invented"] }, studies)).toThrow();
   });
+
+  it("requires abstract-specific semantic signals for objective, design, methods, population and findings", () => {
+    const source: EvidenceStudy = {
+      ...studies[1],
+      abstract: [{ label: "Abstract", text: "This study aimed to evaluate intervention A. This randomized controlled trial enrolled 120 adults with condition X. Data were collected at baseline. The intervention group had a significantly lower mean score at follow-up." }],
+    };
+    const selected: [EvidenceStudy, EvidenceStudy] = [studies[0], source];
+    const cases = [
+      ["objective", "Data were collected at baseline."],
+      ["design", "Data were collected at baseline."],
+      ["methods", "The intervention group had a significantly lower mean score at follow-up."],
+      ["population", "Data were collected at baseline."],
+      ["findings", "Data were collected at baseline."],
+    ] as const;
+    for (const [field, quote] of cases) {
+      const candidate = output();
+      const record = required(candidate.studies[1]);
+      record.evidenceType = "unclear";
+      record.evidenceQuote = required(source.abstract[0]).text;
+      Object.assign(record, { [field]: quote });
+      expect(() => validateEvidenceAnalysis(candidate, selected), field).toThrow();
+    }
+    const titleOnly = output();
+    const titleSource = { ...source, title: "A randomized controlled trial of intervention A" };
+    required(titleOnly.studies[1]).evidenceType = "unclear";
+    Object.assign(required(titleOnly.studies[1]), { design: titleSource.title });
+    expect(() => validateEvidenceAnalysis(titleOnly, [studies[0], titleSource])).toThrow();
+  });
+
 });
