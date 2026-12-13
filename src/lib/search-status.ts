@@ -21,12 +21,12 @@ export function areAllSearchProvidersUnavailable(status: SearchProviderStatus): 
     && status.crossrefSearch === "error";
 }
 
-/** True when at least one search provider returned an incomplete response. */
-export function hasPartialSearchProvider(status: SearchProviderStatus): boolean {
-  return status.pubmed === "partial"
-    || status.europePmc === "partial"
-    || status.openAlex === "partial"
-    || status.crossrefSearch === "partial";
+/** True when at least one search provider failed or returned an incomplete response. */
+export function hasIncompleteSearchProvider(status: SearchProviderStatus): boolean {
+  return status.pubmed !== "ok"
+    || status.europePmc !== "ok"
+    || status.openAlex !== "ok"
+    || status.crossrefSearch !== "ok";
 }
 
 export function getSearchProviderStatusLabel(status: SearchProviderStatus[keyof SearchProviderStatus], total: number): string {
