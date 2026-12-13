@@ -1094,6 +1094,17 @@ describe("Evidence safeguards", () => {
     required(accepted.studies[1]).evidenceType = "review";
     required(accepted.studies[1]).evidenceQuote = required(explicit.abstract[0]).text;
     expect(() => validateEvidenceAnalysis(accepted, [studies[0], explicit])).not.toThrow();
+
+    for (const abstractText of [
+      "This systematic review was cited in earlier clinical guidelines.",
+      "This meta-analysis was mentioned in the background of the present study.",
+    ]) {
+      const incidental = { ...metadataOnly, abstract: [{ label: "Abstract", text: abstractText }] };
+      const rejected = output();
+      required(rejected.studies[1]).evidenceType = "review";
+      required(rejected.studies[1]).evidenceQuote = abstractText;
+      expect(() => validateEvidenceAnalysis(rejected, [studies[0], incidental]), abstractText).toThrow();
+    }
   });
 
   it("accepts explicit study-level wording for clinical, animal, in-vitro and review evidence types", () => {
