@@ -48,6 +48,9 @@ export const draftSchema = addUniquePmidValidation(z.object({ version: z.literal
 export function draftSnapshotMatches(currentValue: string | null, savedSnapshot: string | null): boolean {
   return currentValue === savedSnapshot;
 }
+export function isRelevantDraftStorageEvent(activeKey: string | null, eventKey: string | null): boolean {
+  return activeKey !== null && (eventKey === null || eventKey === activeKey);
+}
 export function findImportConflicts(existing: Record<string, VerifiedRow>, incoming: VerifiedRow[]): string[] {
   const dataFields: (keyof VerifiedRow)[] = ["outcome", "definition", "units", "population", "intervention", "comparator", "followUp", "design", "sourceUrl", "sourceLocation", "sourceQuote", ...numericFields];
   return incoming.filter((row) => {
