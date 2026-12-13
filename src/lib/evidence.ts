@@ -170,9 +170,9 @@ function evidenceTypeSupported(study: EvidenceStudy, type: z.infer<typeof eviden
 function permittedStudyQuote(study: EvidenceStudy, field: keyof typeof studyFields, quote: string): boolean {
   const normalizedQuote = normalize(quote);
   if (!normalizedQuote) return false;
-  const permittedTexts = field === "objective" || field === "design"
-    ? [study.title, ...study.pubTypes, ...study.abstract.map((paragraph) => paragraph.text)]
-    : study.abstract.map((paragraph) => paragraph.text);
+  // All analytical fields, including objective and design, must be supported
+  // by the abstract itself. Titles and publication-type metadata are not methods evidence.
+  const permittedTexts = study.abstract.map((paragraph) => paragraph.text);
   return permittedTexts.some((text) => {
     const normalizedText = normalize(text);
     return Boolean(normalizedText && normalizedText.includes(normalizedQuote));
@@ -185,6 +185,11 @@ function permittedStudyQuote(study: EvidenceStudy, field: keyof typeof studyFiel
 function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: string): boolean {
   const text = normalize(quote).toLowerCase();
   const signals: Partial<Record<keyof typeof studyFields, RegExp>> = {
+    objective: /\\b(?:aim(?:ed)?|objective|purpose|sought\\s+to|designed\\s+to|investigat(?:e|ed|ing)|evaluat(?:e|ed|ing)|examin(?:e|ed|ing)|assess(?:ed|ing)\\s+(?:the\\s+)?(?:effect|efficacy|safety|impact|association|relationship))\\b/i,
+    design: /\\b(?:randomi[sz]ed\\s+(?:controlled\\s+)?trial|controlled\\s+trial|cohort\\s+study|case[ -]?control\\s+study|cross[ -]?sectional\\s+study|observational\\s+study|prospective\\s+study|retrospective\\s+study|case\\s+series|case\\s+report|systematic\\s+review|meta[ -]?analysis|qualitative\\s+study|pilot\\s+study|in[ -]?vitro\\s+(?:study|experiment))\\b/i,
+    methods: /\\b(?:methods?\\b|participants?\\s+(?:were|received|underwent|completed)|patients?\\s+(?:were|received|underwent)|data\\s+(?:were|was)\\s+(?:collected|analy[sz]ed)|we\\s+(?:conducted|performed|recruited|measured)|samples?\\s+(?:were|was)\\s+(?:collected|prepared|analy[sz]ed)|randomly\\s+assigned|allocated\\s+to|measured\\s+using|interviews?\\s+were\\s+conducted)\\b/i,
+    population: /\\b(?:\\d+\\s+(?:patients?|participants?|adults?|children|subjects?|volunteers?|women|men|mice|rats?)|patients?\\s+with\\s+[a-z]|participants?\\s+with\\s+[a-z]|adults?\\s+with\\s+[a-z]|children\\s+with\\s+[a-z]|healthy\\s+(?:adults?|volunteers?|participants?)|population\\s+(?:included|consisted)|participants?\\s+(?:included|consisted)|patients?\\s+(?:included|consisted)|aged?\\s+\\d+\\s*(?:-|to)\\s*\\d+)\\b/i,
+    findings: /\\b(?:results?\\s+(?:showed|indicated|demonstrated|revealed)|findings?\\s+(?:showed|indicated|suggested)|was\\s+(?:significantly\\s+)?(?:higher|lower|greater|less|increased|reduced|improved|associated)|were\\s+(?:significantly\\s+)?(?:higher|lower|increased|reduced|improved|associated)|increased|decreased|improved|reduced|no\\s+significant\\s+difference|statistically\\s+significant|associated\\s+with|there\\s+was\\s+(?:a\\s+)?(?:significant|higher|lower))\\b/i,
     sampleSize: /(?:\b(?:sample size|sample|n)\s*[:=]?\s*\d+\b|\b(?:enrolled|included|recruited|randomi[sz]ed|among)\s+(?:a total of\s+)?\d+\b|\b\d+\s+(?:patients?|participants?|adults?|children|subjects?|volunteers?)\b)/i,
     inclusionCriteria: /\b(?:eligible|eligibility|inclusion|excluded|exclusion|criteria|aged?\s+\d+)\b/i,
     followUp: /\b(?:follow[ -]?up\s+(?:was|of|duration\s+(?:was|:))\s*\d+(?:\.\d+)?\s*(?:months?|weeks?|days?|years?)|(?:median|mean)\s+follow[ -]?up\s+(?:was|of)\s*\d+(?:\.\d+)?\s*(?:months?|weeks?|days?|years?)|followed\s+(?:for|until)\s+\d+(?:\.\d+)?\s*(?:months?|weeks?|days?|years?)|assessed\s+at\s+\d+\s+(?:months?|weeks?|days?|years?))\b/i,
@@ -213,7 +218,8 @@ function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: str
     }
   }
   const signal = signals[field];
-  return signal ? signal.test(text) : true;
+  // Unknown or unsupported field semantics must fail closed, never default to true.
+  return signal ? signal.test(text) : false;
 }
 
 // Publish only extractive study details and interpretations with verifiable source excerpts.
