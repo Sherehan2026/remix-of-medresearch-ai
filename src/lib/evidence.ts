@@ -197,6 +197,10 @@ function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: str
     pValues: /\bp(?:[ -]?value)?\s*(?:(?:was|is|of)\s*)?[<=>≤≥]?\s*\d/i,
     reportedLimitations: /\b(?:limitation|limited|bias|small sample|short follow[ -]?up|loss to follow[ -]?up)\b/i,
   };
+  if (field === "sampleSize" && /\b(?:completed|completers?|withdrew|withdrawn|lost\s+to\s+follow[ -]?up|retained|analysed|analyzed|per[ -]?protocol)\b/i.test(text)) {
+    // A sentence mixing enrollment with attrition or analysis counts is ambiguous as a single sample-size value.
+    return false;
+  }
   const signal = signals[field];
   return signal ? signal.test(text) : true;
 }
