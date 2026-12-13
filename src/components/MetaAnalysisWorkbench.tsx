@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { ForestPlot } from "./ForestPlot";
 import { studyIdentifierLabel, type Study } from "@/lib/pubmed";
-import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, safeSourceUrl, sanitizeImportedRow, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
+import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
 
 const numericLabels: Record<NumericField, string> = { nTreatment: "Intervention N", nControl: "Comparator N", eventsTreatment: "Intervention events", eventsControl: "Comparator events", meanTreatment: "Intervention mean", meanControl: "Comparator mean", sdTreatment: "Intervention SD", sdControl: "Comparator SD", estimate: "Effect estimate", se: "Effect SE", lower: "95% CI lower", upper: "95% CI upper" };
 const contextFields = { outcome: "Outcome name", definition: "Outcome definition / measurement", units: "Measurement units", population: "Population", intervention: "Intervention / exposure", comparator: "Comparator", followUp: "Follow-up / outcome time point", design: "Study design" } as const;
@@ -19,6 +19,8 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   const [scopedStorageKey, setScopedStorageKey] = useState<string | null>(null);
   const storageGeneration = useRef(0);
   const activeStorageKey = useRef<string | null>(null);
+  const savedDraftSnapshot = useRef<string | null>(null);
+  const [draftConflict, setDraftConflict] = useState(false);
   const [mode, setMode] = useState<DataMode>("binary");
   const [measure, setMeasure] = useState<EffectMeasure>("RR");
   const [model, setModel] = useState<PoolModel>("fixed");
@@ -39,6 +41,8 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       setHydrated(false);
       setScopedStorageKey(null);
       activeStorageKey.current = null;
+      savedDraftSnapshot.current = null;
+      setDraftConflict(false);
       setRecords({});
       setMode("binary");
       setMeasure("RR");
@@ -50,6 +54,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       const key = storageKey + "." + (userId ?? "anonymous");
       try {
         const value = localStorage.getItem(key);
+        savedDraftSnapshot.current = value;
         if (value) {
           const parsed = draftSchema.parse(JSON.parse(value));
           if (generation !== storageGeneration.current || !alive) return;
@@ -65,6 +70,13 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
         setHydrated(true);
       }
     };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.storageArea === localStorage && event.key === activeStorageKey.current && event.newValue !== savedDraftSnapshot.current) {
+        setDraftConflict(true);
+        setError("This extraction draft was changed in another tab. Export your current work if needed, then reload this page before saving to avoid overwriting newer data.");
+      }
+    };
+    window.addEventListener("storage", handleStorage);
     const initialAuthEventVersion = authEventVersion;
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       authEventVersion += 1;
@@ -81,7 +93,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
         setHydrated(false);
       }
     });
-    return () => { alive = false; storageGeneration.current += 1; activeStorageKey.current = null; data.subscription.unsubscribe(); };
+    return () => { alive = false; storageGeneration.current += 1; activeStorageKey.current = null; window.removeEventListener("storage", handleStorage); data.subscription.unsubscribe(); };
   }, []);
   useEffect(() => { setResult(null); }, [signature, mode, measure, model, justification]);
   // Persist extraction separately; never overwrite the saved PubMed library.
@@ -101,8 +113,19 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   }
   function saveDraft() {
     if (!scopedStorageKey || !hydrated || activeStorageKey.current !== scopedStorageKey) { setError("Wait for the active account's extraction draft to load before saving."); return; }
-    try { localStorage.setItem(scopedStorageKey, JSON.stringify({ version: 1, analysis: { mode, measure, model, justification }, rows: allDraftRows })); setError(""); }
-    catch { setError("Could not save extraction data in this browser. Export the data instead."); }
+    try {
+      const currentValue = localStorage.getItem(scopedStorageKey);
+      if (!draftSnapshotMatches(currentValue, savedDraftSnapshot.current)) {
+        setDraftConflict(true);
+        setError("This extraction draft has changed since it was loaded. Export your current work if needed, then reload before saving so newer changes are not overwritten.");
+        return;
+      }
+      const nextValue = JSON.stringify({ version: 1, analysis: { mode, measure, model, justification }, rows: allDraftRows });
+      localStorage.setItem(scopedStorageKey, nextValue);
+      savedDraftSnapshot.current = nextValue;
+      setDraftConflict(false);
+      setError("");
+    } catch { setError("Could not save extraction data in this browser. Export the data instead."); }
   }
   async function importRows(file: File | undefined) {
     if (!file) return;
@@ -133,7 +156,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     <h2 className="text-xl font-semibold">{step === "data" ? "Review extracted data" : step === "eligibility" ? "Check eligibility for pooling" : "Statistical results"}</h2>
     <p className="mt-2 text-sm text-muted-foreground">Abstract excerpts are not pooling inputs. Enter or import numerical values from a full-text table, supplement or original dataset. AI extraction requires publication verification; statistical pooling does not replace critical appraisal.</p>
     <p className="mt-2 rounded-md border border-amber-500/30 p-3 text-sm" role="note">Important: source links, locations, excerpts and numerical values are user-entered or imported. MedResearch AI does not independently retrieve the full text or verify these numbers against the cited table. The eligibility check records your attestations and checks input completeness and calculations only; it is not source verification or risk-of-bias appraisal.</p>
-    <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={exportRows} disabled={!hydrated || !studies.length}><Download />Export data / template</Button><Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!hydrated || !studies.length}><Upload />Import JSON</Button><Button variant="secondary" onClick={saveDraft} disabled={!hydrated || !studies.length}>Save extraction draft</Button><input ref={fileInput} type="file" accept="application/json,.json" className="hidden" aria-label="Import verified evidence JSON" onChange={(e) => importRows(e.target.files?.[0])} /></div>
+    <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={exportRows} disabled={!hydrated || !studies.length}><Download />Export data / template</Button><Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!hydrated || !studies.length}><Upload />Import JSON</Button><Button variant="secondary" onClick={saveDraft} disabled={!hydrated || !studies.length || draftConflict}>Save extraction draft</Button><input ref={fileInput} type="file" accept="application/json,.json" className="hidden" aria-label="Import verified evidence JSON" onChange={(e) => importRows(e.target.files?.[0])} /></div>
     {error && <p role="alert" className="mt-3 whitespace-pre-line rounded-md border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
     <div className="mt-5 grid gap-4 sm:grid-cols-3">
       <label className="text-sm font-medium">Data input type<select aria-label="Data input type" disabled={!hydrated} value={mode} onChange={(e) => setDataMode(e.target.value as DataMode)} className="mt-1 h-10 w-full rounded-md border bg-background px-2"><option value="binary">Binary: events / participants</option><option value="continuous">Continuous: N / mean / SD</option><option value="estimate">Reported effect + SE / 95% CI</option></select></label>
