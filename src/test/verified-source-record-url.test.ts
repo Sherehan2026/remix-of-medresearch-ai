@@ -248,7 +248,6 @@ describe("verified study field source links", () => {
       doi: "10.1000/conflicted",
       abstract: [{ label: "", text: "Abstract linked only through the conflicted DOI." }],
       pubTypes: [],
-      identityStatus: "verified",
       metadataConflicts: ["doi"],
       sourceReferences: [doiReference],
       abstractSource: doiReference,
