@@ -1125,4 +1125,34 @@ describe("Evidence safeguards", () => {
       expect(() => validateEvidenceAnalysis(candidate, [studies[0], source])).toThrow();
     }
   });
+
+  it("accepts common plural animal and in-vitro study descriptions", () => {
+    const cases = [
+      ["animal", "Mice were treated with intervention A and monitored for 12 weeks."],
+      ["animal", "Rats were randomly assigned to two treatment groups."],
+      ["in-vitro", "In vitro experiments were performed using cultured human cells."],
+      ["in-vitro", "Ex vivo studies were conducted on isolated tissue samples."],
+    ] as const;
+    for (const [evidenceType, abstractText] of cases) {
+      const source: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: abstractText }] };
+      const candidate = output();
+      required(candidate.studies[1]).evidenceType = evidenceType;
+      required(candidate.studies[1]).evidenceQuote = abstractText;
+      expect(() => validateEvidenceAnalysis(candidate, [studies[0], source]), abstractText).not.toThrow();
+    }
+  });
+
+  it("does not classify incidental animal or cell mentions as performed study designs", () => {
+    const cases = [
+      ["animal", "Animal models are discussed as a possible future direction."],
+      ["in-vitro", "The clinical protocol was informed by prior in vitro studies."],
+    ] as const;
+    for (const [evidenceType, abstractText] of cases) {
+      const source: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: abstractText }] };
+      const candidate = output();
+      required(candidate.studies[1]).evidenceType = evidenceType;
+      required(candidate.studies[1]).evidenceQuote = abstractText;
+      expect(() => validateEvidenceAnalysis(candidate, [studies[0], source]), abstractText).toThrow();
+    }
+  });
 });
