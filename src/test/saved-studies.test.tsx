@@ -188,6 +188,7 @@ describe("Saved PubMed records", () => {
       doi: "10.1000/conflicted",
       source: "OpenAlex",
       identityStatus: "unresolved",
+      sourceUrl: "https://openalex.org/W123456789",
       sourceReferences: [{
         provider: "OpenAlex",
         identifierType: "openalex",
@@ -226,6 +227,7 @@ describe("Saved PubMed records", () => {
     });
 
     expect(decoded.identityStatus).toBe("unresolved");
+    expect(decoded.sourceUrl).toBe("");
     expect(decoded.pmid).toBe("OPENALEX:W123456789");
     expect(decoded.doi).toBe("");
     expect(decoded.sourceReferences).toEqual([unresolved.sourceReferences![0]]);
