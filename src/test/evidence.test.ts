@@ -488,6 +488,46 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(unsupported, studies)).toThrow();
   });
 
+  it("accepts an agreement only when the exact complete claim appears in every cited abstract", () => {
+    const shared = "The sample included 20 cultures.";
+    const valid = {
+      ...output(),
+      agreements: [{
+        text: shared,
+        sources: [
+          { pmid: "123", quote: required(studies[0].abstract[0]).text },
+          { pmid: "456", quote: shared },
+        ],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(valid, studies)).not.toThrow();
+  });
+
+  it("rejects paraphrased agreements even when each attached quotation is authentic", () => {
+    const deceptive = {
+      ...output(),
+      agreements: [{
+        text: "Both studies included participants or samples.",
+        sources: [
+          { pmid: "123", quote: required(studies[0].abstract[0]).text },
+          { pmid: "456", quote: required(studies[1].abstract[0]).text },
+        ],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(deceptive, studies)).toThrow();
+  });
+
+  it("rejects paraphrased clinical implications with genuine but unrelated quotations", () => {
+    const deceptive = {
+      ...output(),
+      clinicalImplications: [{
+        text: "The intervention may improve clinical outcomes in patients.",
+        sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(deceptive, studies)).toThrow();
+  });
+
   it("rejects empty, refused or unexpected result structures", () => {
     expect(() => validateEvidenceAnalysis(undefined, studies)).toThrow();
     expect(() => validateEvidenceAnalysis({ ...output(), citations: ["Invented"] }, studies)).toThrow();
