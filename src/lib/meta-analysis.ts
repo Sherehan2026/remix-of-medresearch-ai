@@ -16,6 +16,7 @@ export const rowSchema = z.object({
   nTreatment: z.string(), nControl: z.string(), eventsTreatment: z.string(), eventsControl: z.string(), meanTreatment: z.string(), meanControl: z.string(), sdTreatment: z.string(), sdControl: z.string(), estimate: z.string(), se: z.string(), lower: z.string(), upper: z.string(),
 }).strict();
 export const importSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).min(1).max(4) }).strict();
+export const draftSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).max(1000) }).strict();
 export function emptyVerifiedRow(pmid: string): VerifiedRow {
   return { pmid, outcome: "", definition: "", units: "", population: "", intervention: "", comparator: "", followUp: "", design: "", sourceUrl: "", sourceLocation: "", sourceQuote: "", verified: false, independent: false, compatible: false, provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "", meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "" };
 }
