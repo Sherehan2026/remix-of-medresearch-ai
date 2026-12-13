@@ -1617,6 +1617,14 @@ describe("DOI display provenance validation", () => {
     const verified = record("123", "10.1000/verified", "Crossref");
     expect(verifiedStudyDoiUrl(verified)).toBe("https://doi.org/10.1000/verified");
   });
+
+  it("withholds a DOI resolver when the DOI field is marked as conflicted", () => {
+    const conflicted: Study = {
+      ...record("123", "10.1000/verified", "Crossref"),
+      metadataConflicts: ["doi"],
+    };
+    expect(verifiedStudyDoiUrl(conflicted)).toBe("");
+  });
 });
 
 describe("abstract provenance link validation", () => {
