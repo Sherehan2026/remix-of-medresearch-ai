@@ -187,7 +187,7 @@ function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: str
   const signals: Partial<Record<keyof typeof studyFields, RegExp>> = {
     sampleSize: /(?:\b(?:sample size|sample|n)\s*[:=]?\s*\d+\b|\b(?:enrolled|included|recruited|randomi[sz]ed|among)\s+(?:a total of\s+)?\d+\b|\b\d+\s+(?:patients?|participants?|adults?|children|subjects?|volunteers?)\b)/i,
     inclusionCriteria: /\b(?:eligible|eligibility|inclusion|excluded|exclusion|criteria|aged?\s+\d+)\b/i,
-    followUp: /\b(?:follow[ -]?up|followed\s+(?:for|until|at)|assessed\s+at\s+\d+\s+(?:months?|weeks?|days?|years?))\b/i,
+    followUp: /\b(?:follow[ -]?up\s+(?:was|of|duration\s+(?:was|:))\s*\d+(?:\.\d+)?\s*(?:months?|weeks?|days?|years?)|(?:median|mean)\s+follow[ -]?up\s+(?:was|of)\s*\d+(?:\.\d+)?\s*(?:months?|weeks?|days?|years?)|followed\s+(?:for|until)\s+\d+(?:\.\d+)?\s*(?:months?|weeks?|days?|years?)|assessed\s+at\s+\d+\s+(?:months?|weeks?|days?|years?))\b/i,
     intervention: /\b(?:intervention|administered|treated\s+with|therapy|dose|mg|placebo|exposure|received\s+(?:the\s+)?(?:intervention|treatment|therapy|placebo|\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|units?)))\b/i,
     comparator: /\b(?:comparator|control\s+(?:group|arm)|placebo|usual care|standard care|compared with|versus|\bvs\.?\b)\b/i,
     outcomes: /\b(?:outcome|endpoint|measure|assessed|evaluated|score|incidence|mortality|response)\b/i,
