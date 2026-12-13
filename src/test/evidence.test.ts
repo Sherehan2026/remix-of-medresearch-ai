@@ -456,8 +456,6 @@ describe("Evidence safeguards", () => {
       "The p-value was 1.2.",
       "The p-value was <0.",
       "The p-value was >1.",
-      "The p-value was ≤0.",
-      "The p-value was ≥1.",
     ]) {
       const pStudy = { ...studies[1], abstract: [{ label: "Results", text: sentence }] };
       const pStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], pStudy];
@@ -477,6 +475,8 @@ describe("Evidence safeguards", () => {
       "The p-value was 1.",
       "The p-value was <0.05.",
       "The p-value was >0.01.",
+      "The p-value was ≤0.",
+      "The p-value was ≥1.",
       "The p-value was ≤1.",
       "The p-value was ≥0.",
     ]) {
