@@ -450,6 +450,47 @@ describe("Evidence safeguards", () => {
     }
   });
 
+  it("rejects impossible p-values and impossible inequality bounds", () => {
+    for (const sentence of [
+      "The p-value was -0.03.",
+      "The p-value was 1.2.",
+      "The p-value was <0.",
+      "The p-value was >1.",
+      "The p-value was ≤0.",
+      "The p-value was ≥1.",
+    ]) {
+      const pStudy = { ...studies[1], abstract: [{ label: "Results", text: sentence }] };
+      const pStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], pStudy];
+      const candidate = output();
+      const record = required(candidate.studies[1]);
+      record.evidenceType = "unclear";
+      record.evidenceQuote = sentence;
+      Object.assign(record, { pValues: sentence });
+      expect(() => validateEvidenceAnalysis(candidate, pStudies), sentence).toThrow();
+    }
+  });
+
+  it("accepts valid p-values and strict bounds within the probability range", () => {
+    for (const sentence of [
+      "The p-value was 0.",
+      "The p-value was 0.03.",
+      "The p-value was 1.",
+      "The p-value was <0.05.",
+      "The p-value was >0.01.",
+      "The p-value was ≤1.",
+      "The p-value was ≥0.",
+    ]) {
+      const pStudy = { ...studies[1], abstract: [{ label: "Results", text: sentence }] };
+      const pStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], pStudy];
+      const candidate = output();
+      const record = required(candidate.studies[1]);
+      record.evidenceType = "unclear";
+      record.evidenceQuote = sentence;
+      Object.assign(record, { pValues: sentence });
+      expect(validateEvidenceAnalysis(candidate, pStudies).studies[1]?.pValues).toBe(sentence);
+    }
+  });
+
   it("rejects unsupported statistics in interpretations", () => {
     const bad = { ...output(), clinicalImplications: [{ text: "There were 999 participants.", sources: [{ pmid: "456", quote: required(studies[1].abstract[0]).text }] }] };
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
