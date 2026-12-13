@@ -6,7 +6,7 @@ import { AlertCircle, Loader2, Search } from "lucide-react";
 import { searchPubMed } from "@/lib/pubmed";
 import { StudyCard } from "@/components/StudyCard";
 import { PageHeader } from "@/components/AppShell";
-import { areAllSearchProvidersUnavailable, getSearchProviderStatusLabel } from "@/lib/search-status";
+import { areAllSearchProvidersUnavailable, getSearchProviderStatusLabel, hasPartialSearchProvider } from "@/lib/search-status";
 
 const PAGE = 10;
 const SEARCH_WINDOW = 100;
@@ -63,6 +63,7 @@ function SearchPage() {
   // searchStudies already returns the requested page slice; do not paginate it a second time.
   const visibleStudies = data?.studies ?? [];
   const allSourcesUnavailable = Boolean(data && areAllSearchProvidersUnavailable(data.sourceStatus));
+  const hasIncompleteSourceResponse = Boolean(data && hasPartialSearchProvider(data.sourceStatus));
 
   return (
     <div>
