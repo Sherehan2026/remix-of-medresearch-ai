@@ -1353,7 +1353,13 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   mergeField("issue", (value) => typeof value !== "string" || !value.trim());
   mergeField("pages", (value) => typeof value !== "string" || !value.trim());
   mergeField("pubTypes", (value) => !Array.isArray(value) || value.length === 0);
-  if (!target.sourceUrl && incoming.sourceUrl) target.sourceUrl = incoming.sourceUrl;
+  if (
+    !target.sourceUrl &&
+    incoming.sourceUrl &&
+    !(conflicts.has("doi") && /^https?:\/\/doi\.org\//i.test(incoming.sourceUrl))
+  ) {
+    target.sourceUrl = incoming.sourceUrl;
+  }
   target.metadataSources = [...new Set([...(target.metadataSources ?? [target.source ?? "Unknown"]), ...(incoming.metadataSources ?? [incoming.source ?? "Unknown"])])];
   if (!/^[1-9]\d*$/.test(target.pmid) && /^[1-9]\d*$/.test(incoming.pmid)) target.pmid = incoming.pmid;
 }
