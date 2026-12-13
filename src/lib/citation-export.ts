@@ -126,7 +126,7 @@ export function toBibTeX(studies: Study[]): string {
       ...(recordUrls ? ["Source record URLs: " + recordUrls] : []),
     ];
     if (notes.length) fields.push(["note", notes.join("; ")]);
-    if (/^\d+$/.test(study.pmid)) {
+    if (study.identityStatus !== "unresolved" && /^\d+$/.test(study.pmid)) {
       fields.push(["pmid", study.pmid]);
     } else if (/^PMCID:/i.test(study.pmid)) {
       const rawPmcid = study.pmid.slice("PMCID:".length).trim();
