@@ -117,6 +117,33 @@ describe("citation export", () => {
     expect(bib).not.toContain("url =");
   });
 
+  it("omits bibliographic fields flagged as conflicting instead of exporting a selected value as authoritative", () => {
+    const conflicted: Study = {
+      ...study,
+      metadataConflicts: ["title", "authors", "journalFull", "year", "volume", "issue", "pages", "doi"],
+    };
+    const ris = toRis([conflicted]);
+    const bib = toBibTeX([conflicted]);
+    expect(ris).not.toContain("TI  -");
+    expect(ris).not.toContain("AU  -");
+    expect(ris).not.toContain("JO  -");
+    expect(ris).not.toContain("PY  -");
+    expect(ris).not.toContain("VL  -");
+    expect(ris).not.toContain("IS  -");
+    expect(ris).not.toContain("SP  -");
+    expect(ris).not.toContain("DO  -");
+    expect(bib).not.toContain("title =");
+    expect(bib).not.toContain("author =");
+    expect(bib).not.toContain("journal =");
+    expect(bib).not.toContain("year =");
+    expect(bib).not.toContain("volume =");
+    expect(bib).not.toContain("number =");
+    expect(bib).not.toContain("pages =");
+    expect(bib).not.toContain("doi =");
+    expect(ris).toContain("AN  - PMID: 123456");
+    expect(bib).toContain("pmid = {123456}");
+  });
+
   it("returns an empty string for an empty library", () => {
     expect(toRis([])).toBe("");
     expect(toBibTeX([])).toBe("");
