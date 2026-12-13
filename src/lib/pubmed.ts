@@ -1292,19 +1292,26 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   const targetHasVerifiedAbstract = hasMatchingAbstractSource(target);
   const incomingHasVerifiedAbstract = hasMatchingAbstractSource(incoming);
   if (!targetHasVerifiedAbstract) delete target.abstractSource;
-  // A DOI field is display metadata, not proof. Retain it only when this
-  // same record carries a provider-validated DOI reference.
-  if (target.doi && !hasVerifiedDoiReference(target, target.doi)) {
+  // A DOI field is display metadata, not proof. A previously detected DOI
+  // conflict is stronger than any later enrichment: never repopulate the field
+  // or its resolver/source link during a chained merge.
+  if (conflicts.has("doi")) {
     target.doi = "";
     if (target.sourceUrl && /^https?:\/\/doi\.org\//i.test(target.sourceUrl)) target.sourceUrl = "";
     if (target.fieldSources) delete target.fieldSources.doi;
-  }
-  if (!target.doi && incoming.doi && hasVerifiedDoiReference(incoming, incoming.doi)) {
-    target.doi = incoming.doi;
-    if (hasMatchingFieldSource(incoming, "doi")) {
-      target.fieldSources = { ...(target.fieldSources ?? {}), doi: { ...incoming.fieldSources!.doi! } };
-    } else if (target.fieldSources) {
-      delete target.fieldSources.doi;
+  } else {
+    if (target.doi && !hasVerifiedDoiReference(target, target.doi)) {
+      target.doi = "";
+      if (target.sourceUrl && /^https?:\/\/doi\.org\//i.test(target.sourceUrl)) target.sourceUrl = "";
+      if (target.fieldSources) delete target.fieldSources.doi;
+    }
+    if (!target.doi && incoming.doi && hasVerifiedDoiReference(incoming, incoming.doi)) {
+      target.doi = incoming.doi;
+      if (hasMatchingFieldSource(incoming, "doi")) {
+        target.fieldSources = { ...(target.fieldSources ?? {}), doi: { ...incoming.fieldSources!.doi! } };
+      } else if (target.fieldSources) {
+        delete target.fieldSources.doi;
+      }
     }
   }
   // Prefer source-backed abstract text over an existing abstract whose
