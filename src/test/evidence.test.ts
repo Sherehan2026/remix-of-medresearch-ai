@@ -527,6 +527,46 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(deceptive, studies)).toThrow();
   });
 
+  it("rejects agreement when the claim is absent from the actual cited excerpts", () => {
+    const abstractText = "Methods were recorded. Both records report the same sample description.";
+    const excerptOnly = "Methods were recorded.";
+    const splitStudies = studies.map((study) => ({
+      ...study,
+      abstract: [{ label: "Methods", text: abstractText }],
+    })) as [EvidenceStudy, EvidenceStudy];
+    const base = output();
+    const candidate = {
+      ...base,
+      studies: base.studies.map((record) => ({ ...record, evidenceQuote: abstractText })),
+      agreements: [{
+        text: "Both records report the same sample description.",
+        sources: [
+          { pmid: "123", quote: excerptOnly },
+          { pmid: "456", quote: excerptOnly },
+        ],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(candidate, splitStudies)).toThrow();
+  });
+
+  it("rejects clinical statements absent from their attached genuine source excerpt", () => {
+    const abstractText = "Methods were recorded. The authors reported a relevant clinical outcome.";
+    const splitStudies = studies.map((study) => ({
+      ...study,
+      abstract: [{ label: "Methods", text: abstractText }],
+    })) as [EvidenceStudy, EvidenceStudy];
+    const base = output();
+    const candidate = {
+      ...base,
+      studies: base.studies.map((record) => ({ ...record, evidenceQuote: abstractText })),
+      clinicalImplications: [{
+        text: "The authors reported a relevant clinical outcome.",
+        sources: [{ pmid: "456", quote: "Methods were recorded." }],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(candidate, splitStudies)).toThrow();
+  });
+
   it("rejects empty, refused or unexpected result structures", () => {
     expect(() => validateEvidenceAnalysis(undefined, studies)).toThrow();
     expect(() => validateEvidenceAnalysis({ ...output(), citations: ["Invented"] }, studies)).toThrow();
