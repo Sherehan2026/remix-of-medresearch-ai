@@ -201,6 +201,14 @@ function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: str
     // A sentence mixing enrollment with attrition or analysis counts is ambiguous as a single sample-size value.
     return false;
   }
+  if (field === "pValues") {
+    const match = text.match(/\bp(?:[ -]?value)?\s*(?:(?:was|is|of)\s*)?[=:]?\s*([-+−]?\d+(?:[.,]\d+)?(?:e[-+]?\d+)?)/i);
+    if (match) {
+      const value = Number(match[1]!.replace(",", ".").replace("−", "-"));
+      // P-values are probabilities: negative values and values above 1 are invalid.
+      if (!Number.isFinite(value) || value < 0 || value > 1) return false;
+    }
+  }
   const signal = signals[field];
   return signal ? signal.test(text) : true;
 }
