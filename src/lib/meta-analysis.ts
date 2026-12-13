@@ -55,6 +55,13 @@ export function findImportConflicts(existing: Record<string, VerifiedRow>, incom
     return current && dataFields.some((field) => String(current[field]).trim() !== "");
   }).map((row) => row.pmid);
 }
+export function prepareImportedRecords(existing: Record<string, VerifiedRow>, incoming: VerifiedRow[]): { ok: true; records: Record<string, VerifiedRow> } | { ok: false; conflicts: string[] } {
+  const conflicts = findImportConflicts(existing, incoming);
+  if (conflicts.length) return { ok: false, conflicts };
+  const imported = Object.fromEntries(incoming.map((row) => { const safe = sanitizeImportedRow(row); return [safe.pmid, safe]; }));
+  return { ok: true, records: { ...existing, ...imported } };
+}
+
 export function mergeDraftRows(records: Record<string, VerifiedRow>, visibleRows: VerifiedRow[]): VerifiedRow[] {
   return Object.values({ ...records, ...Object.fromEntries(visibleRows.map((row) => [row.pmid, row])) });
 }
