@@ -362,7 +362,7 @@ describe("Saved PubMed records", () => {
     await toggleSaved(completeStudy);
     expect(mockState.rows).toHaveLength(1);
     const row = mockState.rows[0]!;
-    expect(row["url"]).toBe("");
+    expect(row["url"]).toBe("https://pubmed.ncbi.nlm.nih.gov/123456/");
     const restored = decodeStudy({
       pmid: String(row["pmid"]),
       title: String(row["title"]),
