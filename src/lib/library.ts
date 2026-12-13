@@ -197,7 +197,7 @@ export function decodeStudy(row: SavedStudyRow): Study {
   const hasStoredStudyPayload = row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:") ?? false;
   if (hasStoredStudyPayload) {
     try {
-      const parsed: unknown = JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length));
+      const parsed: unknown = JSON.parse((row.notes ?? "").slice("MEDRESEARCH_STUDY_JSON:".length));
       if (isStudyRecord(parsed)) {
         const verifiedDoi = verifiedStudyDoiUrl(parsed) ? parsed.doi : "";
         const recoveredPmid = recoverStableIdentifier(parsed.pmid, verifiedDoi, parsed.sourceUrl ?? sourceUrl);
