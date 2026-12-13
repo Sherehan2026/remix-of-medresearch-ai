@@ -15,8 +15,9 @@ export const rowSchema = z.object({
   sourceUrl: z.string(), sourceLocation: z.string(), sourceQuote: z.string(), verified: z.boolean(), independent: z.boolean(), compatible: z.boolean(), provenance: z.enum(["user-entered", "imported"]),
   nTreatment: z.string(), nControl: z.string(), eventsTreatment: z.string(), eventsControl: z.string(), meanTreatment: z.string(), meanControl: z.string(), sdTreatment: z.string(), sdControl: z.string(), estimate: z.string(), se: z.string(), lower: z.string(), upper: z.string(),
 }).strict();
-export const importSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).min(1).max(4) }).strict();
-export const draftSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).max(1000) }).strict();
+export const analysisSettingsSchema = z.object({ mode: z.enum(["binary", "continuous", "estimate"]), measure: z.enum(["RR", "OR", "MD", "SMD"]), model: z.enum(["fixed", "random"]), justification: z.string() }).strict();
+export const importSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).min(1).max(4), analysis: analysisSettingsSchema.optional() }).strict();
+export const draftSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).max(1000), analysis: analysisSettingsSchema.optional() }).strict();
 export function mergeDraftRows(records: Record<string, VerifiedRow>, visibleRows: VerifiedRow[]): VerifiedRow[] {
   return Object.values({ ...records, ...Object.fromEntries(visibleRows.map((row) => [row.pmid, row])) });
 }
