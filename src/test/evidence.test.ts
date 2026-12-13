@@ -275,6 +275,7 @@ describe("Evidence safeguards", () => {
     };
     // Keep the per-study evidence classification quote aligned with the replacement abstract.
     required(valid.studies[1]).evidenceQuote = required(numericStudy.abstract[0]).text;
+    required(valid.studies[1]).evidenceType = "unclear";
     expect(validateEvidenceAnalysis(valid, numericStudies).clinicalImplications).toHaveLength(1);
 
     for (const text of [
@@ -303,6 +304,7 @@ describe("Evidence safeguards", () => {
     const significanceStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], significanceStudy];
     const base = output();
     required(base.studies[1]).evidenceQuote = required(significanceStudy.abstract[0]).text;
+    required(base.studies[1]).evidenceType = "unclear";
     const accepted = {
       ...base,
       clinicalImplications: [{
@@ -333,6 +335,7 @@ describe("Evidence safeguards", () => {
     const intervalStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], intervalStudy];
     const base = output();
     required(base.studies[1]).evidenceQuote = required(intervalStudy.abstract[0]).text;
+    required(base.studies[1]).evidenceType = "unclear";
     const accepted = {
       ...base,
       clinicalImplications: [{
@@ -401,6 +404,7 @@ describe("Evidence safeguards", () => {
     };
     const base = output();
     required(base.studies[0]).evidenceQuote = "The study was limited by the small sample size.";
+    required(base.studies[0]).evidenceType = "unclear";
     const valid = { ...base, limitations: [{
       kind: "reported" as const,
       text: "The study was limited by the small sample size.",
