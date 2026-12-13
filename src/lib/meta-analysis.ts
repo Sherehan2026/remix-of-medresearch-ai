@@ -38,6 +38,16 @@ export function emptyVerifiedRow(pmid: string): VerifiedRow {
   return { pmid, outcome: "", definition: "", units: "", population: "", intervention: "", comparator: "", followUp: "", design: "", sourceUrl: "", sourceLocation: "", sourceQuote: "", verified: false, independent: false, compatible: false, provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "", meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "" };
 }
 
+export function sanitizeImportedRow(row: VerifiedRow): VerifiedRow {
+  return {
+    ...row,
+    provenance: "imported",
+    verified: false,
+    independent: false,
+    compatible: false,
+  };
+}
+
 export function updateVerifiedRow(row: VerifiedRow, key: Exclude<keyof VerifiedRow, "provenance">, value: string | boolean): VerifiedRow {
   const isAttestation = key === "verified" || key === "independent" || key === "compatible";
   return {
