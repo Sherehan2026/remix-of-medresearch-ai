@@ -1183,6 +1183,15 @@ describe("Evidence safeguards", () => {
     }
   });
 
+  it("does not treat generic random assignment as proof of human participants", () => {
+    const abstractText = "Rats were randomly assigned to two treatment groups.";
+    const source: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: abstractText }] };
+    const candidate = output();
+    required(candidate.studies[1]).evidenceType = "animal";
+    required(candidate.studies[1]).evidenceQuote = abstractText;
+    expect(() => validateEvidenceAnalysis(candidate, [studies[0], source])).not.toThrow();
+  });
+
   it("rejects animal or clinical labels when one excerpt signals both human and animal research", () => {
     const abstractText = "Mice were treated with intervention A, and patients were enrolled to receive intervention B.";
     for (const evidenceType of ["animal", "clinical"] as const) {
