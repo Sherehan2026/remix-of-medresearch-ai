@@ -393,6 +393,19 @@ describe("Evidence safeguards", () => {
     const bad = output(); Object.assign(required(bad.studies[0]), { numericalResults: "Cell study" });
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
+  it("does not classify a descriptive mean age as a numerical study result", () => {
+    const source = {
+      ...studies[1],
+      abstract: [{ label: "Results", text: "The mean age of participants was 45 years." }],
+    };
+    const selected: [EvidenceStudy, EvidenceStudy] = [studies[0], source];
+    const candidate = output();
+    const record = required(candidate.studies[1]);
+    record.evidenceType = "unclear";
+    record.evidenceQuote = required(source.abstract[0]).text;
+    record.numericalResults = required(source.abstract[0]).text;
+    expect(() => validateEvidenceAnalysis(candidate, selected)).toThrow();
+  });
   it("rejects a quotation synthetically joined across separate source fields", () => {
     const splitSource: EvidenceStudy = {
       ...studies[0],
