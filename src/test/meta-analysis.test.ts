@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftSchema, emptyVerifiedRow, importSchema, sanitizeImportedRow, draftSnapshotMatches, isDraftRowCountSupported, findImportConflicts, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
+import { draftSchema, emptyVerifiedRow, importSchema, MAX_IMPORT_FILE_BYTES, sanitizeImportedRow, draftSnapshotMatches, isDraftRowCountSupported, findImportConflicts, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
@@ -280,6 +280,9 @@ describe("Verified inverse-variance pooling", () => {
     expect(importSchema.safeParse({ version: 1, rows: duplicateRows }).success).toBe(false);
     expect(draftSchema.safeParse({ version: 1, rows: duplicateRows }).success).toBe(false);
     expect(importSchema.safeParse({ version: 1, rows: [row("unique-a", {}), row("unique-b", {})] }).success).toBe(true);
+  });
+  it("sets an import file limit large enough for retained draft exports", () => {
+    expect(MAX_IMPORT_FILE_BYTES).toBe(2_000_000);
   });
   it("enforces the local draft row limit without silently truncating saved data", () => {
     expect(isDraftRowCountSupported(0)).toBe(true);
