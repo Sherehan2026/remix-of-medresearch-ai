@@ -698,6 +698,28 @@ describe("Evidence safeguards", () => {
     }
   });
 
+  it("does not mistake a nearby sample count for an effect estimate", () => {
+    const cases = [
+      { sentence: "The adjusted mean difference was observed among 120 patients.", accepted: false },
+      { sentence: "The adjusted mean difference was -2.4 points.", accepted: true },
+      { sentence: "The odds ratio = 1.2.", accepted: true },
+    ] as const;
+    for (const { sentence, accepted } of cases) {
+      const source = { ...studies[1], abstract: [{ label: "Results", text: sentence }] };
+      const selected: [EvidenceStudy, EvidenceStudy] = [studies[0], source];
+      const candidate = output();
+      const record = required(candidate.studies[1]);
+      record.evidenceType = "unclear";
+      record.evidenceQuote = sentence;
+      record.effectEstimates = sentence;
+      if (accepted) {
+        expect(validateEvidenceAnalysis(candidate, selected).studies[1]?.effectEstimates).toBe(sentence);
+      } else {
+        expect(() => validateEvidenceAnalysis(candidate, selected), sentence).toThrow();
+      }
+    }
+  });
+
   it("rejects zero-based confidence-interval claims for ratio measures", () => {
     const ratioStudy = {
       ...studies[1],
