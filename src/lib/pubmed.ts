@@ -268,6 +268,7 @@ export function verifiedStudyPrimarySourceUrl(study: Study | undefined): string 
 }
 
 export function studyIdentifierLabel(study: Study): string {
+  if (study.identityStatus === "unresolved") return `Unresolved source ID: ${study.pmid}`;
   return /^[1-9]\d*$/.test(study.pmid) ? `PMID ${study.pmid}` : study.pmid;
 }
 
