@@ -395,6 +395,10 @@ describe("Saved PubMed records", () => {
       year: "2099",
       doi: "10.1000/disputed",
       metadataConflicts: conflicts,
+      sourceReferences: [
+        { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
+        { provider: "Crossref", identifierType: "doi", identifier: "10.1000/disputed", recordUrl: "https://api.crossref.org/works/10.1000/disputed" },
+      ],
     };
 
     await toggleSaved(conflicted);
@@ -412,7 +416,8 @@ describe("Saved PubMed records", () => {
     });
 
     expect(restored.metadataConflicts).toEqual(conflicts);
-    expect(restored.sourceReferences?.some((reference) => reference.identifierType === "doi")).toBe(false);
+    expect(restored.sourceReferences?.some((reference) => reference.identifierType === "doi") ?? false).toBe(false);
+    expect(restored.sourceReferences?.some((reference) => reference.identifierType === "pmid" && reference.identifier === "123456")).toBe(true);
 
     expect(toRis([restored])).not.toMatch(/(?:TI|AU|JO|PY|DO)\s{2}-/);
     expect(toBibTeX([restored])).not.toMatch(/(?:title|author|journal|year|doi) =/);
