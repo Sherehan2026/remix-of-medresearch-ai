@@ -714,6 +714,26 @@ describe("Saved PubMed records", () => {
     });
   });
 
+  it("withholds conflicted bibliographic values from the study card", () => {
+    const conflicted: Study = {
+      ...study,
+      title: "Disputed study title",
+      authors: ["Disputed Author AB"],
+      journal: "Disputed Journal",
+      journalFull: "Disputed Journal Full Name",
+      year: "2099",
+      doi: "10.1000/disputed",
+      metadataConflicts: ["title", "authors", "journal", "journalFull", "year", "doi"],
+    };
+    render(<StudyCard s={conflicted} />);
+    expect(screen.getByText("Title withheld — source records disagree")).toBeInTheDocument();
+    expect(screen.queryByText("Disputed study title")).not.toBeInTheDocument();
+    expect(screen.queryByText("Disputed Author AB")).not.toBeInTheDocument();
+    expect(screen.queryByText("Disputed Journal Full Name")).not.toBeInTheDocument();
+    expect(screen.queryByText("2099")).not.toBeInTheDocument();
+    expect(screen.queryByText("DOI: 10.1000/disputed")).not.toBeInTheDocument();
+    expect(screen.getByText(/Conflicting fields are withheld from display and citation exports/)).toBeInTheDocument();
+  });
   it("saves a DOI-only non-PubMed record without replacing its stable source identifier", async () => {
     const crossrefStudy: Study = {
       ...study,
