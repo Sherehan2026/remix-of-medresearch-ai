@@ -215,8 +215,6 @@ function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: str
     // Descriptive age statistics characterize the sample; they are not an outcome by default.
     return false;
   }
-    return false;
-  }
   if (field === "pValues") {
     const matches = [...text.matchAll(/\bp(?:[ -]?value)?\s*(?:(?:was|is|of)\s*)?[=:]?\s*([<=>≤≥]?)\s*([-+−]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:e[-+]?\d+)?)/gi)];
     if (matches.length === 0) return false;
