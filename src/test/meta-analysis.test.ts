@@ -226,7 +226,7 @@ describe("Verified inverse-variance pooling", () => {
     expect(merged.find((item) => item.pmid === "current-study")?.outcome).toBe("Current edit");
   });
   it("allows a saved draft to retain more than the four currently selected studies", () => {
-    const fiveRows = Array.from({ length: 5 }, (_, index) => row(`draft-${index + 1}`));
+    const fiveRows = Array.from({ length: 5 }, (_, index) => row(`draft-${index + 1}`, {}));
     expect(draftSchema.safeParse({ version: 1, rows: fiveRows }).success).toBe(true);
     expect(importSchema.safeParse({ version: 1, rows: fiveRows }).success).toBe(false);
   });
