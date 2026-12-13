@@ -109,11 +109,11 @@ describe("search provider availability", () => {
     expect(areAllSearchProvidersUnavailable(healthy)).toBe(false);
   });
   it("flags partial retrieval even when the provider has zero accepted records", () => {
-    expect(hasPartialSearchProvider({
+    expect(hasIncompleteSearchProvider({
       pubmed: "partial", europePmc: "error", openAlex: "error", crossrefSearch: "error",
     })).toBe(true);
   });
   it("does not flag complete zero-result responses as incomplete", () => {
-    expect(hasPartialSearchProvider(healthy)).toBe(false);
+    expect(hasIncompleteSearchProvider(healthy)).toBe(false);
   });
 });
