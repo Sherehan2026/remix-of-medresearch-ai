@@ -34,9 +34,9 @@ export function toRis(studies: Study[]): string {
       for (const author of study.authors) if (clean(author)) lines.push(`AU  - ${risValue(exportAuthor(author))}`);
     }
     if (study.title && !hasMetadataConflict(study, "title")) lines.push(`TI  - ${risValue(study.title)}`);
-    const journal = !hasMetadataConflict(study, "journalFull") && study.journalFull
-      ? study.journalFull
-      : !hasMetadataConflict(study, "journal") ? study.journal : "";
+    const journal = !hasMetadataConflict(study, "journalFull", "journal")
+      ? study.journalFull || study.journal
+      : "";
     if (journal) lines.push(`JO  - ${risValue(journal)}`);
     if (study.year && !hasMetadataConflict(study, "year")) lines.push(`PY  - ${risValue(study.year)}`);
     if (study.volume && !hasMetadataConflict(study, "volume")) lines.push(`VL  - ${risValue(study.volume)}`);
