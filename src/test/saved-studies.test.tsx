@@ -383,6 +383,40 @@ describe("Saved PubMed records", () => {
     expect(toRis([restored])).toContain("Source record URL: PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/");
   });
 
+  it("round-trips bibliographic conflict flags through save, restore and citation export", async () => {
+    const conflicts: NonNullable<Study["metadataConflicts"]> = ["title", "authors", "journal", "year", "doi"];
+    const conflicted: Study = {
+      ...study,
+      title: "Disputed saved title",
+      authors: ["Disputed Author AB"],
+      journal: "Disputed Journal",
+      journalFull: "Disputed Journal",
+      year: "2099",
+      doi: "10.1000/disputed",
+      metadataConflicts: conflicts,
+    };
+
+    await toggleSaved(conflicted);
+    expect(mockState.rows).toHaveLength(1);
+    const row = mockState.rows[0]!;
+    const restored = decodeStudy({
+      pmid: String(row["pmid"]),
+      title: String(row["title"]),
+      authors: String(row["authors"]),
+      journal: String(row["journal"]),
+      publication_year: String(row["publication_year"]),
+      abstract: String(row["abstract"]),
+      notes: String(row["notes"]),
+      url: typeof row["url"] === "string" ? row["url"] : null,
+    });
+
+    expect(restored.metadataConflicts).toEqual(conflicts);
+    expect(toRis([restored])).not.toMatch(/(?:TI|AU|JO|PY|DO)  -/);
+    expect(toBibTeX([restored])).not.toMatch(/(?:title|author|journal|year|doi) =/);
+    expect(vancouver(restored)).not.toContain("Disputed");
+    expect(vancouver(restored)).not.toContain("2099");
+  });
+
   it("preserves validated provider and abstract provenance in saved study JSON", () => {
     const sourceReferences = [
       { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
