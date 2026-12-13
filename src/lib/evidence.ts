@@ -204,7 +204,7 @@ function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: str
     effectEstimates: /\b(?:mean difference|odds ratio|risk ratio|hazard ratio|relative risk|absolute risk|regression coefficient|effect estimate)\b\s*(?:(?:was|is|of)\s*|[:=]\s*)[-+−]?\d+(?:[.,]\d+)?/i,
     confidenceIntervals: /\b(?:confidence interval|\bci\b)\b[^.;]{0,45}[-+−]?\d+(?:[.,]\d+)?\s*(?:to|–|—|-)\s*[-+−]?\d+(?:[.,]\d+)?/i,
     pValues: /\bp(?:[ -]?value)?\s*(?:(?:was|is|of)\s*)?[<=>≤≥]?\s*(?:\d+(?:[.,]\d+)?|[.,]\d+)/i,
-    reportedLimitations: /\b(?:limitations?\s+(?:included|include|were|was|are|is|such\s+as)|risk\s+of\s+bias\s+(?:was|were|is|remained|remains)|small\s+sample\s+size|short\s+follow[ -]?up|loss\s+to\s+follow[ -]?up|limited\s+follow[ -]?up\s+duration)\b/i,
+    reportedLimitations: /\b(?:limitations?\s+(?:included|include|were|was|are|is|such\s+as)|(?:study|trial|design|analysis|follow[ -]?up|sample\s+size)\s+(?:was|were|is|are)\s+limited\s+by|(?:may|might|could)\s+limit\s+(?:the\s+)?(?:generalizability|generalisability|interpretation|validity)|risk\s+of\s+bias\s+(?:was|were|is|remained|remains))\b/i,
   };
   if (field === "sampleSize" && /\b(?:completed|completers?|withdrew|withdrawn|lost\s+to\s+follow[ -]?up|retained|analysed|analyzed|per[ -]?protocol)\b/i.test(text)) {
     // A sentence mixing enrollment with attrition or analysis counts is ambiguous as a single sample-size value.
