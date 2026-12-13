@@ -40,7 +40,13 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       setScopedStorageKey(null);
       activeStorageKey.current = null;
       setRecords({});
+      setMode("binary");
+      setMeasure("RR");
+      setModel("fixed");
+      setJustification("");
       setResult(null);
+      setResultSignature("");
+      setError("");
       const key = storageKey + "." + (userId ?? "anonymous");
       try {
         const value = localStorage.getItem(key);
