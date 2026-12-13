@@ -654,6 +654,36 @@ describe("Saved PubMed records", () => {
     expect(recovered.doi).toBe("10.1000/second");
   });
 
+  it("does not recover a conflicted DOI from the structured saved study payload URL", () => {
+    const recovered = decodeStudy({
+      pmid: "DOI:10.1000/conflicted",
+      title: "Conflicted DOI payload",
+      authors: null,
+      journal: null,
+      publication_year: null,
+      abstract: null,
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "DOI:10.1000/conflicted",
+        title: "Conflicted DOI payload",
+        authors: [],
+        journal: "",
+        journalFull: "",
+        year: "",
+        volume: "",
+        issue: "",
+        pages: "",
+        doi: "10.1000/conflicted",
+        abstract: [],
+        pubTypes: [],
+        sourceUrl: "https://doi.org/10.1000/conflicted",
+        metadataConflicts: ["doi"],
+      }),
+      url: "https://doi.org/10.1000/conflicted",
+    });
+    expect(recovered.pmid).toBe("");
+    expect(recovered.doi).toBe("");
+  });
+
   it("does not recover a conflicted DOI from a legacy URL when the saved study payload is malformed", () => {
     const recovered = decodeStudy({
       pmid: "DOI:10.1000/conflicted",
