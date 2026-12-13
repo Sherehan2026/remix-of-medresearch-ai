@@ -189,15 +189,15 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
   };
   if (parsed.studies.length !== studies.length || new Set(parsed.studies.map((s) => s.pmid)).size !== studies.length) fail();
   for (const study of parsed.studies) {
-    if (!studiesById.has(study.pmid)) fail();
+    const sourceStudy = studiesById.get(study.pmid);
+    if (!sourceStudy) fail();
     for (const key of Object.keys(studyFields) as (keyof typeof studyFields)[]) {
       const quote = study[key];
-      const sourceStudy = studiesById.get(study.pmid);
-      if (quote !== null && (!sourceStudy || !permittedStudyQuote(sourceStudy, key, quote))) fail();
+      if (quote !== null && !permittedStudyQuote(sourceStudy, key, quote)) fail();
     }
     // Evidence-setting labels must be grounded in abstract text, never inferred from a title alone.
     if (study.evidenceQuote !== null && !isAbstractQuote(study.pmid, study.evidenceQuote)) fail();
-    if (study.evidenceType !== "unclear" && (study.evidenceQuote === null || !sourceStudy || !evidenceTypeSupported(sourceStudy, study.evidenceType, study.evidenceQuote))) fail();
+    if (study.evidenceType !== "unclear" && (study.evidenceQuote === null || !evidenceTypeSupported(sourceStudy, study.evidenceType, study.evidenceQuote))) fail();
   }
   const groups = [
     { items: parsed.agreements, max: 4, needsMultipleStudies: true },
