@@ -527,6 +527,28 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(incorrect, intervalStudies)).toThrow();
   });
 
+  it("rejects contradictory confidence-interval relation claims", () => {
+    const intervalStudy = {
+      ...studies[1],
+      abstract: [{
+        label: "Results",
+        text: "The estimated effect was -0.2 (95% CI -0.8 to 0.4).",
+      }],
+    };
+    const intervalStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], intervalStudy];
+    const base = output();
+    required(base.studies[1]).evidenceQuote = required(intervalStudy.abstract[0]).text;
+    required(base.studies[1]).evidenceType = "unclear";
+    const contradictory = {
+      ...base,
+      clinicalImplications: [{
+        text: "The 95% confidence interval includes zero and excludes zero.",
+        sources: [{ pmid: "456", quote: required(intervalStudy.abstract[0]).text }],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(contradictory, intervalStudies)).toThrow();
+  });
+
   it("recognizes fully written confidence interval labels", () => {
     const intervalStudy = {
       ...studies[1],
