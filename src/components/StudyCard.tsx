@@ -15,9 +15,10 @@ export function StudyCard({ s }: { s: Study }) {
   const authors = conflictedFields.has("authors")
     ? ""
     : s.authors.length > 4 ? `${s.authors.slice(0, 4).join(", ")}, et al.` : s.authors.join(", ");
-  const displayJournal = !conflictedFields.has("journalFull") && s.journalFull
-    ? s.journalFull
-    : !conflictedFields.has("journal") ? s.journal : "";
+  const displayJournal = !conflictedFields.has("journalFull") && !conflictedFields.has("journal")
+    ? s.journalFull || s.journal
+    : "";
+  const displayPubTypes = conflictedFields.has("pubTypes") ? [] : s.pubTypes;
   const abstractSourceUrl = verifiedStudyAbstractSourceUrl(s);
   const originalSourceUrl = verifiedStudyPrimarySourceUrl(s);
   const fieldLabels: Partial<Record<StudyField, string>> = {
@@ -93,7 +94,7 @@ export function StudyCard({ s }: { s: Study }) {
         )
       )}
       <p className="mt-1 text-sm"><span className="italic">{displayJournal}</span>{s.year && !conflictedFields.has("year") && ` · ${s.year}`}</p>
-      {s.pubTypes.length ? s.pubTypes.filter((t) => t !== "Journal Article").slice(0, 3).map((t) => (
+      {displayPubTypes.length ? displayPubTypes.filter((t) => t !== "Journal Article").slice(0, 3).map((t) => (
         <span key={t} className="mr-1 mt-2 inline-block rounded bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{formatPublicationTypeLabel(t)}</span>
       )) : (
         <span className="mr-1 mt-2 inline-block rounded border px-2 py-0.5 text-xs text-muted-foreground">Publication type unclassified</span>
