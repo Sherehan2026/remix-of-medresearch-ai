@@ -202,11 +202,12 @@ function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: str
     return false;
   }
   if (field === "pValues") {
-    const match = text.match(/\bp(?:[ -]?value)?\s*(?:(?:was|is|of)\s*)?[=:]?\s*([<=>≤≥]?)\s*([-+−]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:e[-+]?\d+)?)/i);
-    if (match) {
+    const matches = [...text.matchAll(/\bp(?:[ -]?value)?\s*(?:(?:was|is|of)\s*)?[=:]?\s*([<=>≤≥]?)\s*([-+−]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:e[-+]?\d+)?)/gi)];
+    if (matches.length === 0) return false;
+    for (const match of matches) {
       const operator = match[1]!;
       const value = Number(match[2]!.replace(",", ".").replace("−", "-"));
-      // P-values are probabilities: reject impossible numeric values and impossible strict bounds.
+      // Validate every reported p-value, not just the first one in a multi-result sentence.
       if (!Number.isFinite(value) || value < 0 || value > 1) return false;
       if ((operator === "<" && value <= 0) || (operator === ">" && value >= 1)) return false;
     }
