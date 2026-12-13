@@ -1200,8 +1200,8 @@ describe("publication identity merging", () => {
       {
         ...record("PMCID:PMC7654321", "", "Europe PMC"),
         sourceReferences: [{
-          provider: "Europe PMC",
-          identifierType: "pmcid",
+          provider: "Europe PMC" as const,
+          identifierType: "pmcid" as const,
           identifier: "PMC7654321",
           recordUrl: "https://europepmc.org/article/PMC/PMC7654321",
         }],
