@@ -1120,6 +1120,7 @@ function hasMatchingFieldSource(study: Study, field: StudyField): boolean {
 
 function hasMatchingAbstractSource(study: Study): boolean {
   if (study.identityStatus === "unresolved") return false;
+  if (study.metadataConflicts?.includes("doi") && study.abstractSource?.identifierType === "doi") return false;
   if (!study.abstract.length || !study.abstractSource) return false;
   // Matching labels/IDs alone are not enough: the abstract's own record URL
   // must resolve to the official provider record for the declared identifier.
