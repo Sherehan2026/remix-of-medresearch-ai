@@ -312,6 +312,12 @@ describe("Verified inverse-variance pooling", () => {
     expect(draftSnapshotMatches(null, "saved-v1")).toBe(false);
     expect(draftSnapshotMatches("saved-v1", null)).toBe(false);
   });
+  it("detects scoped draft changes and clear-all storage events", () => {
+    expect(isRelevantDraftStorageEvent("medresearch.extraction.v1.user-1", "medresearch.extraction.v1.user-1")).toBe(true);
+    expect(isRelevantDraftStorageEvent("medresearch.extraction.v1.user-1", null)).toBe(true);
+    expect(isRelevantDraftStorageEvent("medresearch.extraction.v1.user-1", "medresearch.extraction.v1.user-2")).toBe(false);
+    expect(isRelevantDraftStorageEvent(null, null)).toBe(false);
+  });
   it("exports all retained draft rows while refreshing currently visible edits", () => {
     const older = row("older-study", { outcome: "Previously extracted" });
     const current = row("current-study", { outcome: "Old value" });
