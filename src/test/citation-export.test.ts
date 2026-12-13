@@ -159,7 +159,7 @@ describe("citation export", () => {
     expect(ris).not.toContain("api.crossref.org");
     expect(bib).not.toContain("10.9999/conflicted");
     expect(bib).not.toContain("api.crossref.org");
-    expect(ris).toContain("PubMed: PMID:123456");
+    expect(ris).toContain("Source record: PubMed:pmid:123456");
     expect(bib).toContain("PubMed:pmid:123456");
   });
 
