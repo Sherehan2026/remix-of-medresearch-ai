@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyCrossrefWorkMetadata, interleaveStudiesBySource, mapEuropePmcRecord, normalizeCrossrefSearchResponse, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizePubMedSearchResponse, searchStudies, verifiedSourceRecordUrl, verifiedStudyFieldSourceUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, interleaveStudiesBySource, mapEuropePmcRecord, normalizeCrossrefSearchResponse, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizePubMedSearchResponse, searchStudies, studyIdentifierLabel, verifiedSourceRecordUrl, verifiedStudyFieldSourceUrl, type Study } from "@/lib/pubmed";
 
 function study(id: string, source: NonNullable<Study["source"]>): Study {
   return {
@@ -7,6 +7,20 @@ function study(id: string, source: NonNullable<Study["source"]>): Study {
     volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [], source,
   };
 }
+
+describe("study identifier display labels", () => {
+  it("does not present an unresolved numeric source identifier as a verified PMID", () => {
+    const unresolved: Study = {
+      ...study("123456", "OpenAlex"),
+      identityStatus: "unresolved",
+    };
+    expect(studyIdentifierLabel(unresolved)).toBe("Unresolved source ID: 123456");
+  });
+
+  it("labels a resolved numeric PubMed identifier as PMID", () => {
+    expect(studyIdentifierLabel(study("123456", "PubMed"))).toBe("PMID 123456");
+  });
+});
 
 describe("PubMed ESearch response validation", () => {
   it("accepts a valid response and filters malformed PMID values", () => {
