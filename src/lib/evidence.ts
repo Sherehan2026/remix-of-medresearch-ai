@@ -154,7 +154,8 @@ function evidenceTypeSupported(study: EvidenceStudy, type: z.infer<typeof eviden
   const review = /\b(?:(?:this|the)\s+(?:systematic|scoping)\s+review\s+(?:aimed|sought|was|evaluated|examined|assessed|included|identified|synthesized|synthesised)|(?:systematic|scoping)\s+review\s+(?:was\s+)?(?:conducted|performed|undertaken)|we\s+(?:conducted|performed|undertook)\s+(?:a\s+)?(?:systematic|scoping)\s+review|(?:this|the)\s+meta[ -]?analysis\s+(?:aimed|was|evaluated|examined|assessed|included|identified)|meta[ -]?analysis\s+(?:was\s+)?(?:conducted|performed|undertaken)|we\s+(?:conducted|performed)\s+(?:a\s+)?meta[ -]?analysis)\b/.test(text);
   // Conflicting animal and laboratory signals in one excerpt do not establish a single setting.
   // Reject both labels rather than guessing which component defines the study.
-  case "in-vitro": return inVitro && !animal;
+  switch (type) {
+    case "in-vitro": return inVitro && !animal;
     case "animal": return animal && !inVitro;
     case "clinical": return clinical && !inVitro && !animal;
     // A single abstract excerpt containing multiple domain terms does not prove a mixed-design study.
