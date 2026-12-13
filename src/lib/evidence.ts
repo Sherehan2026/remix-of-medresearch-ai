@@ -317,7 +317,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       // Compare positive and negative classifications; substring matching would wrongly
       // treat "not statistically significant" as a positive match.
       const significanceStatus = (value: string): "significant" | "not-significant" | null => {
-        const negative = /\b(?:not statistically significant|not significant|non[ -]?significant)\b/i.test(value);
+        const negative = /\b(?:no\s+(?:statistically\s+)?significant\s+difference|no\s+statistical\s+significance|not statistically significant|not significant|non[ -]?significant|did not reach statistical significance|failed to reach statistical significance)\b/i.test(value);
         const positive = /\bstatistically significant\b/i.test(value);
         if (negative && positive) return null;
         if (negative) return "not-significant";
