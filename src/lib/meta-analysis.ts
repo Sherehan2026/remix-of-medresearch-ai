@@ -29,12 +29,21 @@ export const analysisSettingsSchema = z.object({ mode: z.enum(["binary", "contin
     });
   }
 });
-export const importSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).min(1).max(4), analysis: analysisSettingsSchema.optional() }).strict();
+function addUniquePmidValidation<T extends { rows: { pmid: string }[] }>(schema: z.ZodType<T>) {
+  return schema.superRefine((payload, ctx) => {
+    const seen = new Set<string>();
+    payload.rows.forEach((row, index) => {
+      if (seen.has(row.pmid)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["rows", index, "pmid"], message: "Each study identifier must be unique within the file." });
+      seen.add(row.pmid);
+    });
+  });
+}
+export const importSchema = addUniquePmidValidation(z.object({ version: z.literal(1), rows: z.array(rowSchema).min(1).max(4), analysis: analysisSettingsSchema.optional() }).strict());
 export const MAX_DRAFT_ROWS = 1000;
 export function isDraftRowCountSupported(count: number): boolean {
   return Number.isInteger(count) && count >= 0 && count <= MAX_DRAFT_ROWS;
 }
-export const draftSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).max(MAX_DRAFT_ROWS), analysis: analysisSettingsSchema.optional() }).strict();
+export const draftSchema = addUniquePmidValidation(z.object({ version: z.literal(1), rows: z.array(rowSchema).max(MAX_DRAFT_ROWS), analysis: analysisSettingsSchema.optional() }).strict());
 export function draftSnapshotMatches(currentValue: string | null, savedSnapshot: string | null): boolean {
   return currentValue === savedSnapshot;
 }
