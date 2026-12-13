@@ -201,7 +201,7 @@ function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: str
     comparator: /\b(?:comparator\s+(?:group|arm)|control\s+(?:group|arm)|placebo\s+(?:group|arm)|received\s+placebo|assigned\s+to\s+placebo|usual\s+care|standard\s+care|compared\s+with|compared\s+to|versus|\bvs\.?\b)\b/i,
     outcomes: /\b(?:primary\s+outcome|secondary\s+outcome|primary\s+endpoint|secondary\s+endpoint|outcomes?\s+(?:were|was)\s+(?:measured|assessed|evaluated|defined)|outcomes?\s+included|endpoint\s+(?:was|were|included)|measured\s+(?:the\s+)?(?:primary|secondary)\s+outcome)\b/i,
     numericalResults: /(?:\b(?:mean|median|difference|ratio|risk|rate|odds|hazard|incidence|prevalence|score|percentage|proportion)\b[^.;]{0,45}[-+−]?\d+(?:[.,]\d+)?|[-+−]?\d+(?:[.,]\d+)?[^.;]{0,30}\b(?:points?|percent|%|patients?|participants?|events?|cases?)\b)/i,
-    effectEstimates: /\b(?:mean difference|odds ratio|risk ratio|hazard ratio|relative risk|absolute risk|regression coefficient|effect estimate)\b[^.;]{0,35}[-+−]?\d+(?:[.,]\d+)?/i,
+    effectEstimates: /\b(?:mean difference|odds ratio|risk ratio|hazard ratio|relative risk|absolute risk|regression coefficient|effect estimate)\b\s*(?:(?:was|is|of)\s*|[:=]\s*)[-+−]?\d+(?:[.,]\d+)?/i,
     confidenceIntervals: /\b(?:confidence interval|\bci\b)\b[^.;]{0,45}[-+−]?\d+(?:[.,]\d+)?\s*(?:to|–|—|-)\s*[-+−]?\d+(?:[.,]\d+)?/i,
     pValues: /\bp(?:[ -]?value)?\s*(?:(?:was|is|of)\s*)?[<=>≤≥]?\s*(?:\d+(?:[.,]\d+)?|[.,]\d+)/i,
     reportedLimitations: /\b(?:limitations?\s+(?:included|include|were|was|are|is|such\s+as)|risk\s+of\s+bias\s+(?:was|were|is|remained|remains)|small\s+sample\s+size|short\s+follow[ -]?up|loss\s+to\s+follow[ -]?up|limited\s+follow[ -]?up\s+duration)\b/i,
