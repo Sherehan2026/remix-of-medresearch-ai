@@ -1895,15 +1895,18 @@ function vancouverAuthor(author: string): string {
 }
 
 export function vancouver(s: Study): string {
-  const authors = s.authors.map(vancouverAuthor);
+  const conflicts = new Set(s.metadataConflicts ?? []);
+  const authors = conflicts.has("authors") ? [] : s.authors.map(vancouverAuthor);
   const au = authors.length > 6 ? `${authors.slice(0, 6).join(", ")}, et al.` : authors.join(", ");
-  const title = s.title.replace(/\.$/, "");
-  let src = `${s.journal.replace(/\.$/, "")}. ${s.year}`;
-  if (s.volume) src += `;${s.volume}`;
-  if (s.issue) src += `(${s.issue})`;
-  if (s.pages) src += `:${s.pages}`;
-  const sourceId = /^[1-9]\d*$/.test(s.pmid) ? ` PMID: ${s.pmid}.` : s.pmid ? ` Source ID: ${s.pmid}.` : "";
-  const verifiedDoi = verifiedStudyDoiUrl(s) ? ` doi:${normalizedDoi(s.doi)}.` : "";
-  const identityWarning = s.identityStatus === "unresolved" ? " [IDENTITY UNRESOLVED — VERIFY BEFORE CITATION]" : "";
-  return `${au ? au + ". " : ""}${title}. ${src}.${verifiedDoi}${sourceId}${identityWarning}`;
+  const title = conflicts.has("title") ? "" : s.title.replace(/\.$/, "");
+  const journal = conflicts.has("journal") || conflicts.has("journalFull") ? "" : s.journal.replace(/\.$/, "");
+  const year = conflicts.has("year") ? "" : s.year;
+  let publication = [journal, year].filter(Boolean).join(". ");
+  if (!conflicts.has("volume") && s.volume) publication += `;${s.volume}`;
+  if (!conflicts.has("issue") && s.issue) publication += `(${s.issue})`;
+  if (!conflicts.has("pages") && s.pages) publication += `:${s.pages}`;
+  const sourceId = /^[1-9]\d*$/.test(s.pmid) ? `PMID: ${s.pmid}.` : s.pmid ? `Source ID: ${s.pmid}.` : "";
+  const verifiedDoi = !conflicts.has("doi") && verifiedStudyDoiUrl(s) ? `doi:${normalizedDoi(s.doi)}.` : "";
+  const identityWarning = s.identityStatus === "unresolved" ? "[IDENTITY UNRESOLVED — VERIFY BEFORE CITATION]" : "";
+  return [...(au ? [au + "."] : []), ...(title ? [title + "."] : []), ...(publication ? [publication + "."] : []), verifiedDoi, sourceId, identityWarning].filter(Boolean).join(" ");
 }
