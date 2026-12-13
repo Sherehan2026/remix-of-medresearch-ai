@@ -1157,6 +1157,21 @@ describe("Evidence safeguards", () => {
     }
   });
 
+  it("recognizes singular animal-model and patient study descriptions", () => {
+    const cases = [
+      ["animal", "An animal model was used to evaluate intervention A."],
+      ["animal", "A mouse model was treated with intervention A."],
+      ["clinical", "A patient was enrolled and treated with intervention A."],
+    ] as const;
+    for (const [evidenceType, abstractText] of cases) {
+      const source: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: abstractText }] };
+      const candidate = output();
+      required(candidate.studies[1]).evidenceType = evidenceType;
+      required(candidate.studies[1]).evidenceQuote = abstractText;
+      expect(() => validateEvidenceAnalysis(candidate, [studies[0], source]), abstractText).not.toThrow();
+    }
+  });
+
   it("does not classify incidental animal or cell mentions as performed study designs", () => {
     const cases = [
       ["animal", "Animal models are discussed as a possible future direction."],
