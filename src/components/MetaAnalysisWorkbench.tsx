@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { ForestPlot } from "./ForestPlot";
 import { studyIdentifierLabel, type Study } from "@/lib/pubmed";
-import { emptyVerifiedRow, importSchema, numericFields, poolStudies, poolingIssues, safeSourceUrl, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
+import { emptyVerifiedRow, draftSchema, importSchema, numericFields, poolStudies, poolingIssues, safeSourceUrl, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
 
 const numericLabels: Record<NumericField, string> = { nTreatment: "Intervention N", nControl: "Comparator N", eventsTreatment: "Intervention events", eventsControl: "Comparator events", meanTreatment: "Intervention mean", meanControl: "Comparator mean", sdTreatment: "Intervention SD", sdControl: "Comparator SD", estimate: "Effect estimate", se: "Effect SE", lower: "95% CI lower", upper: "95% CI upper" };
 const contextFields = { outcome: "Outcome name", definition: "Outcome definition / measurement", units: "Measurement units", population: "Population", intervention: "Intervention / exposure", comparator: "Comparator", followUp: "Follow-up / outcome time point", design: "Study design" } as const;
@@ -44,7 +44,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       try {
         const value = localStorage.getItem(key);
         if (value) {
-          const parsed = importSchema.parse(JSON.parse(value));
+          const parsed = draftSchema.parse(JSON.parse(value));
           if (generation !== storageGeneration.current || !alive) return;
           setRecords(Object.fromEntries(parsed.rows.map((r) => [r.pmid, r])));
         }
@@ -93,7 +93,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   }
   function saveDraft() {
     if (!scopedStorageKey || !hydrated || activeStorageKey.current !== scopedStorageKey) { setError("Wait for the active account's extraction draft to load before saving."); return; }
-    try { localStorage.setItem(scopedStorageKey, JSON.stringify({ version: 1, rows })); setError(""); }
+    try { localStorage.setItem(scopedStorageKey, JSON.stringify({ version: 1, rows: Object.values({ ...records, ...Object.fromEntries(rows.map((row) => [row.pmid, row])) }) })); setError(""); }
     catch { setError("Could not save extraction data in this browser. Export the data instead."); }
   }
   async function importRows(file: File | undefined) {
