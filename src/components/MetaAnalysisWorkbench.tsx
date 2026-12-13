@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { ForestPlot } from "./ForestPlot";
 import { studyIdentifierLabel, type Study } from "@/lib/pubmed";
-import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, isDraftRowCountSupported, findImportConflicts, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
+import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, isDraftRowCountSupported, MAX_IMPORT_FILE_BYTES, findImportConflicts, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
 
 const numericLabels: Record<NumericField, string> = { nTreatment: "Intervention N", nControl: "Comparator N", eventsTreatment: "Intervention events", eventsControl: "Comparator events", meanTreatment: "Intervention mean", meanControl: "Comparator mean", sdTreatment: "Intervention SD", sdControl: "Comparator SD", estimate: "Effect estimate", se: "Effect SE", lower: "95% CI lower", upper: "95% CI upper" };
 const contextFields = { outcome: "Outcome name", definition: "Outcome definition / measurement", units: "Measurement units", population: "Population", intervention: "Intervention / exposure", comparator: "Comparator", followUp: "Follow-up / outcome time point", design: "Study design" } as const;
@@ -139,7 +139,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       return;
     }
     try {
-      if (file.size > 200000) throw new Error("Import file is too large; keep it under 200 KB.");
+      if (file.size > MAX_IMPORT_FILE_BYTES) throw new Error("Import file is too large; keep it under 2 MB.");
       const parsed = importSchema.parse(JSON.parse(await file.text()));
       if (activeStorageKey.current !== importStorageKey) throw new Error("The active account changed while the file was being read. Please import it again.");
       if (new Set(parsed.rows.map((r) => r.pmid)).size !== parsed.rows.length) throw new Error("Imported rows must have unique source identifiers.");
