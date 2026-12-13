@@ -204,9 +204,12 @@ function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: str
   if (field === "pValues") {
     const match = text.match(/\bp(?:[ -]?value)?\s*(?:(?:was|is|of)\s*)?[=:]?\s*([<=>≤≥]?)\s*([-+−]?\d+(?:[.,]\d+)?(?:e[-+]?\d+)?)/i);
     if (match) {
+      const operator = match[1]!;
       const value = Number(match[2]!.replace(",", ".").replace("−", "-"));
-      // P-values are probabilities: negative values and values above 1 are invalid.
+      // P-values are probabilities: reject impossible numeric values and impossible strict bounds.
       if (!Number.isFinite(value) || value < 0 || value > 1) return false;
+      if ((operator === "<" && value === 0) || (operator === ">" && value === 1)
+        || (operator === "≤" && value === 0) || (operator === "≥" && value === 1)) return false;
     }
   }
   const signal = signals[field];
