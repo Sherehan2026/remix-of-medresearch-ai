@@ -185,17 +185,17 @@ function permittedStudyQuote(study: EvidenceStudy, field: keyof typeof studyFiel
 function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: string): boolean {
   const text = normalize(quote).toLowerCase();
   const signals: Partial<Record<keyof typeof studyFields, RegExp>> = {
-    sampleSize: /\\b(?:sample size|sample|enrolled|included|recruited|randomi[sz]ed|participants?|patients?|subjects?|n\\s*=)\\b/i,
-    inclusionCriteria: /\\b(?:eligible|eligibility|inclusion|excluded|exclusion|criteria|aged?\\s+\\d+)\\b/i,
-    followUp: /\\b(?:follow[ -]?up|followed|months?|weeks?|days?|years?|duration|period)\\b/i,
-    intervention: /\\b(?:intervention|received|administered|treated|therapy|dose|mg|placebo|exposure)\\b/i,
-    comparator: /\\b(?:comparator|control|placebo|usual care|standard care|compared with|versus|\\bvs\\.?\\b)\\b/i,
-    outcomes: /\\b(?:outcome|endpoint|measure|assessed|evaluated|score|incidence|mortality|response)\\b/i,
-    numericalResults: /[-+−]?\\d+(?:[.,]\\d+)?|\\b(?:increased|decreased|higher|lower|reduced|improved|worsened)\\b/i,
-    effectEstimates: /\\b(?:mean difference|odds ratio|risk ratio|hazard ratio|relative risk|absolute risk|regression coefficient|effect estimate)\\b/i,
-    confidenceIntervals: /\\b(?:confidence interval|\\bci\\b)\\b/i,
-    pValues: /\\bp\\s*(?:value)?\\s*[<=>≤≥]/i,
-    reportedLimitations: /\\b(?:limitation|limited|bias|small sample|short follow[ -]?up|loss to follow[ -]?up)\\b/i,
+    sampleSize: /\b(?:sample size|sample|enrolled|included|recruited|randomi[sz]ed|participants?|patients?|subjects?|n\s*=)\b/i,
+    inclusionCriteria: /\b(?:eligible|eligibility|inclusion|excluded|exclusion|criteria|aged?\s+\d+)\b/i,
+    followUp: /\b(?:follow[ -]?up|followed|months?|weeks?|days?|years?|duration|period)\b/i,
+    intervention: /\b(?:intervention|received|administered|treated|therapy|dose|mg|placebo|exposure)\b/i,
+    comparator: /\b(?:comparator|control|placebo|usual care|standard care|compared with|versus|\bvs\.?\b)\b/i,
+    outcomes: /\b(?:outcome|endpoint|measure|assessed|evaluated|score|incidence|mortality|response)\b/i,
+    numericalResults: /[-+−]?\d+(?:[.,]\d+)?|\b(?:increased|decreased|higher|lower|reduced|improved|worsened)\b/i,
+    effectEstimates: /\b(?:mean difference|odds ratio|risk ratio|hazard ratio|relative risk|absolute risk|regression coefficient|effect estimate)\b/i,
+    confidenceIntervals: /\b(?:confidence interval|\bci\b)\b/i,
+    pValues: /\bp\s*(?:value)?\s*[<=>≤≥]/i,
+    reportedLimitations: /\b(?:limitation|limited|bias|small sample|short follow[ -]?up|loss to follow[ -]?up)\b/i,
   };
   const signal = signals[field];
   return signal ? signal.test(text) : true;
