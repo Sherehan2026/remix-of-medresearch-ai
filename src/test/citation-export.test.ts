@@ -147,7 +147,7 @@ describe("citation export", () => {
   it("does not leak conflicted author, year or title values into the BibTeX entry key", () => {
     const conflicted: Study = { ...study, title: "SecretTitle", authors: ["SecretAuthor AB"], year: "2099", metadataConflicts: ["title", "authors", "year"] };
     const bib = toBibTeX([conflicted]);
-    expect(bib).toMatch(/^@article\\{medresearchndstudy1,/);
+    expect(bib.startsWith("@article{medresearchndstudy1,")).toBe(true);
     expect(bib).not.toContain("SecretTitle");
     expect(bib).not.toContain("SecretAuthor");
     expect(bib).not.toContain("2099");
