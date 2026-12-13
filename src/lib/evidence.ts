@@ -149,9 +149,9 @@ const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
 function evidenceTypeSupported(study: EvidenceStudy, type: z.infer<typeof evidenceAnalysisSchema>["studies"][number]["evidenceType"], quote: string): boolean {
   const text = normalize(quote).toLowerCase();
   const inVitro = /\b(?:in[ -]?vitro|ex[ -]?vivo|cell cultures?|cultured (?:human )?cells?|cell lines?|isolated (?:human )?cells?|tissue cultures?)\b/.test(text);
-  const animal = /\b(?:animal models?|animals?|mice|mouse|rats?|murine|rabbits?|dogs?|pigs?|swine|zebrafish|nonhuman primates?)\b/.test(text);
+  const animal = /\b(?:(?:animal|mouse|mice|rat|rats|murine|rabbit|rabbits|dog|dogs|pig|pigs|swine|zebrafish|nonhuman primates?)\s+(?:models?\s+)?(?:were\s+)?(?:enrolled|assigned|treated|administered|exposed|randomi[sz]ed|observed|studied)|(?:animal models?|mice|mouse|rats?|murine|rabbits?|dogs?|pigs?|swine|zebrafish|nonhuman primates?)\s+(?:study|experiment|model))\b/.test(text);
   const clinical = /\b(?:clinical trial|human participants?\s+(?:were\s+)?(?:enrolled|recruited|randomi[sz]ed|assigned|treated)|human subjects?\s+(?:were\s+)?(?:enrolled|recruited|randomi[sz]ed|assigned|treated)|(?:participants?|patients?|adults?|children|volunteers?|subjects?)\s+(?:were\s+)?(?:enrolled|recruited|randomi[sz]ed|assigned|allocated|received|underwent|treated)|randomi[sz]ed\s+(?:to|into|in)|randomly\s+assigned|enrolled\s+(?:\d+\s+)?(?:patients|participants|adults|children|volunteers|subjects))\b/.test(text);
-  const review = study.pubTypes.some((value) => /\b(?:review|meta[ -]?analysis)\b/i.test(value));
+  const review = /\b(?:systematic review|scoping review|meta[ -]?analysis)\b/.test(text);
   switch (type) {
     case "in-vitro": return inVitro;
     case "animal": return animal;
