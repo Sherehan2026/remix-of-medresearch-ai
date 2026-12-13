@@ -116,4 +116,9 @@ describe("search provider availability", () => {
   it("does not flag complete zero-result responses as incomplete", () => {
     expect(hasIncompleteSearchProvider(healthy)).toBe(false);
   });
+  it("flags provider failures when another provider completed with zero results", () => {
+    expect(hasIncompleteSearchProvider({
+      pubmed: "error", europePmc: "ok", openAlex: "error", crossrefSearch: "error",
+    })).toBe(true);
+  });
 });
