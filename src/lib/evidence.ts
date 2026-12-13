@@ -156,7 +156,9 @@ function evidenceTypeSupported(study: EvidenceStudy, type: z.infer<typeof eviden
     case "in-vitro": return inVitro;
     case "animal": return animal;
     case "clinical": return clinical && !inVitro;
-    case "mixed": return Number(inVitro) + Number(animal) + Number(clinical) >= 2;
+    // A single abstract excerpt containing multiple domain terms does not prove a mixed-design study.
+    // Keep this classification unavailable until distinct study components can be verified independently.
+    case "mixed": return false;
     case "review": return review;
     case "unclear": return true;
   }
