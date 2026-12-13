@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyVerifiedRow, importSchema, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
+import { emptyVerifiedRow, importSchema, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
@@ -233,6 +233,20 @@ describe("Verified inverse-variance pooling", () => {
     expect(edited.verified).toBe(false);
     expect(edited.independent).toBe(false);
     expect(edited.compatible).toBe(false);
+  });
+  it("accepts only HTTPS source URLs without embedded credentials", () => {
+    expect(safeSourceUrl("https://example.org/article")).toBe("https://example.org/article");
+    expect(safeSourceUrl("http://example.org/article")).toBeNull();
+    expect(safeSourceUrl("javascript:alert(1)")).toBeNull();
+    expect(safeSourceUrl("data:text/html,unsafe")).toBeNull();
+    expect(safeSourceUrl("https://user:pass@example.org/article")).toBeNull();
+    expect(safeSourceUrl("not a URL")).toBeNull();
+  });
+  it("rejects unsupported versions, extra keys and non-string numeric fields on import", () => {
+    const valid = row("schema-1", {});
+    expect(importSchema.safeParse({ version: 2, rows: [valid] }).success).toBe(false);
+    expect(importSchema.safeParse({ version: 1, rows: [valid], extra: true }).success).toBe(false);
+    expect(importSchema.safeParse({ version: 1, rows: [{ ...valid, estimate: 0.25 }] }).success).toBe(false);
   });
   it("validates imports and preserves explicit provenance", () => {
     expect(importSchema.safeParse({ version: 1, rows: [row("1", { provenance: "imported" })] }).success).toBe(true);
