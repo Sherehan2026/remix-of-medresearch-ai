@@ -488,19 +488,18 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(unsupported, studies)).toThrow();
   });
 
-  it("accepts an agreement only when the exact complete claim appears in every cited abstract", () => {
-    const shared = "The sample included 20 cultures.";
-    const valid = {
+  it("rejects an agreement claim that is not present verbatim in every cited abstract", () => {
+    const unsupported = {
       ...output(),
       agreements: [{
-        text: shared,
+        text: "The sample included 20 cultures.",
         sources: [
           { pmid: "123", quote: required(studies[0].abstract[0]).text },
-          { pmid: "456", quote: shared },
+          { pmid: "456", quote: required(studies[1].abstract[0]).text },
         ],
       }],
     };
-    expect(() => validateEvidenceAnalysis(valid, studies)).not.toThrow();
+    expect(() => validateEvidenceAnalysis(unsupported, studies)).toThrow();
   });
 
   it("rejects paraphrased agreements even when each attached quotation is authentic", () => {
