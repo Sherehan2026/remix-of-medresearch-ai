@@ -279,6 +279,8 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
             throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed.");
           }
           if (!isAbstractQuote(source.pmid, quote) || normalize(quote).length < 12) fail();
+          // A genuine abstract sentence is not necessarily a limitation; require explicit limitation wording.
+          if (!studyFieldHasRelevantSignal("reportedLimitations", quote)) fail();
           if (normalize(limitation.text) !== normalize(quote)) fail();
         } else if (limitation.kind === "not_reported_in_abstract") {
           // Absence cannot be established reliably by keyword scanning alone:
