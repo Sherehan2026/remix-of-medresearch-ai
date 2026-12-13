@@ -184,8 +184,12 @@ function sanitizeSavedProvenance(study: Study): Study {
     )
   ) as NonNullable<Study["fieldSources"]>;
   const { sourceReferences: _savedReferences, abstractSource: _savedAbstractSource, fieldSources: _savedFieldSources, ...base } = study;
+  const sourceUrl = doiConflicted && /^https?:\/\/(?:dx\.)?doi\.org\//i.test(study.sourceUrl ?? "")
+    ? ""
+    : study.sourceUrl;
   return {
     ...base,
+    sourceUrl,
     doi: hasVerifiedDoi ? study.doi : "",
     ...(sourceReferences.length ? { sourceReferences } : {}),
     ...(abstractSource ? { abstractSource } : {}),
@@ -331,12 +335,13 @@ export async function toggleSaved(study: Study) {
     if (currentAuth.user?.id !== auth.user.id) { void ensureLoaded(); return; }
     cache = cache.filter((item) => item.pmid !== study.pmid);
   } else {
+    const savedStudy = sanitizeSavedProvenance(study);
     const { error } = await supabase.from("saved_studies").insert({
       user_id: auth.user.id, pmid: study.pmid, title: study.title,
       authors: study.authors.join("; "), journal: study.journalFull || study.journal,
       publication_year: study.year, abstract: study.abstract.map((part) => part.text).join("\n\n"),
-      url: study.sourceUrl || (/^\d+$/.test(study.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/` : study.doi && !study.metadataConflicts?.includes("doi") ? `https://doi.org/${encodeURIComponent(study.doi)}` : ""),
-      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(study),
+      url: savedStudy.sourceUrl || (/^\d+$/.test(study.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/` : savedStudy.doi ? `https://doi.org/${encodeURIComponent(savedStudy.doi)}` : ""),
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(savedStudy),
     });
     if (error && error.code === "23505") {
       // Another tab may have saved this same identifier concurrently.
