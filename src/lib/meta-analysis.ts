@@ -70,8 +70,12 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
   if (ratio && estimate <= 0) throw new Error("Ratio estimates must be positive.");
   const y = ratio ? Math.log(estimate) : estimate;
   let se: number;
-  if (row.se.trim()) se = number(row.se, ratio ? "SE of log effect" : "Effect SE");
-  else {
+  if (row.se.trim()) {
+    if (row.lower.trim() || row.upper.trim()) {
+      throw new Error("Enter either the effect SE or both 95% CI bounds, not both.");
+    }
+    se = number(row.se, ratio ? "SE of log effect" : "Effect SE");
+  } else {
     const lo = number(row.lower, "95% CI lower bound"), hi = number(row.upper, "95% CI upper bound");
     if (!(lo < estimate && estimate < hi) || (ratio && lo <= 0)) throw new Error("The 95% CI must surround the estimate and ratio bounds must be positive.");
     const lower = ratio ? Math.log(lo) : lo, upper = ratio ? Math.log(hi) : hi;
