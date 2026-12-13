@@ -833,6 +833,9 @@ describe("Saved PubMed records", () => {
       source: "Crossref",
       sourceUrl: "https://doi.org/10.1000/example",
       metadataSources: ["Crossref"],
+      sourceReferences: [
+        { provider: "Crossref", identifierType: "doi", identifier: "10.1000/example", recordUrl: "https://api.crossref.org/works/10.1000/example" },
+      ],
       title: "Crossref-only reference",
     };
     render(<><StudyCard s={crossrefStudy} /><SavedReadback /></>);
