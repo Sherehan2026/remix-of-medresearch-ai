@@ -1004,7 +1004,7 @@ describe("Evidence safeguards", () => {
   it("requires abstract-specific semantic signals for objective, design, methods, population and findings", () => {
     const source: EvidenceStudy = {
       ...studies[1],
-      abstract: [{ label: "Abstract", text: "This study aimed to evaluate intervention A. This randomized controlled trial enrolled 120 adults with condition X. Data were collected at baseline. The intervention group had a significantly lower mean score at follow-up." }],
+      abstract: [{ label: "Abstract", text: "This study aimed to evaluate intervention A. This randomized controlled trial enrolled 120 adults with condition X. Data were collected at baseline. The dosage increased to 10 mg daily. The intervention group had a significantly lower mean score at follow-up." }],
     };
     const selected: [EvidenceStudy, EvidenceStudy] = [studies[0], source];
     const cases = [
@@ -1013,6 +1013,7 @@ describe("Evidence safeguards", () => {
       ["methods", "The intervention group had a significantly lower mean score at follow-up."],
       ["population", "Data were collected at baseline."],
       ["findings", "Data were collected at baseline."],
+      ["findings", "The dosage increased to 10 mg daily."],
     ] as const;
     for (const [field, quote] of cases) {
       const candidate = output();
