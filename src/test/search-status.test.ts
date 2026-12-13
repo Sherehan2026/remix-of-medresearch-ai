@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areAllSearchProvidersUnavailable, getCrossrefEnrichmentStatus, getSearchProviderStatusLabel, getProviderResponseStatus, hasPartialSearchProvider, providerHasMoreResults, type SearchProviderStatus } from "@/lib/search-status";
+import { areAllSearchProvidersUnavailable, getCrossrefEnrichmentStatus, getSearchProviderStatusLabel, getProviderResponseStatus, hasIncompleteSearchProvider, providerHasMoreResults, type SearchProviderStatus } from "@/lib/search-status";
 
 const healthy: SearchProviderStatus = {
   pubmed: "ok",
@@ -113,7 +113,7 @@ describe("search provider availability", () => {
       pubmed: "partial", europePmc: "error", openAlex: "error", crossrefSearch: "error",
     })).toBe(true);
   });
-  it("does not flag complete zero-result responses as partial", () => {
+  it("does not flag complete zero-result responses as incomplete", () => {
     expect(hasPartialSearchProvider(healthy)).toBe(false);
   });
 });
