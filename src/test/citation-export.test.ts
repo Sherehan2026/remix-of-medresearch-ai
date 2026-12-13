@@ -275,6 +275,8 @@ describe("citation export", () => {
     };
     const ris = toRis([unresolved]);
     const bib = toBibTeX([unresolved]);
+    expect(ris).not.toContain("AN  - PMID:");
+    expect(ris).toContain("ID  - DOI:10.1000/conflicted");
     expect(ris).not.toContain("DO  - 10.1000/conflicted");
     expect(ris).toContain("ID  - DOI:10.1000/conflicted");
     expect(bib).not.toContain("doi = {10.1000/conflicted}");
