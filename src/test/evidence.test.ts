@@ -275,6 +275,35 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(wrongPValue, detailedStudies)).toThrow();
   });
 
+  it("rejects generic time, receipt, control and enrollment sentences in unrelated fields", () => {
+    const abstractText = [
+      "The intervention lasted 12 weeks.",
+      "Participants received a questionnaire.",
+      "The analysis controlled for age.",
+      "The trial enrolled 120 adults.",
+    ].join(" ");
+    const detailedStudy: EvidenceStudy = {
+      ...studies[1],
+      abstract: [{ label: "Methods and results", text: abstractText }],
+    };
+    const detailedStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], detailedStudy];
+    const cases = [
+      ["followUp", "The intervention lasted 12 weeks."],
+      ["intervention", "Participants received a questionnaire."],
+      ["comparator", "The analysis controlled for age."],
+      ["numericalResults", "The trial enrolled 120 adults."],
+    ] as const;
+
+    for (const [field, sentence] of cases) {
+      const candidate = output();
+      const record = required(candidate.studies[1]);
+      record.evidenceType = "unclear";
+      record.evidenceQuote = abstractText;
+      Object.assign(record, { [field]: sentence });
+      expect(() => validateEvidenceAnalysis(candidate, detailedStudies), field).toThrow();
+    }
+  });
+
   it("rejects paraphrased or cross-paragraph study-characteristic details", () => {
     const detailedStudy: EvidenceStudy = {
       ...studies[1],
