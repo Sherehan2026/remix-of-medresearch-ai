@@ -1192,6 +1192,23 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(candidate, [studies[0], source])).not.toThrow();
   });
 
+  it("does not treat randomization alone as proof of a human clinical study", () => {
+    const abstractText = "Participants were randomly assigned to two treatment groups.";
+    const source: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: abstractText }] };
+
+    const unsupported = output();
+    required(unsupported.studies[1]).evidenceType = "clinical";
+    required(unsupported.studies[1]).evidenceQuote = abstractText;
+    expect(() => validateEvidenceAnalysis(unsupported, [studies[0], source])).toThrow();
+
+    const supportedText = "Human participants were randomly assigned to two treatment groups.";
+    const supportedSource: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: supportedText }] };
+    const supported = output();
+    required(supported.studies[1]).evidenceType = "clinical";
+    required(supported.studies[1]).evidenceQuote = supportedText;
+    expect(() => validateEvidenceAnalysis(supported, [studies[0], supportedSource])).not.toThrow();
+  });
+
   it("rejects animal or clinical labels when one excerpt signals both human and animal research", () => {
     const abstractText = "Mice were treated with intervention A, and patients were enrolled to receive intervention B.";
     for (const evidenceType of ["animal", "clinical"] as const) {
