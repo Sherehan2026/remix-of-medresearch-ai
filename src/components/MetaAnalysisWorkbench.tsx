@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { ForestPlot } from "./ForestPlot";
 import { studyIdentifierLabel, type Study } from "@/lib/pubmed";
-import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, isDraftRowCountSupported, MAX_IMPORT_FILE_BYTES, findImportConflicts, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
+import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, isDraftRowCountSupported, MAX_IMPORT_FILE_BYTES, findImportConflicts, prepareImportedRecords, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
 
 const numericLabels: Record<NumericField, string> = { nTreatment: "Intervention N", nControl: "Comparator N", eventsTreatment: "Intervention events", eventsControl: "Comparator events", meanTreatment: "Intervention mean", meanControl: "Comparator mean", sdTreatment: "Intervention SD", sdControl: "Comparator SD", estimate: "Effect estimate", se: "Effect SE", lower: "95% CI lower", upper: "95% CI upper" };
 const contextFields = { outcome: "Outcome name", definition: "Outcome definition / measurement", units: "Measurement units", population: "Population", intervention: "Intervention / exposure", comparator: "Comparator", followUp: "Follow-up / outcome time point", design: "Study design" } as const;
@@ -15,6 +15,7 @@ const storageKey = "medresearch.extraction.v1";
 
 export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Study[]; step: Step; onStep: (step: Step) => void }) {
   const [records, setRecords] = useState<Record<string, VerifiedRow>>({});
+  const recordsRef = useRef<Record<string, VerifiedRow>>({});
   const [hydrated, setHydrated] = useState(false);
   const [scopedStorageKey, setScopedStorageKey] = useState<string | null>(null);
   const storageGeneration = useRef(0);
@@ -43,6 +44,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       activeStorageKey.current = null;
       savedDraftSnapshot.current = null;
       setDraftConflict(false);
+      recordsRef.current = {};
       setRecords({});
       setMode("binary");
       setMeasure("RR");
@@ -104,7 +106,9 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     }
     setError(""); setResult(null);
     const next = updateVerifiedRow(row, key as Exclude<keyof VerifiedRow, "provenance">, value);
-    setRecords((old) => ({ ...old, [row.pmid]: next }));
+    const updated = { ...recordsRef.current, [row.pmid]: next };
+    recordsRef.current = updated;
+    setRecords(updated);
   }
   function exportRows() {
     if (!hydrated || !scopedStorageKey || activeStorageKey.current !== scopedStorageKey) return;
@@ -143,9 +147,10 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       const parsed = importSchema.parse(JSON.parse(await file.text()));
       if (activeStorageKey.current !== importStorageKey) throw new Error("The active account changed while the file was being read. Please import it again.");
       if (new Set(parsed.rows.map((r) => r.pmid)).size !== parsed.rows.length) throw new Error("Imported rows must have unique source identifiers.");
-      const conflicts = findImportConflicts(records, parsed.rows);
-      if (conflicts.length) throw new Error(`Import stopped to protect existing extraction data. These study IDs already contain saved values: ${conflicts.join(", ")}. Export your current work before replacing or clearing those records.`);
-      setRecords((old) => ({ ...old, ...Object.fromEntries(parsed.rows.map((row) => { const imported = sanitizeImportedRow(row); return [imported.pmid, imported]; })) }));
+      const prepared = prepareImportedRecords(recordsRef.current, parsed.rows);
+      if (!prepared.ok) throw new Error(`Import stopped to protect existing extraction data. These study IDs already contain saved values: ${prepared.conflicts.join(", ")}. Export your current work before replacing or clearing those records.`);
+      recordsRef.current = prepared.records;
+      setRecords(prepared.records);
       if (parsed.analysis) { setMode(parsed.analysis.mode); setMeasure(parsed.analysis.measure); setModel(parsed.analysis.model); setJustification(parsed.analysis.justification); }
       setResult(null); setError(""); onStep("data");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not import the evidence data."); }
