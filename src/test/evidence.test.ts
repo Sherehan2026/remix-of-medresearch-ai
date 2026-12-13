@@ -472,6 +472,8 @@ describe("Evidence safeguards", () => {
     for (const sentence of [
       "The p-value was 0.",
       "The p-value was 0.03.",
+      "The p-value was .03.",
+      "The p-value was 0.003.",
       "The p-value was 1.",
       "The p-value was <0.05.",
       "The p-value was >0.01.",
