@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyVerifiedRow, importSchema, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
+import { emptyVerifiedRow, importSchema, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
@@ -215,6 +215,24 @@ describe("Verified inverse-variance pooling", () => {
     expect(importSchema.safeParse({ version: 1, rows: [doi, pmcid] }).success).toBe(true);
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "   " }] }).success).toBe(false);
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "x".repeat(201) }] }).success).toBe(false);
+  });
+  it("preserves imported provenance when recording verification attestations", () => {
+    const imported = row("imported-1", { provenance: "imported" });
+    const verified = updateVerifiedRow(imported, "verified", true);
+    const independent = updateVerifiedRow(verified, "independent", true);
+    const compatible = updateVerifiedRow(independent, "compatible", true);
+    expect(compatible.provenance).toBe("imported");
+    expect(compatible.verified).toBe(true);
+    expect(compatible.independent).toBe(true);
+    expect(compatible.compatible).toBe(true);
+  });
+  it("marks edited imported values as user-entered and clears prior attestations", () => {
+    const imported = row("imported-2", { provenance: "imported", verified: true, independent: true, compatible: true });
+    const edited = updateVerifiedRow(imported, "estimate", "0.42");
+    expect(edited.provenance).toBe("user-entered");
+    expect(edited.verified).toBe(false);
+    expect(edited.independent).toBe(false);
+    expect(edited.compatible).toBe(false);
   });
   it("validates imports and preserves explicit provenance", () => {
     expect(importSchema.safeParse({ version: 1, rows: [row("1", { provenance: "imported" })] }).success).toBe(true);
