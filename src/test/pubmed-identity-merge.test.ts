@@ -1475,6 +1475,34 @@ describe("publication identity merging", () => {
     expect(merged[0]?.fieldSources?.doi).toBeUndefined();
   });
 
+  it("removes DOI resolver and source provenance when a DOI conflict is carried forward", () => {
+    const conflicted = {
+      ...record("123", "", "PubMed"),
+      metadataConflicts: ["doi" as const],
+      sourceReferences: [
+        { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" },
+        { provider: "PubMed" as const, identifierType: "doi" as const, identifier: "10.1000/old", recordUrl: "https://doi.org/10.1000/old" },
+      ],
+      sourceUrl: "https://doi.org/10.1000/old",
+    };
+    const laterEnrichment = {
+      ...record("123", "10.1000/later", "Europe PMC"),
+      sourceReferences: [
+        { provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://europepmc.org/article/MED/123" },
+        { provider: "Europe PMC" as const, identifierType: "doi" as const, identifier: "10.1000/later", recordUrl: "https://doi.org/10.1000/later" },
+      ],
+      sourceUrl: "https://doi.org/10.1000/later",
+    };
+
+    const merged = mergeStudiesByIdentity([conflicted, laterEnrichment]);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.doi).toBe("");
+    expect(merged[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi")).toBe(false);
+    expect(merged[0]?.sourceUrl).not.toMatch(/^https:\/\/doi\.org\//);
+    expect(verifiedStudyDoiUrl(merged[0])).toBe("");
+  });
+
   it("does not use identical or similar titles to merge distinct verified PMIDs", () => {
     const first = { ...record("111", "", "PubMed"), title: "Immediate dentine sealing in indirect restorations" };
     const second = { ...record("222", "", "OpenAlex"), title: "Immediate dentin sealing for indirect restorations" };
