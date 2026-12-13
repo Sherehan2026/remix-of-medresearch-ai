@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftSchema, emptyVerifiedRow, importSchema, sanitizeImportedRow, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
+import { draftSchema, emptyVerifiedRow, importSchema, sanitizeImportedRow, draftSnapshotMatches, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
@@ -268,6 +268,13 @@ describe("Verified inverse-variance pooling", () => {
         analysis: { mode: "estimate", measure, model: "fixed", justification: "" },
       }).success).toBe(true);
     }
+  });
+  it("detects cross-tab draft changes without treating an unchanged snapshot as a conflict", () => {
+    expect(draftSnapshotMatches(null, null)).toBe(true);
+    expect(draftSnapshotMatches("saved-v1", "saved-v1")).toBe(true);
+    expect(draftSnapshotMatches("saved-v2", "saved-v1")).toBe(false);
+    expect(draftSnapshotMatches(null, "saved-v1")).toBe(false);
+    expect(draftSnapshotMatches("saved-v1", null)).toBe(false);
   });
   it("exports all retained draft rows while refreshing currently visible edits", () => {
     const older = row("older-study", { outcome: "Previously extracted" });
