@@ -1325,6 +1325,13 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
     delete target.abstractSource;
   }
   target.sourceReferences = mergeSourceReferences(target.sourceReferences, incoming.sourceReferences);
+  if (conflicts.has("doi")) {
+    // A conflicted DOI must not re-enter through generic provenance or URL
+    // enrichment after the display field itself has been quarantined.
+    target.sourceReferences = target.sourceReferences.filter((reference) => reference.identifierType !== "doi");
+    if (target.abstractSource?.identifierType === "doi") delete target.abstractSource;
+    if (target.sourceUrl && /^https?:\/\/doi\.org\//i.test(target.sourceUrl)) target.sourceUrl = "";
+  }
   if (!hasMatchingAbstractSource(target)) delete target.abstractSource;
   for (const field of Object.keys(target.fieldSources ?? {}) as StudyField[]) {
     if (!hasMatchingFieldSource(target, field)) delete target.fieldSources![field];
