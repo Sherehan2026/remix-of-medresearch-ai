@@ -433,27 +433,13 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(unsupportedAbsence, [studies[0], secondStudy])).toThrow();
   });
 
-  it("keeps AI appraisal distinct and requires a contextual source quotation", () => {
-    const valid = { ...output(), limitations: [{
+  it("fails closed on AI-appraised limitations because quotation presence cannot prove relevance", () => {
+    const appraisal = { ...output(), limitations: [{
       kind: "ai_appraisal" as const,
       text: "Possible design constraint: the small laboratory sample may limit generalizability.",
       sources: [{ pmid: "123", quote: required(studies[0].abstract[0]).text }],
     }] };
-    expect(validateEvidenceAnalysis(valid, studies).limitations[0]?.kind).toBe("ai_appraisal");
-    const falselyReported = { ...valid, limitations: [{ ...valid.limitations[0], text: "The authors reported severe bias." }] };
-    expect(() => validateEvidenceAnalysis(falselyReported, studies)).toThrow();
-
-    const mixedCertainty = { ...valid, limitations: [{
-      ...valid.limitations[0],
-      text: "The small sample may limit generalizability. This proves the intervention is ineffective.",
-    }] };
-    expect(() => validateEvidenceAnalysis(mixedCertainty, studies)).toThrow();
-
-    const hedgedEachSentence = { ...valid, limitations: [{
-      ...valid.limitations[0],
-      text: "The small sample may limit generalizability. This could affect external validity.",
-    }] };
-    expect(() => validateEvidenceAnalysis(hedgedEachSentence, studies)).not.toThrow();
+    expect(() => validateEvidenceAnalysis(appraisal, studies)).toThrow();
   });
 
   it("does not allow limitation categories to alter ordinary interpretation source validation", () => {
