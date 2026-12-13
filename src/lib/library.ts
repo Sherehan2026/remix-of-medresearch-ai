@@ -189,7 +189,7 @@ function sanitizeSavedProvenance(study: Study): Study {
     : study.sourceUrl;
   return {
     ...base,
-    sourceUrl,
+    ...(sourceUrl !== undefined ? { sourceUrl } : {}),
     doi: hasVerifiedDoi ? study.doi : "",
     ...(sourceReferences.length ? { sourceReferences } : {}),
     ...(abstractSource ? { abstractSource } : {}),
