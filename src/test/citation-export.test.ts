@@ -144,6 +144,16 @@ describe("citation export", () => {
     expect(bib).toContain("pmid = {123456}");
   });
 
+  it("omits conflicted metadata from Vancouver citations too", () => {
+    const conflicted: Study = { ...study, metadataConflicts: ["title", "authors", "journal", "year", "volume", "issue", "pages", "doi"] };
+    const citation = vancouver(conflicted);
+    expect(citation).not.toContain("Smith AB");
+    expect(citation).not.toContain("A study on");
+    expect(citation).not.toContain("J Test");
+    expect(citation).not.toContain("2024");
+    expect(citation).not.toContain("10.1000/example");
+    expect(citation).toContain("PMID: 123456");
+  });
   it("returns an empty string for an empty library", () => {
     expect(toRis([])).toBe("");
     expect(toBibTeX([])).toBe("");
