@@ -178,6 +178,26 @@ describe("Evidence safeguards", () => {
     expect(result.publishedEvidence).toBe(false);
     expect(result.kind).toBe("ai-interpretation");
   });
+  it("rejects evidence classifications not supported by explicit source wording", () => {
+    const mislabeledClinical = output();
+    required(mislabeledClinical.studies[1]).evidenceType = "in-vitro";
+    expect(() => validateEvidenceAnalysis(mislabeledClinical, studies)).toThrow();
+
+    const mislabeledCellCulture = output();
+    required(mislabeledCellCulture.studies[0]).evidenceType = "clinical";
+    expect(() => validateEvidenceAnalysis(mislabeledCellCulture, studies)).toThrow();
+  });
+
+  it("does not infer animal or review evidence without explicit source markers", () => {
+    const unsupportedAnimal = output();
+    required(unsupportedAnimal.studies[1]).evidenceType = "animal";
+    expect(() => validateEvidenceAnalysis(unsupportedAnimal, studies)).toThrow();
+
+    const unsupportedReview = output();
+    required(unsupportedReview.studies[1]).evidenceType = "review";
+    expect(() => validateEvidenceAnalysis(unsupportedReview, studies)).toThrow();
+  });
+
   it("preserves missing sample sizes as unavailable and rejects invented numbers in study data", () => {
     const result = validateEvidenceAnalysis(output(), studies);
     expect(required(result.studies[0]).sampleSize).toBeNull();
