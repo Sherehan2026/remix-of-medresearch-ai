@@ -468,6 +468,30 @@ describe("Evidence safeguards", () => {
     }
   });
 
+  it("rejects a valid first p-value when a later reported p-value is impossible", () => {
+    const sentence = "The p-values were 0.03 and 1.4.";
+    const pStudy = { ...studies[1], abstract: [{ label: "Results", text: sentence }] };
+    const pStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], pStudy];
+    const candidate = output();
+    const record = required(candidate.studies[1]);
+    record.evidenceType = "unclear";
+    record.evidenceQuote = sentence;
+    Object.assign(record, { pValues: sentence });
+    expect(() => validateEvidenceAnalysis(candidate, pStudies)).toThrow();
+  });
+
+  it("rejects multiple p-value comparisons when any bound is impossible", () => {
+    const sentence = "The p-values were <0.05 and >1.";
+    const pStudy = { ...studies[1], abstract: [{ label: "Results", text: sentence }] };
+    const pStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], pStudy];
+    const candidate = output();
+    const record = required(candidate.studies[1]);
+    record.evidenceType = "unclear";
+    record.evidenceQuote = sentence;
+    Object.assign(record, { pValues: sentence });
+    expect(() => validateEvidenceAnalysis(candidate, pStudies)).toThrow();
+  });
+
   it("recognizes leading-decimal p-values in the field relevance check", () => {
     const sentence = "The p-value was .03.";
     const pStudy = { ...studies[1], abstract: [{ label: "Results", text: sentence }] };
