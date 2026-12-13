@@ -63,7 +63,7 @@ function SearchPage() {
   // searchStudies already returns the requested page slice; do not paginate it a second time.
   const visibleStudies = data?.studies ?? [];
   const allSourcesUnavailable = Boolean(data && areAllSearchProvidersUnavailable(data.sourceStatus));
-  const hasIncompleteSourceResponse = Boolean(data && hasPartialSearchProvider(data.sourceStatus));
+  const hasIncompleteSourceResponse = Boolean(data && hasIncompleteSearchProvider(data.sourceStatus));
 
   return (
     <div>
@@ -131,7 +131,7 @@ function SearchPage() {
           ) : data.studies.length === 0 && hasIncompleteSourceResponse ? (
             <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-6 text-center">
               <p className="font-medium">The search returned incomplete results.</p>
-              <p className="mt-1 text-sm text-muted-foreground">At least one research provider returned a partial response, and no verifiable study records were available to display. This does not establish that no studies exist. Review the source checks above and try the search again later.</p>
+              <p className="mt-1 text-sm text-muted-foreground">At least one research provider failed or returned a partial response, and no verifiable study records were available to display. This does not establish that no studies exist. Review the source checks above and try the search again later.</p>
             </div>
           ) : data.studies.length === 0 ? (
             <div className="rounded-lg border p-6 text-center">
