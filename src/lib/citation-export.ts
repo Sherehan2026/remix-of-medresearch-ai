@@ -9,6 +9,11 @@ function verifiedStudyUrl(study: Study): string {
   return verifiedStudyPrimarySourceUrl(study);
 }
 
+/** Conflicted metadata must not be exported as if one provider's value were authoritative. */
+function hasMetadataConflict(study: Study, ...fields: Study["metadataConflicts"]): boolean {
+  return fields.some((field) => Boolean(field && study.metadataConflicts?.includes(field)));
+}
+
 function risValue(value: string): string {
   return clean(value).replace(/[\r\n]+/g, " ").replace(/\\/g, "\\\\");
 }
@@ -25,13 +30,18 @@ function exportAuthor(value: string): string {
 export function toRis(studies: Study[]): string {
   return studies.map((study) => {
     const lines = ["TY  - JOUR"];
-    for (const author of study.authors) if (clean(author)) lines.push(`AU  - ${risValue(exportAuthor(author))}`);
-    if (study.title) lines.push(`TI  - ${risValue(study.title)}`);
-    if (study.journalFull || study.journal) lines.push(`JO  - ${risValue(study.journalFull || study.journal)}`);
-    if (study.year) lines.push(`PY  - ${risValue(study.year)}`);
-    if (study.volume) lines.push(`VL  - ${risValue(study.volume)}`);
-    if (study.issue) lines.push(`IS  - ${risValue(study.issue)}`);
-    if (study.pages) {
+    if (!hasMetadataConflict(study, "authors")) {
+      for (const author of study.authors) if (clean(author)) lines.push(`AU  - ${risValue(exportAuthor(author))}`);
+    }
+    if (study.title && !hasMetadataConflict(study, "title")) lines.push(`TI  - ${risValue(study.title)}`);
+    const journal = !hasMetadataConflict(study, "journalFull") && study.journalFull
+      ? study.journalFull
+      : !hasMetadataConflict(study, "journal") ? study.journal : "";
+    if (journal) lines.push(`JO  - ${risValue(journal)}`);
+    if (study.year && !hasMetadataConflict(study, "year")) lines.push(`PY  - ${risValue(study.year)}`);
+    if (study.volume && !hasMetadataConflict(study, "volume")) lines.push(`VL  - ${risValue(study.volume)}`);
+    if (study.issue && !hasMetadataConflict(study, "issue")) lines.push(`IS  - ${risValue(study.issue)}`);
+    if (study.pages && !hasMetadataConflict(study, "pages")) {
       // RIS uses separate start/end page fields for ranged pagination.
       const pageRange = clean(study.pages).match(/^(.+?)\s*[-–—]\s*(.+)$/);
       if (pageRange) {
@@ -42,7 +52,7 @@ export function toRis(studies: Study[]): string {
       }
     }
     // Never export a DOI from a record whose identity is explicitly unresolved.
-    if (verifiedStudyDoiUrl(study)) lines.push(`DO  - ${risValue(study.doi)}`);
+    if (!hasMetadataConflict(study, "doi") && verifiedStudyDoiUrl(study)) lines.push(`DO  - ${risValue(study.doi)}`);
     if (/^\d+$/.test(study.pmid)) lines.push(`AN  - PMID: ${study.pmid}`);
     else if (study.pmid) lines.push(`ID  - ${risValue(study.pmid)}`);
     const studyUrl = verifiedStudyUrl(study);
@@ -86,14 +96,17 @@ function bibtexKey(study: Study, index: number): string {
 export function toBibTeX(studies: Study[]): string {
   return studies.map((study, index) => {
     const fields: Array<[string, string]> = [];
-    if (study.title) fields.push(["title", study.title]);
-    if (study.authors.length) fields.push(["author", study.authors.map(exportAuthor).join(" and ")]);
-    if (study.journalFull || study.journal) fields.push(["journal", study.journalFull || study.journal]);
-    if (study.year) fields.push(["year", study.year]);
-    if (study.volume) fields.push(["volume", study.volume]);
-    if (study.issue) fields.push(["number", study.issue]);
-    if (study.pages) fields.push(["pages", study.pages]);
-    if (verifiedStudyDoiUrl(study)) fields.push(["doi", study.doi]);
+    if (study.title && !hasMetadataConflict(study, "title")) fields.push(["title", study.title]);
+    if (study.authors.length && !hasMetadataConflict(study, "authors")) fields.push(["author", study.authors.map(exportAuthor).join(" and ")]);
+    const journal = !hasMetadataConflict(study, "journalFull") && study.journalFull
+      ? study.journalFull
+      : !hasMetadataConflict(study, "journal") ? study.journal : "";
+    if (journal) fields.push(["journal", journal]);
+    if (study.year && !hasMetadataConflict(study, "year")) fields.push(["year", study.year]);
+    if (study.volume && !hasMetadataConflict(study, "volume")) fields.push(["volume", study.volume]);
+    if (study.issue && !hasMetadataConflict(study, "issue")) fields.push(["number", study.issue]);
+    if (study.pages && !hasMetadataConflict(study, "pages")) fields.push(["pages", study.pages]);
+    if (!hasMetadataConflict(study, "doi") && verifiedStudyDoiUrl(study)) fields.push(["doi", study.doi]);
     const studyUrl = verifiedStudyUrl(study);
     if (studyUrl) fields.push(["url", studyUrl]);
     const provenance = (study.sourceReferences ?? [])
