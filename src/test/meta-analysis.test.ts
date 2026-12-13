@@ -269,6 +269,12 @@ describe("Verified inverse-variance pooling", () => {
       }).success).toBe(true);
     }
   });
+  it("rejects duplicate study identifiers in imports and stored drafts", () => {
+    const duplicateRows = [row("duplicate-pmid", {}), row("duplicate-pmid", { outcome: "Conflicting duplicate" })];
+    expect(importSchema.safeParse({ version: 1, rows: duplicateRows }).success).toBe(false);
+    expect(draftSchema.safeParse({ version: 1, rows: duplicateRows }).success).toBe(false);
+    expect(importSchema.safeParse({ version: 1, rows: [row("unique-a", {}), row("unique-b", {})] }).success).toBe(true);
+  });
   it("enforces the local draft row limit without silently truncating saved data", () => {
     expect(isDraftRowCountSupported(0)).toBe(true);
     expect(isDraftRowCountSupported(1000)).toBe(true);
