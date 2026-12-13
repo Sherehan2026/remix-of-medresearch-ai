@@ -216,6 +216,14 @@ describe("Verified inverse-variance pooling", () => {
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "   " }] }).success).toBe(false);
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "x".repeat(201) }] }).success).toBe(false);
   });
+  it("validates and preserves analysis settings in saved drafts and portable exports", () => {
+    const analysis = { mode: "continuous", measure: "SMD", model: "random", justification: "Prespecified clinical and methodological rationale" };
+    const payload = { version: 1, analysis, rows: [row("settings-1", {})] };
+    expect(draftSchema.safeParse(payload).success).toBe(true);
+    expect(importSchema.safeParse(payload).success).toBe(true);
+    expect(draftSchema.safeParse({ ...payload, analysis: { ...analysis, model: "unsupported" } }).success).toBe(false);
+    expect(draftSchema.safeParse({ version: 1, rows: payload.rows }).success).toBe(true);
+  });
   it("exports all retained draft rows while refreshing currently visible edits", () => {
     const older = row("older-study", { outcome: "Previously extracted" });
     const current = row("current-study", { outcome: "Old value" });
