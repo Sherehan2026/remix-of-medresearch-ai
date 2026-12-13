@@ -254,7 +254,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       const claimSentences = normalize(item.text).split(/(?<=[.!?])\s+/).filter(Boolean);
       if (group.items === parsed.disagreements) fail();
       if (group.items === parsed.agreements && claimSentences.some((sentence) =>
-        interpretation.sources.some((source) => !isAbstractQuote(source.pmid, sentence))
+        interpretation.sources.some((source) => !normalize(source.quote).includes(sentence))
       )) fail();
       // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
       // Preserve numeric meaning when checking interpretation claims. In particular,
@@ -287,7 +287,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       // The sole derived exception is the narrowly validated confidence-interval
       // relation below; no free-form qualitative paraphrase is treated as verified.
       if (group.items === parsed.clinicalImplications && claimSentences.some((sentence) =>
-        !interpretation.sources.some((source) => isAbstractQuote(source.pmid, sentence)) &&
+        !interpretation.sources.some((source) => normalize(source.quote).includes(sentence)) &&
         !(intervalClaim && claimSentences.length === 1 && sentence === normalize(item.text))
       )) fail();
       if (intervalClaim) {
