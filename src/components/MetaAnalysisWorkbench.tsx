@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { ForestPlot } from "./ForestPlot";
 import { studyIdentifierLabel, type Study } from "@/lib/pubmed";
-import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, isDraftRowCountSupported, MAX_IMPORT_FILE_BYTES, findImportConflicts, prepareImportedRecords, recordsFromDraftRows, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
+import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, isRelevantDraftStorageEvent, isDraftRowCountSupported, MAX_IMPORT_FILE_BYTES, findImportConflicts, prepareImportedRecords, recordsFromDraftRows, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
 
 const numericLabels: Record<NumericField, string> = { nTreatment: "Intervention N", nControl: "Comparator N", eventsTreatment: "Intervention events", eventsControl: "Comparator events", meanTreatment: "Intervention mean", meanControl: "Comparator mean", sdTreatment: "Intervention SD", sdControl: "Comparator SD", estimate: "Effect estimate", se: "Effect SE", lower: "95% CI lower", upper: "95% CI upper" };
 const contextFields = { outcome: "Outcome name", definition: "Outcome definition / measurement", units: "Measurement units", population: "Population", intervention: "Intervention / exposure", comparator: "Comparator", followUp: "Follow-up / outcome time point", design: "Study design" } as const;
@@ -75,7 +75,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       }
     };
     const handleStorage = (event: StorageEvent) => {
-      if (event.storageArea === localStorage && event.key === activeStorageKey.current && event.newValue !== savedDraftSnapshot.current) {
+      if (event.storageArea === localStorage && isRelevantDraftStorageEvent(activeStorageKey.current, event.key) && (event.key === null || event.newValue !== savedDraftSnapshot.current)) {
         setDraftConflict(true);
         setError("This extraction draft was changed in another tab. Export your current work if needed, then reload this page before saving to avoid overwriting newer data.");
       }
