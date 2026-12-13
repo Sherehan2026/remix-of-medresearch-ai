@@ -19,6 +19,15 @@ export const importSchema = z.object({ version: z.literal(1), rows: z.array(rowS
 export function emptyVerifiedRow(pmid: string): VerifiedRow {
   return { pmid, outcome: "", definition: "", units: "", population: "", intervention: "", comparator: "", followUp: "", design: "", sourceUrl: "", sourceLocation: "", sourceQuote: "", verified: false, independent: false, compatible: false, provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "", meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "" };
 }
+
+export function updateVerifiedRow(row: VerifiedRow, key: Exclude<keyof VerifiedRow, "provenance">, value: string | boolean): VerifiedRow {
+  const isAttestation = key === "verified" || key === "independent" || key === "compatible";
+  return {
+    ...row,
+    [key]: value,
+    ...(isAttestation ? {} : { verified: false, independent: false, compatible: false, provenance: "user-entered" as const }),
+  };
+}
 export function safeSourceUrl(value: string): string | null {
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password ? url.href : null; } catch { return null; }
 }
