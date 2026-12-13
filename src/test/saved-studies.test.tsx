@@ -395,6 +395,7 @@ describe("Saved PubMed records", () => {
       year: "2099",
       doi: "10.1000/disputed",
       metadataConflicts: conflicts,
+      sourceUrl: "https://doi.org/10.1000/disputed",
       sourceReferences: [
         { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
         { provider: "Crossref", identifierType: "doi", identifier: "10.1000/disputed", recordUrl: "https://api.crossref.org/works/10.1000/disputed" },
@@ -404,6 +405,8 @@ describe("Saved PubMed records", () => {
     await toggleSaved(conflicted);
     expect(mockState.rows).toHaveLength(1);
     const row = mockState.rows[0]!;
+    expect(row["url"]).toBe("https://pubmed.ncbi.nlm.nih.gov/123456/");
+    expect(String(row["notes"])).not.toContain("https://doi.org/10.1000/disputed");
     const restored = decodeStudy({
       pmid: String(row["pmid"]),
       title: String(row["title"]),
@@ -416,6 +419,7 @@ describe("Saved PubMed records", () => {
     });
 
     expect(restored.metadataConflicts).toEqual(conflicts);
+    expect(restored.sourceUrl).toBe("https://pubmed.ncbi.nlm.nih.gov/123456/");
     expect(restored.sourceReferences?.some((reference) => reference.identifierType === "doi") ?? false).toBe(false);
     expect(restored.sourceReferences?.some((reference) => reference.identifierType === "pmid" && reference.identifier === "123456")).toBe(true);
 
