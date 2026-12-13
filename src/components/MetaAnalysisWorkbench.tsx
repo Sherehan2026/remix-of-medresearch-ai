@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { ForestPlot } from "./ForestPlot";
 import { studyIdentifierLabel, type Study } from "@/lib/pubmed";
-import { emptyVerifiedRow, draftSchema, importSchema, numericFields, poolStudies, poolingIssues, safeSourceUrl, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
+import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, safeSourceUrl, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
 
 const numericLabels: Record<NumericField, string> = { nTreatment: "Intervention N", nControl: "Comparator N", eventsTreatment: "Intervention events", eventsControl: "Comparator events", meanTreatment: "Intervention mean", meanControl: "Comparator mean", sdTreatment: "Intervention SD", sdControl: "Comparator SD", estimate: "Effect estimate", se: "Effect SE", lower: "95% CI lower", upper: "95% CI upper" };
 const contextFields = { outcome: "Outcome name", definition: "Outcome definition / measurement", units: "Measurement units", population: "Population", intervention: "Intervention / exposure", comparator: "Comparator", followUp: "Follow-up / outcome time point", design: "Study design" } as const;
@@ -28,6 +28,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   const [error, setError] = useState("");
   const fileInput = useRef<HTMLInputElement | null>(null);
   const rows = studies.map((s) => records[s.pmid] ?? emptyVerifiedRow(s.pmid));
+  const allDraftRows = mergeDraftRows(records, rows);
   const signature = JSON.stringify(rows);
   const calculationSignature = JSON.stringify([signature, mode, measure, model, justification]);
   useEffect(() => {
@@ -88,12 +89,12 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   }
   function exportRows() {
     if (!hydrated || !scopedStorageKey || activeStorageKey.current !== scopedStorageKey) return;
-    const blob = new Blob([JSON.stringify({ version: 1, rows }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ version: 1, rows: allDraftRows }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = "medresearch-evidence-data.json"; a.click(); URL.revokeObjectURL(url);
   }
   function saveDraft() {
     if (!scopedStorageKey || !hydrated || activeStorageKey.current !== scopedStorageKey) { setError("Wait for the active account's extraction draft to load before saving."); return; }
-    try { localStorage.setItem(scopedStorageKey, JSON.stringify({ version: 1, rows: Object.values({ ...records, ...Object.fromEntries(rows.map((row) => [row.pmid, row])) }) })); setError(""); }
+    try { localStorage.setItem(scopedStorageKey, JSON.stringify({ version: 1, rows: allDraftRows })); setError(""); }
     catch { setError("Could not save extraction data in this browser. Export the data instead."); }
   }
   async function importRows(file: File | undefined) {
