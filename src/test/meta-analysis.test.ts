@@ -98,6 +98,16 @@ describe("Verified inverse-variance pooling", () => {
     expect(() => studyEffect(row("1", {}), "estimate", "MD")).toThrow("missing");
     expect(() => studyEffect(row("1", { estimate: "1", se: "0" }), "estimate", "MD")).toThrow();
   });
+  it("blocks pooling when population or follow-up time point differs", () => {
+    for (const [field, value] of [["population", "Children"], ["followUp", "24 weeks"]] as const) {
+      const rows = [
+        row("context-1", { estimate: "1", se: "0.2" }),
+        row("context-2", { estimate: "1.2", se: "0.3", [field]: value }),
+      ];
+      expect(poolingIssues(rows, "estimate", "MD", true).join(" ")).toContain(`Harmonize ${field}`);
+      expect(() => poolStudies(rows, "estimate", "MD", "fixed", "Context mismatch fixture")).toThrow(`Harmonize ${field}`);
+    }
+  });
   it("blocks reported mean-difference pooling across different measurement units", () => {
     const rows = [
       row("estimate-mm", { units: "mm", estimate: "2", se: "0.4" }),
