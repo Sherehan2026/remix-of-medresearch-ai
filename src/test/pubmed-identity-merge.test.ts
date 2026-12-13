@@ -505,6 +505,12 @@ function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "
   };
 }
 
+function permutations<T>(items: T[]): T[][] {
+  if (items.length <= 1) return [items];
+  return items.flatMap((item, index) =>
+    permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]),
+  );
+}
 
 describe("provider record URL validation", () => {
   it("accepts HTTPS links on the provider's official record domains", () => {
@@ -1171,23 +1177,31 @@ describe("publication identity merging", () => {
     expect(merged.find((study) => study.pmid === "123456")?.metadataSources).not.toContain("Europe PMC");
   });
 
-  it("does not merge distinct verified PMIDs that share a PMCID alias", () => {
+  it("keeps distinct verified PMIDs isolated from a shared PMCID alias in every source order", () => {
     const reference = (pmcid: string) => ({
       provider: "OpenAlex" as const,
       identifierType: "pmcid" as const,
       identifier: pmcid,
       recordUrl: "https://europepmc.org/article/PMC/" + pmcid,
     });
-    const merged = mergeStudiesByIdentity([
-      { ...record("123456", "10.1000/first"), sourceReferences: [reference("PMC7654321")] },
-      { ...record("654321", "10.1000/second"), sourceReferences: [reference("PMC7654321")] },
+    const first = record("123456", "10.1000/first");
+    const second = record("654321", "10.1000/second");
+    const records = [
+      { ...first, sourceReferences: [...(first.sourceReferences ?? []), reference("PMC7654321")] },
+      { ...second, sourceReferences: [...(second.sourceReferences ?? []), reference("PMC7654321")] },
       record("PMCID:PMC7654321", "", "Europe PMC"),
-    ]);
-    expect(merged.filter((study) => /^[1-9]\d*$/.test(study.pmid))).toHaveLength(2);
-    expect(merged.find((study) => study.pmid === "123456")?.metadataSources).not.toContain("Europe PMC");
-    expect(merged.find((study) => study.pmid === "654321")?.metadataSources).not.toContain("Europe PMC");
-  });
+    ];
 
+    for (const [index, order] of permutations(records).entries()) {
+      const merged = mergeStudiesByIdentity(order);
+      const verifiedPmids = merged.filter((study) => /^[1-9]\d*$/.test(study.pmid));
+      expect(verifiedPmids, "verified PMIDs for permutation " + index).toHaveLength(2);
+      expect(verifiedPmids.map((study) => study.pmid).sort()).toEqual(["123456", "654321"]);
+      expect(verifiedPmids.every((study) => !study.metadataSources.includes("Europe PMC"))).toBe(true);
+      const ambiguousPmcid = merged.find((study) => study.pmid === "PMCID:PMC7654321");
+      expect(ambiguousPmcid?.identityStatus).toBe("unresolved");
+    }
+  });
   it("does not let zero-valued identifiers poison valid DOI alias resolution", () => {
     const doi = "10.1000/shared-valid";
     const merged = mergeStudiesByIdentity([
@@ -1345,18 +1359,22 @@ describe("publication identity merging", () => {
     expect(merged.map((study) => study.pmid).filter((id) => /^\d+$/.test(id)).sort()).toEqual(["111", "222"]);
   });
 
-  it("does not transitively merge two PMID records through a multi-identifier bridge", () => {
-    const merged = mergeStudiesByIdentity([
+  it("does not transitively merge two PMID records through a multi-identifier bridge in any source order", () => {
+    const records = [
       record("111", "", "PubMed"),
       record("222", "", "PubMed"),
       record("DOI:10.1000/shared", "10.1000/shared", "Crossref"),
       record("111", "10.1000/shared", "Europe PMC"),
       record("222", "10.1000/shared", "OpenAlex"),
-    ]);
-    expect(merged).toHaveLength(2);
-    expect(merged.map((study) => study.pmid).sort()).toEqual(["111", "222"]);
-  });
+    ];
 
+    for (const [index, order] of permutations(records).entries()) {
+      const merged = mergeStudiesByIdentity(order);
+      const verifiedPmids = merged.filter((study) => /^[1-9]\d*$/.test(study.pmid));
+      expect(verifiedPmids, "verified PMIDs for permutation " + index).toHaveLength(2);
+      expect(verifiedPmids.map((study) => study.pmid).sort()).toEqual(["111", "222"]);
+    }
+  });
   it("keeps conflicting PMID results stable when source record order changes", () => {
     const first = record("111", "10.1000/order-sensitive", "PubMed");
     const second = record("222", "10.1000/order-sensitive", "OpenAlex");
