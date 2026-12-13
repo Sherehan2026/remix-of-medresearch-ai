@@ -187,9 +187,11 @@ function sanitizeSavedProvenance(study: Study): Study {
   const verifiedIndependentSourceUrl = sourceReferences.find((reference) =>
     reference.identifierType !== "doi" && Boolean(verifiedSourceRecordUrl(reference))
   )?.recordUrl;
-  const sourceUrl = doiConflicted && /^https?:\/\/(?:dx\.)?doi\.org\//i.test(study.sourceUrl ?? "")
-    ? verifiedIndependentSourceUrl ?? ""
-    : study.sourceUrl;
+  const sourceUrl = identityUnresolved
+    ? ""
+    : doiConflicted && /^https?:\/\/(?:dx\.)?doi\.org\//i.test(study.sourceUrl ?? "")
+      ? verifiedIndependentSourceUrl ?? ""
+      : study.sourceUrl;
   return {
     ...base,
     ...(sourceUrl !== undefined ? { sourceUrl } : {}),
