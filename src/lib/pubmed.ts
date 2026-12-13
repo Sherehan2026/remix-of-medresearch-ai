@@ -1732,6 +1732,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       // DOI provenance too, and retain a visible field-level review warning.
       study.metadataConflicts = [...new Set<StudyField>([...(study.metadataConflicts ?? []), "doi"])];
       study.doi = "";
+      if (study.fieldSources) delete study.fieldSources.doi;
       study.sourceReferences = (study.sourceReferences ?? []).filter((reference) =>
         reference.identifierType !== "doi" || !doiValues.has(normalizedDoi(reference.identifier))
       );
