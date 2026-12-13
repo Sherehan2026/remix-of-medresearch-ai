@@ -615,6 +615,36 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(reversed, significanceStudies)).toThrow();
   });
 
+  it("recognizes no statistically significant difference as a negative significance statement", () => {
+    const significanceStudy = {
+      ...studies[1],
+      abstract: [{
+        label: "Results",
+        text: "There was no statistically significant difference between groups (p=0.42).",
+      }],
+    };
+    const selected: [EvidenceStudy, EvidenceStudy] = [studies[0], significanceStudy];
+    const base = output();
+    required(base.studies[1]).evidenceQuote = required(significanceStudy.abstract[0]).text;
+    required(base.studies[1]).evidenceType = "unclear";
+    const accepted = {
+      ...base,
+      clinicalImplications: [{
+        text: "There was no statistically significant difference between groups (p=0.42).",
+        sources: [{ pmid: "456", quote: required(significanceStudy.abstract[0]).text }],
+      }],
+    };
+    expect(validateEvidenceAnalysis(accepted, selected).clinicalImplications).toHaveLength(1);
+    const reversed = {
+      ...accepted,
+      clinicalImplications: [{
+        ...accepted.clinicalImplications[0],
+        text: "There was a statistically significant difference between groups (p=0.42).",
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(reversed, selected)).toThrow();
+  });
+
   it("checks whether a cited confidence interval includes or excludes zero", () => {
     const intervalStudy = {
       ...studies[1],
