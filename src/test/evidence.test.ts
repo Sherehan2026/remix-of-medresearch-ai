@@ -387,15 +387,24 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(unrelatedQuote, studies)).toThrow();
   });
 
-  it("accepts missing abstract information only as an absence statement without a fabricated quotation", () => {
-    const valid = { ...output(), limitations: [{
+  it("fails closed on abstract-absence claims until completeness-aware verification exists", () => {
+    const plausibleAbsence = { ...output(), limitations: [{
       kind: "not_reported_in_abstract" as const,
       text: "The abstract does not report the follow-up duration.",
       sources: [{ pmid: "123" }],
     }] };
-    expect(validateEvidenceAnalysis(valid, studies).limitations[0]?.kind).toBe("not_reported_in_abstract");
-    const misleading = { ...valid, limitations: [{ ...valid.limitations[0], sources: [{ pmid: "123", quote: "The sample included 20 cultures." }] }] };
-    expect(() => validateEvidenceAnalysis(misleading, studies)).toThrow();
+    expect(() => validateEvidenceAnalysis(plausibleAbsence, studies)).toThrow();
+
+    const compactNotation = {
+      ...studies[0],
+      abstract: [{ label: "Methods", text: "A randomized study enrolled N=50 participants." }],
+    };
+    const falseSampleAbsence = { ...output(), limitations: [{
+      kind: "not_reported_in_abstract" as const,
+      text: "The abstract does not report the sample size.",
+      sources: [{ pmid: "123" }],
+    }] };
+    expect(() => validateEvidenceAnalysis(falseSampleAbsence, [compactNotation, studies[1]])).toThrow();
   });
 
   it("rejects absence claims contradicted by the abstract and unknown unverifiable topics", () => {
