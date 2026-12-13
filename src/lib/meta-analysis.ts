@@ -15,7 +15,20 @@ export const rowSchema = z.object({
   sourceUrl: z.string(), sourceLocation: z.string(), sourceQuote: z.string(), verified: z.boolean(), independent: z.boolean(), compatible: z.boolean(), provenance: z.enum(["user-entered", "imported"]),
   nTreatment: z.string(), nControl: z.string(), eventsTreatment: z.string(), eventsControl: z.string(), meanTreatment: z.string(), meanControl: z.string(), sdTreatment: z.string(), sdControl: z.string(), estimate: z.string(), se: z.string(), lower: z.string(), upper: z.string(),
 }).strict();
-export const analysisSettingsSchema = z.object({ mode: z.enum(["binary", "continuous", "estimate"]), measure: z.enum(["RR", "OR", "MD", "SMD"]), model: z.enum(["fixed", "random"]), justification: z.string() }).strict();
+export const analysisSettingsSchema = z.object({ mode: z.enum(["binary", "continuous", "estimate"]), measure: z.enum(["RR", "OR", "MD", "SMD"]), model: z.enum(["fixed", "random"]), justification: z.string() }).strict().superRefine((settings, ctx) => {
+  const compatibleMeasures: Record<DataMode, EffectMeasure[]> = {
+    binary: ["RR", "OR"],
+    continuous: ["MD", "SMD"],
+    estimate: ["RR", "OR", "MD", "SMD"],
+  };
+  if (!compatibleMeasures[settings.mode].includes(settings.measure)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["measure"],
+      message: `Effect measure ${settings.measure} is not compatible with ${settings.mode} input data.`,
+    });
+  }
+});
 export const importSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).min(1).max(4), analysis: analysisSettingsSchema.optional() }).strict();
 export const draftSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).max(1000), analysis: analysisSettingsSchema.optional() }).strict();
 export function mergeDraftRows(records: Record<string, VerifiedRow>, visibleRows: VerifiedRow[]): VerifiedRow[] {
