@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftSchema, emptyVerifiedRow, importSchema, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
+import { draftSchema, emptyVerifiedRow, importSchema, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
@@ -215,6 +215,15 @@ describe("Verified inverse-variance pooling", () => {
     expect(importSchema.safeParse({ version: 1, rows: [doi, pmcid] }).success).toBe(true);
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "   " }] }).success).toBe(false);
     expect(importSchema.safeParse({ version: 1, rows: [{ ...doi, pmid: "x".repeat(201) }] }).success).toBe(false);
+  });
+  it("exports all retained draft rows while refreshing currently visible edits", () => {
+    const older = row("older-study", { outcome: "Previously extracted" });
+    const current = row("current-study", { outcome: "Old value" });
+    const edited = { ...current, outcome: "Current edit" };
+    const merged = mergeDraftRows({ [older.pmid]: older, [current.pmid]: current }, [edited]);
+    expect(merged).toHaveLength(2);
+    expect(merged.find((item) => item.pmid === "older-study")?.outcome).toBe("Previously extracted");
+    expect(merged.find((item) => item.pmid === "current-study")?.outcome).toBe("Current edit");
   });
   it("allows a saved draft to retain more than the four currently selected studies", () => {
     const fiveRows = Array.from({ length: 5 }, (_, index) => row(`draft-${index + 1}`));
