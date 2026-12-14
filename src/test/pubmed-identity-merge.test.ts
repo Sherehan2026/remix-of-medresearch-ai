@@ -1495,7 +1495,7 @@ describe("publication identity merging", () => {
       ...record("123", "10.1000/shared", "PubMed"),
       authors: [],
       year: "",
-      metadataConflicts: ["authors", "year"],
+      metadataConflicts: ["authors" as const, "year" as const],
     };
     const later = {
       ...record("123", "10.1000/shared", "Europe PMC"),
