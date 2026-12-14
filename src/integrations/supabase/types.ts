@@ -21,6 +21,7 @@ export type Database = {
           status: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           feature: string
           message: string
@@ -37,31 +38,32 @@ export type Database = {
       }
       research_projects: {
         Row: {
-          created_at: string | null
+          created_at: string
           description: string | null
           id: string
           query: string | null
           status: string | null
           title: string
-          user_id: string | null
+          user_id: string
         }
+        ComputedFields: never
         Insert: {
-          created_at?: string | null
+          created_at?: string
           description?: string | null
           id?: string
           query?: string | null
           status?: string | null
           title: string
-          user_id?: string | null
+          user_id: string
         }
         Update: {
-          created_at?: string | null
+          created_at?: string
           description?: string | null
           id?: string
           query?: string | null
           status?: string | null
           title?: string
-          user_id?: string | null
+          user_id?: string
         }
         Relationships: []
       }
@@ -69,7 +71,7 @@ export type Database = {
         Row: {
           abstract: string | null
           authors: string | null
-          created_at: string | null
+          created_at: string
           id: string
           journal: string | null
           notes: string | null
@@ -78,12 +80,13 @@ export type Database = {
           publication_year: string | null
           title: string
           url: string | null
-          user_id: string | null
+          user_id: string
         }
+        ComputedFields: never
         Insert: {
           abstract?: string | null
           authors?: string | null
-          created_at?: string | null
+          created_at?: string
           id?: string
           journal?: string | null
           notes?: string | null
@@ -92,12 +95,12 @@ export type Database = {
           publication_year?: string | null
           title: string
           url?: string | null
-          user_id?: string | null
+          user_id: string
         }
         Update: {
           abstract?: string | null
           authors?: string | null
-          created_at?: string | null
+          created_at?: string
           id?: string
           journal?: string | null
           notes?: string | null
@@ -106,7 +109,7 @@ export type Database = {
           publication_year?: string | null
           title?: string
           url?: string | null
-          user_id?: string | null
+          user_id?: string
         }
         Relationships: [
           {
