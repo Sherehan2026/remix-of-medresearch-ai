@@ -196,6 +196,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       localStorage.setItem(scopedStorageKey, nextValue);
       const recoveryKey = scopedStorageKey + ".recovery";
       const recoveryRaw = localStorage.getItem(recoveryKey);
+      let recoveryPreserved = false;
       if (recoveryRaw) {
         try {
           const recovery = JSON.parse(recoveryRaw) as { version?: unknown; baseSnapshot?: unknown; draft?: unknown };
@@ -205,15 +206,20 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
             && recovery.baseSnapshot === savedDraftSnapshot.current
             && draftSchema.safeParse(recovery.draft).success) {
             localStorage.removeItem(recoveryKey);
+          } else {
+            recoveryPreserved = true;
           }
         } catch {
           // Preserve unreadable recovery data rather than deleting the only copy.
+          recoveryPreserved = true;
         }
       }
       savedDraftSnapshot.current = nextValue;
       setDraftConflict(false);
       setDraftDirty(false);
-      setError("");
+      setError(recoveryPreserved
+        ? "The current draft was saved. An older or unverified recovery copy remains preserved; export and review it before clearing browser data."
+        : "");
     } catch { setError("Could not save extraction data in this browser. Export the data instead."); }
   }
   async function importRows(file: File | undefined) {
