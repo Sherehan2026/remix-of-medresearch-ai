@@ -72,8 +72,20 @@ export function findImportConflicts(existing: Record<string, VerifiedRow>, incom
 export function prepareImportedRecords(existing: Record<string, VerifiedRow>, incoming: VerifiedRow[]): { ok: true; records: Record<string, VerifiedRow> } | { ok: false; conflicts: string[] } {
   const conflicts = findImportConflicts(existing, incoming);
   if (conflicts.length) return { ok: false, conflicts };
-  const imported = Object.fromEntries(incoming.map((row) => { const safe = sanitizeImportedRow(row); return [safe.pmid, safe]; }));
-  return { ok: true, records: { ...existing, ...imported } };
+  const nextRecords = { ...existing };
+  for (const row of incoming) {
+    const safe = sanitizeImportedRow(row);
+    const existingEntry = Object.entries(existing).find(([, candidate]) =>
+      canonicalStudyIdentifier(candidate.pmid) === canonicalStudyIdentifier(row.pmid)
+    );
+    // Keep the already-used identifier/key when filling an empty placeholder.
+    // This prevents an alias (for example a DOI URL vs DOI: label) from creating
+    // a second record that the selected-study view cannot resolve consistently.
+    const key = existingEntry?.[0] ?? safe.pmid;
+    const preservedIdentifier = existingEntry?.[1].pmid ?? safe.pmid;
+    nextRecords[key] = { ...safe, pmid: preservedIdentifier };
+  }
+  return { ok: true, records: nextRecords };
 }
 
 export function recordsFromDraftRows(rows: VerifiedRow[]): Record<string, VerifiedRow> {
