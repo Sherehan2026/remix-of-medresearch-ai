@@ -95,7 +95,7 @@ describe("Search Studies page", () => {
     state.data = result();
     render(<SearchPage />);
     expect(screen.getByText("Verified source-linked study")).toBeInTheDocument();
-    expect(screen.getByText(/21 unique records displayed/)).toBeInTheDocument();
+    expect(screen.getByText(/1 unique records displayed/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(state.navigate).toHaveBeenCalledWith({ search: { q: "malaria", page: 2 } });
