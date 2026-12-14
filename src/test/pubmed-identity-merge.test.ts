@@ -466,6 +466,19 @@ describe("Europe PMC source identity requirements", () => {
     expect(hasEuropePmcSourceIdentity({ id: "123" })).toBe(false);
     expect(hasEuropePmcSourceIdentity({})).toBe(false);
   });
+  it("does not create a generic provider reference from malformed aliases when a valid PMID exists", () => {
+    const study = mapEuropePmcRecord({
+      title: "PMID-backed record with malformed generic alias",
+      pmid: "12345",
+      source: "MED/attacker",
+      id: "123/attacker",
+      abstractText: "Verified abstract text.",
+    });
+    expect(study?.pmid).toBe("12345");
+    expect(study?.sourceReferences?.some((reference) => reference.identifierType === "europepmc")).toBe(false);
+    expect(study?.sourceReferences?.some((reference) => reference.identifierType === "pmid" && reference.identifier === "12345")).toBe(true);
+  });
+
   it("rejects malformed provider identifiers instead of accepting any non-empty value", () => {
     expect(hasEuropePmcSourceIdentity({ pmid: "abc" })).toBe(false);
     expect(hasEuropePmcSourceIdentity({ pmcid: "PMCabc" })).toBe(false);
