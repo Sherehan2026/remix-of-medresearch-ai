@@ -36,10 +36,28 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   const allDraftRows = mergeDraftRows(records, rows);
   const signature = JSON.stringify(rows);
   const calculationSignature = JSON.stringify([signature, mode, measure, model, justification]);
+  const currentDraftRef = useRef({ dirty: false, rows: allDraftRows, analysis: { mode, measure, model, justification } });
+  currentDraftRef.current = { dirty: draftDirty, rows: allDraftRows, analysis: { mode, measure, model, justification } };
   useEffect(() => {
     let alive = true;
     let authEventVersion = 0;
     const applyAccount = async (userId: string | null) => {
+      const previousKey = activeStorageKey.current;
+      const currentDraft = currentDraftRef.current;
+      if (previousKey && currentDraft.dirty && isDraftRowCountSupported(currentDraft.rows.length)) {
+        try {
+          const currentValue = localStorage.getItem(previousKey);
+          const recovery = JSON.stringify({
+            version: 1,
+            baseSnapshot: currentValue,
+            draft: { version: 1, analysis: currentDraft.analysis, rows: currentDraft.rows },
+          });
+          localStorage.setItem(previousKey + ".recovery", recovery);
+        } catch {
+          // Never block an account transition; the in-memory draft remains guarded
+          // until the auth event completes, and the normal save/export controls remain available.
+        }
+      }
       const generation = ++storageGeneration.current;
       setHydrated(false);
       setScopedStorageKey(null);
@@ -60,8 +78,25 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       try {
         const value = localStorage.getItem(key);
         savedDraftSnapshot.current = value;
-        if (value) {
-          const parsed = draftSchema.parse(JSON.parse(value));
+        let draftValue = value;
+        const recoveryRaw = localStorage.getItem(key + ".recovery");
+        if (recoveryRaw) {
+          try {
+            const recovery = JSON.parse(recoveryRaw) as { version?: unknown; baseSnapshot?: unknown; draft?: unknown };
+            if (recovery.version === 1 && recovery.baseSnapshot === value) {
+              draftSchema.parse(recovery.draft);
+              draftValue = JSON.stringify(recovery.draft);
+              setDraftDirty(true);
+              setError("An unsaved extraction draft was recovered after an account change. Review it and save or export it.");
+            } else {
+              setError("A recovery copy from an earlier extraction session is preserved, but the saved draft has since changed. Export and review both versions before replacing anything.");
+            }
+          } catch {
+            setError("A recovery copy exists but could not be validated. It has been preserved; export your current data before making changes.");
+          }
+        }
+        if (draftValue) {
+          const parsed = draftSchema.parse(JSON.parse(draftValue));
           if (generation !== storageGeneration.current || !alive) return;
           const restored = recordsFromDraftRows(parsed.rows);
            recordsRef.current = restored;
@@ -154,6 +189,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       }
       const nextValue = JSON.stringify({ version: 1, analysis: { mode, measure, model, justification }, rows: allDraftRows });
       localStorage.setItem(scopedStorageKey, nextValue);
+      localStorage.removeItem(scopedStorageKey + ".recovery");
       savedDraftSnapshot.current = nextValue;
       setDraftConflict(false);
       setDraftDirty(false);
