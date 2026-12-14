@@ -165,6 +165,29 @@ describe("Research Planner account isolation", () => {
     expect(screen.getByLabelText("Intervention / Exposure")).toBeInTheDocument();
   });
 
+  it("preserves the current outline when a saved cloud project contains invalid PICO data", async () => {
+    authMock.getUser = () => Promise.resolve({ data: { user: { id: "account-a" } }, error: null });
+    localStorage.setItem("medresearch.plan.v1.account-a", JSON.stringify({
+      p: "Current population", i: "Current intervention", c: "", o: "Current outcome", objectives: ["Current objective"],
+    }));
+    authMock.projectRows["account-a"] = [{
+      id: "corrupt-project",
+      title: "Unreadable saved project",
+      description: "MEDRESEARCH_PICO_V1:" + JSON.stringify({ p: "Incomplete record" }),
+      query: "",
+      created_at: "2026-12-08T00:00:00Z",
+    }];
+
+    render(<Planner />);
+    await waitFor(() => expect(screen.getByLabelText("Population / Problem")).toHaveValue("Current population"));
+    fireEvent.change(screen.getByLabelText("Saved research projects"), { target: { value: "corrupt-project" } });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("This saved project could not be read");
+    expect(screen.getByLabelText("Population / Problem")).toHaveValue("Current population");
+    expect(screen.getByLabelText("Intervention / Exposure")).toHaveValue("Current intervention");
+    expect(localStorage.getItem("medresearch.plan.v1.account-a")).toContain("Current population");
+  });
+
   it("does not report a project update when the database matched no row", async () => {
     authMock.getUser = () => Promise.resolve({ data: { user: { id: "account-a" } }, error: null });
     authMock.projectRows["account-a"] = [{
