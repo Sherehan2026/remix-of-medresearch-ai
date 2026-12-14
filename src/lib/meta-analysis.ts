@@ -31,12 +31,19 @@ export const analysisSettingsSchema = z.object({ mode: z.enum(["binary", "contin
 });
 export const MAX_DRAFT_ROWS = 1000;
 export const MAX_IMPORT_FILE_BYTES = 2_000_000;
+function canonicalStudyIdentifier(value: string): string {
+  const identifier = value.trim();
+  if (/^DOI:/i.test(identifier)) return "doi:" + identifier.slice(4).toLowerCase();
+  if (/^PMCID:/i.test(identifier)) return "pmcid:" + identifier.slice(6).toUpperCase();
+  return identifier;
+}
 function addUniquePmidValidation<T extends { rows: { pmid: string }[] }>(schema: z.ZodType<T>) {
   return schema.superRefine((payload, ctx) => {
     const seen = new Set<string>();
     payload.rows.forEach((row, index) => {
-      if (seen.has(row.pmid)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["rows", index, "pmid"], message: "Each study identifier must be unique within the file." });
-      seen.add(row.pmid);
+      const identifier = canonicalStudyIdentifier(row.pmid);
+      if (seen.has(identifier)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["rows", index, "pmid"], message: "Each study identifier must be unique within the file." });
+      seen.add(identifier);
     });
   });
 }
@@ -54,7 +61,10 @@ export function isRelevantDraftStorageEvent(activeKey: string | null, eventKey: 
 export function findImportConflicts(existing: Record<string, VerifiedRow>, incoming: VerifiedRow[]): string[] {
   const dataFields: (keyof VerifiedRow)[] = ["outcome", "definition", "units", "population", "intervention", "comparator", "followUp", "design", "sourceUrl", "sourceLocation", "sourceQuote", ...numericFields];
   return incoming.filter((row) => {
-    const current = existing[row.pmid];
+    const identifier = canonicalStudyIdentifier(row.pmid);
+    const current = Object.values(existing).find((candidate) =>
+      canonicalStudyIdentifier(candidate.pmid) === identifier
+    );
     return current && dataFields.some((field) => String(current[field]).trim() !== "");
   }).map((row) => row.pmid);
 }
@@ -164,7 +174,7 @@ const normalized = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const unsupportedDesign = /(?:\bcluster(?:[- ]randomi[sz]ed)?\b|\bcross[- ]?over\b|\bpaired\b|\bsplit[- ]mouth\b|\bwithin[- ]subject\b|\brepeated[- ]measures?\b|\bmulti[- ]arm\b|\bmultiple arms\b|\b(?:three|four|[3-9])[- ]arm\b|\btime[- ]to[- ]event\b|\bsurvival\b|\boverlapping[- ]cohorts?\b|\bshared[- ]participants?\b)/i;
 export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: EffectMeasure, justified: boolean): string[] {
   const issues: string[] = [];
-  if (rows.length < 2 || rows.length > 4 || new Set(rows.map((r) => r.pmid)).size !== rows.length) issues.push("Include 2–4 distinct selected studies.");
+  if (rows.length < 2 || rows.length > 4 || new Set(rows.map((r) => canonicalStudyIdentifier(r.pmid))).size !== rows.length) issues.push("Include 2–4 distinct selected studies.");
   if (!justified) issues.push("Record a scientific justification for the chosen pooling model.");
   for (const row of rows) {
     const prefix = `Study ${row.pmid}: `;
