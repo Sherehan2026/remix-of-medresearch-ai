@@ -114,7 +114,8 @@ describe("comparison abstract attribution labels", () => {
   });
 
   it("does not call unattributed abstract text a published abstract", () => {
-    expect(getComparisonAbstractAttributionLabel({ ...attributedStudy, abstractSource: undefined }))
+    const { abstractSource: _abstractSource, ...unattributedStudy } = attributedStudy;
+    expect(getComparisonAbstractAttributionLabel(unattributedStudy))
       .toBe("Abstract text · source attribution unavailable");
   });
 
