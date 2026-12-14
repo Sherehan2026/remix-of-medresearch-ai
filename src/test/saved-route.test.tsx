@@ -58,7 +58,19 @@ describe("Saved References page", () => {
     else Reflect.deleteProperty(URL, "revokeObjectURL");
   });
 
-  it("shows loading and empty states without exposing export controls", () => {\n    state.loaded = false;\n    const view = render(<SavedReferencesPage />);\n    expect(screen.getByRole("status")).toHaveTextContent("Loading your saved references");\n    expect(screen.queryByRole("button", { name: "Export RIS" })).not.toBeInTheDocument();\n\n    state.loaded = true;\n    view.rerender(<SavedReferencesPage />);\n    expect(screen.getByText(/No saved references yet/)).toBeInTheDocument();\n    expect(screen.queryByRole("button", { name: "Export BibTeX" })).not.toBeInTheDocument();\n  });\n\n  it("shows a recoverable load error and invokes retry", () => {
+  it("shows loading and empty states without exposing export controls", () => {
+    state.loaded = false;
+    const view = render(<SavedReferencesPage />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading your saved references");
+    expect(screen.queryByRole("button", { name: "Export RIS" })).not.toBeInTheDocument();
+
+    state.loaded = true;
+    view.rerender(<SavedReferencesPage />);
+    expect(screen.getByText(/No saved references yet/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Export BibTeX" })).not.toBeInTheDocument();
+  });
+
+  it("shows a recoverable load error and invokes retry", () => {
     state.loaded = false;
     state.error = "temporary load failure";
     render(<SavedReferencesPage />);
@@ -87,12 +99,39 @@ describe("Saved References page", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not copy citation");
   });
 
-  it("copies all references in Vancouver order", async () => {\n    state.saved = [\n      { pmid: "123456", title: "First study" },\n      { pmid: "654321", title: "Second study" },\n    ];\n    const writeText = vi.fn().mockResolvedValue(undefined);\n    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });\n    render(<SavedReferencesPage />);\n\n    fireEvent.click(screen.getByRole("button", { name: /Copy all/ }));\n    await waitFor(() => expect(writeText).toHaveBeenCalledWith("1. Citation: First study\\n2. Citation: Second study"));\n  });\n\n  it("reports removal failures and allows successful removal", async () => {\n    state.saved = [{ pmid: "123456", title: "Verified study" }];\n    state.remove.mockRejectedValueOnce(new Error("Delete failed")).mockResolvedValueOnce(undefined);\n    const view = render(<SavedReferencesPage />);\n\n    fireEvent.click(screen.getByRole("button", { name: "Remove" }));\n    expect(await screen.findByRole("alert")).toHaveTextContent("Delete failed");\n    expect(state.remove).toHaveBeenLastCalledWith("123456");\n\n    state.remove.mockClear();\n    state.saved = [];\n    view.rerender(<SavedReferencesPage />);\n    expect(screen.getByText(/No saved references yet/)).toBeInTheDocument();\n  });\n\n  it("starts RIS and BibTeX downloads with the expected filenames and content types", () => {
+  it("copies all references in Vancouver order", async () => {
+    state.saved = [
+      { pmid: "123456", title: "First study" },
+      { pmid: "654321", title: "Second study" },
+    ];
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    render(<SavedReferencesPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Copy all/ }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("1. Citation: First study\n2. Citation: Second study"));
+  });
+
+  it("reports removal failures without silently hiding the saved reference", async () => {
+    state.saved = [{ pmid: "123456", title: "Verified study" }];
+    state.remove.mockRejectedValue(new Error("Delete failed"));
+    render(<SavedReferencesPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Delete failed");
+    expect(state.remove).toHaveBeenCalledWith("123456");
+    expect(screen.getByText("Citation: Verified study")).toBeInTheDocument();
+  });
+
+  it("starts RIS and BibTeX downloads with expected filenames and content types", () => {
     state.saved = [{ pmid: "123456", title: "Verified study" }];
     const createObjectURL = vi.fn().mockReturnValue("blob:test");
     Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
-    const clickedDownloads: string[] = [];\n    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {\n      clickedDownloads.push(this.download);\n    });
+    const clickedDownloads: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clickedDownloads.push(this.download);
+    });
     render(<SavedReferencesPage />);
 
     fireEvent.click(screen.getByRole("button", { name: "Export RIS" }));
