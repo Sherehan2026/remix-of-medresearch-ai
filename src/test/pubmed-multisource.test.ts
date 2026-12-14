@@ -288,6 +288,30 @@ describe("Crossref metadata enrichment provenance", () => {
     expect(original).toEqual(before);
   });
 
+  it.each(["doi", "title"] as const)(
+    "rejects Crossref enrichment when the study %s is already marked as conflicted",
+    (conflictedField) => {
+      const original = {
+        ...study("127", "PubMed"),
+        doi: "10.1000/conflicted-identity",
+        title: "Candidate publication title",
+        metadataConflicts: [conflictedField],
+      };
+      const before = structuredClone(original);
+
+      const enriched = applyCrossrefWorkMetadata(original, {
+        DOI: "10.1000/conflicted-identity",
+        title: "Candidate publication title",
+        volume: "8",
+        "container-title": ["Candidate Journal"],
+        published: { "date-parts": [[2025]] },
+      });
+
+      expect(enriched).toBe(false);
+      expect(original).toEqual(before);
+    },
+  );
+
   it("never overwrites existing bibliographic fields or treats an article number as pages", () => {
     const original = {
       ...study("126", "PubMed"),
