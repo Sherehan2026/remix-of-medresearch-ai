@@ -202,18 +202,18 @@ export function Planner() {
         <section className="space-y-4">
           {fields.map(([key, label, placeholder]) => (
             <label key={key} className="block text-sm font-medium">{label}
-              <input disabled={!loaded} value={plan[key]} placeholder={placeholder} onChange={(e) => setPlan({ ...plan, [key]: e.target.value })} className="mt-1 h-10 w-full rounded-md border px-3 font-normal outline-none focus:ring-2 focus:ring-ring" />
+              <input disabled={!loaded} maxLength={2000} value={plan[key]} placeholder={placeholder} onChange={(e) => setPlan({ ...plan, [key]: e.target.value })} className="mt-1 h-10 w-full rounded-md border px-3 font-normal outline-none focus:ring-2 focus:ring-ring" />
             </label>
           ))}
           <div>
             <p className="text-sm font-medium">Research objectives</p>
             {plan.objectives.map((objective, i) => (
               <div key={i} className="mt-2 flex gap-2">
-                <input disabled={!loaded} value={objective} placeholder={i === 0 ? "Primary objective" : "Secondary objective"} onChange={(e) => setObj(i, e.target.value)} className="h-10 flex-1 rounded-md border px-3 text-sm outline-none focus:ring-2 focus:ring-ring" />
+                <input disabled={!loaded} maxLength={1000} value={objective} placeholder={i === 0 ? "Primary objective" : "Secondary objective"} onChange={(e) => setObj(i, e.target.value)} className="h-10 flex-1 rounded-md border px-3 text-sm outline-none focus:ring-2 focus:ring-ring" />
                 {plan.objectives.length > 1 && <button aria-label="Remove objective" disabled={!loaded} onClick={() => setPlan({ ...plan, objectives: plan.objectives.filter((_, j) => j !== i) })} className="text-muted-foreground"><X className="h-4 w-4" /></button>}
               </div>
             ))}
-            <button disabled={!loaded} onClick={() => setPlan({ ...plan, objectives: [...plan.objectives, ""] })} className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-accent"><Plus className="h-4 w-4" /> Add objective</button>
+            <button disabled={!loaded || plan.objectives.length >= 30} onClick={() => setPlan({ ...plan, objectives: [...plan.objectives, ""] })} className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-accent"><Plus className="h-4 w-4" /> Add objective</button>
           </div>
         </section>
         <section className="h-fit rounded-lg border bg-secondary p-5">
