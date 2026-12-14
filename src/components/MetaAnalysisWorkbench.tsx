@@ -46,13 +46,18 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       const currentDraft = currentDraftRef.current;
       if (previousKey && currentDraft.dirty && isDraftRowCountSupported(currentDraft.rows.length)) {
         try {
-          const currentValue = localStorage.getItem(previousKey);
-          const recovery = JSON.stringify({
+          const recoveryKey = previousKey + ".recovery";
+          // Preserve the first unreviewed recovery copy; never replace it with a
+          // later draft that could silently erase the only recoverable version.
+          if (localStorage.getItem(recoveryKey) === null) {
+            const currentValue = localStorage.getItem(previousKey);
+            const recovery = JSON.stringify({
             version: 1,
             baseSnapshot: currentValue,
             draft: { version: 1, analysis: currentDraft.analysis, rows: currentDraft.rows },
           });
-          localStorage.setItem(previousKey + ".recovery", recovery);
+            localStorage.setItem(recoveryKey, recovery);
+          }
         } catch {
           // Never block an account transition; the in-memory draft remains guarded
           // until the auth event completes, and the normal save/export controls remain available.
