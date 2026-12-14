@@ -289,6 +289,19 @@ describe("Verified inverse-variance pooling", () => {
     expect(findImportConflicts(existing, [row("456", { outcome: "New study" })])).toEqual([]);
     expect(findImportConflicts({ "123": emptyVerifiedRow("123") }, [row("123", { outcome: "Imported outcome" })])).toEqual([]);
   });
+
+  it("fills an empty existing record by canonical identity without creating a DOI alias duplicate", () => {
+    const existing = { "DOI:10.1000/Example": emptyVerifiedRow("DOI:10.1000/Example") };
+    const prepared = prepareImportedRecords(existing, [
+      row("https://doi.org/10.1000/example", { outcome: "Imported outcome" }),
+    ]);
+    expect(prepared.ok).toBe(true);
+    if (prepared.ok) {
+      expect(Object.keys(prepared.records)).toEqual(["DOI:10.1000/Example"]);
+      expect(prepared.records["DOI:10.1000/Example"].pmid).toBe("DOI:10.1000/Example");
+      expect(prepared.records["DOI:10.1000/Example"].outcome).toBe("Imported outcome");
+    }
+  });
   it("rejects duplicate study identifiers in imports and stored drafts", () => {
     const duplicateRows = [row("duplicate-pmid", {}), row("duplicate-pmid", { outcome: "Conflicting duplicate" })];
     expect(importSchema.safeParse({ version: 1, rows: duplicateRows }).success).toBe(false);
