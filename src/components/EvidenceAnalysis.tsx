@@ -11,7 +11,7 @@ export function isCurrentEvidenceRequest(requestSignature: string, currentSignat
 }
 
 export function hasOnlyPubMedEvidenceIdentifiers(studies: Pick<Study, "pmid">[]): boolean {
-  return studies.every((study) => /^[1-9]\\d*$/.test(study.pmid));
+  return studies.every((study) => /^[1-9]\d*$/.test(study.pmid));
 }
 
 function safeEvidenceSourceUrl(study: Study | undefined, pmid: string): string {
