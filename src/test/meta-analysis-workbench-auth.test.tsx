@@ -111,6 +111,44 @@ describe("Meta-analysis extraction account isolation", () => {
   });
 
 
+  it("recovers unsaved extraction work when switching away and back to the same account", async () => {
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    fireEvent.change(await screen.findByLabelText("Outcome name — 123456"), { target: { value: "Pain score" } });
+    expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
+
+    act(() => {
+      authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } });
+    });
+    await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue(""));
+
+    expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).not.toBeNull();
+
+    act(() => {
+      authMock.listener?.("SIGNED_IN", { user: { id: "account-a" } });
+    });
+
+    await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue("Pain score"));
+    expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
+    expect(localStorage.getItem("medresearch.extraction.v1.account-a")).toBeNull();
+  });
+
+  it("does not apply a recovery copy if the saved draft changed after that copy was created", async () => {
+    const saved = JSON.stringify({ version: 1, rows: [{ pmid: "123456", outcome: "Saved version" }] });
+    localStorage.setItem("medresearch.extraction.v1.account-a", saved);
+    localStorage.setItem("medresearch.extraction.v1.account-a.recovery", JSON.stringify({
+      version: 1,
+      baseSnapshot: null,
+      draft: { version: 1, rows: [{ pmid: "123456", outcome: "Unsaved version" }] },
+    }));
+
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue("Saved version"));
+    expect(screen.getByRole("alert").textContent).toContain("recovery copy from an earlier extraction session");
+    expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).not.toBeNull();
+  });
+
   it("preserves an unsaved extraction draft across same-account auth refresh events", async () => {
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
 
