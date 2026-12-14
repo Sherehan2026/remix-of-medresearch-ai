@@ -102,6 +102,13 @@ export function mergeDraftRows(records: Record<string, VerifiedRow>, visibleRows
 export function mergeImportedDraftRows(records: Record<string, VerifiedRow>, visibleRows: VerifiedRow[]): VerifiedRow[] {
   return Object.values({ ...Object.fromEntries(visibleRows.map((row) => [row.pmid, row])), ...records });
 }
+
+// During import, the freshly prepared record snapshot is authoritative. A visible
+// row can still reflect pre-import React state until the next render; it must not
+// overwrite the imported record in an account-change recovery snapshot.
+export function mergeImportedDraftRows(records: Record<string, VerifiedRow>, visibleRows: VerifiedRow[]): VerifiedRow[] {
+  return Object.values({ ...Object.fromEntries(visibleRows.map((row) => [row.pmid, row])), ...records });
+}
 export function emptyVerifiedRow(pmid: string): VerifiedRow {
   return { pmid, outcome: "", definition: "", units: "", population: "", intervention: "", comparator: "", followUp: "", design: "", sourceUrl: "", sourceLocation: "", sourceQuote: "", verified: false, independent: false, compatible: false, provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "", meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "" };
 }
