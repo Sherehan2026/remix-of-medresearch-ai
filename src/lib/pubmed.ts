@@ -960,6 +960,9 @@ export function applyCrossrefWorkMetadata(
     published?: { "date-parts"?: unknown };
   },
 ): boolean {
+  // Do not use a disputed DOI or title as the identity anchor for enrichment.
+  // A syntactically matching Crossref response cannot resolve an upstream conflict.
+  if (study.metadataConflicts?.includes("doi") || study.metadataConflicts?.includes("title")) return false;
   if (typeof work.title !== "string" || !isMatchingCrossrefWork(study, { DOI: work.DOI, title: work.title })) return false;
   const requestedDoi = normalizedDoi(study.doi);
   if (!requestedDoi) return false;
