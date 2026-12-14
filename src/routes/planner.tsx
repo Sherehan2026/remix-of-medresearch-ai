@@ -32,6 +32,7 @@ export function Planner() {
   const [loaded, setLoaded] = useState(false);
   const [authResolved, setAuthResolved] = useState(false);
   const [activeStorageKey, setActiveStorageKey] = useState<string | null>(null);
+  const [localDraftReady, setLocalDraftReady] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -124,6 +125,7 @@ export function Planner() {
     if (!authResolved) return;
     const scopedKey = `${KEY}.${userId ?? "anonymous"}`;
     setActiveStorageKey(null);
+    setLocalDraftReady(false);
     try {
       const draft = localStorage.getItem(scopedKey);
       if (draft) {
@@ -131,16 +133,22 @@ export function Planner() {
         if (validPlan(parsed)) setPlan(parsed);
         else { localStorage.removeItem(scopedKey); setPlan(empty); }
       } else setPlan(empty);
-    } catch { setError("The local research draft could not be read. Your cloud projects are unchanged."); setPlan(empty); }
-    setActiveStorageKey(scopedKey);
+      setActiveStorageKey(scopedKey);
+      setLocalDraftReady(true);
+    } catch {
+      // A failed read must never authorize writing the empty fallback over the
+      // existing draft. Keep persistence disabled until a later successful read.
+      setError("The local research draft could not be read. Your cloud projects are unchanged.");
+      setPlan(empty);
+    }
   }, [userId, authResolved]);
 
   useEffect(() => {
     const expectedStorageKey = `${KEY}.${userId ?? "anonymous"}`;
-    if (!authResolved || !activeStorageKey || activeStorageKey !== expectedStorageKey) return;
+    if (!authResolved || !localDraftReady || !activeStorageKey || activeStorageKey !== expectedStorageKey) return;
     try { localStorage.setItem(activeStorageKey, JSON.stringify(plan)); }
     catch { setError("Could not save this local draft. Your cloud projects are unchanged."); }
-  }, [plan, activeStorageKey, authResolved, userId]);
+  }, [plan, activeStorageKey, authResolved, localDraftReady, userId]);
 
   const question = plan.p && plan.i && plan.o
     ? `In ${plan.p}, does ${plan.i}${plan.c ? ` compared with ${plan.c}` : ""} affect ${plan.o}?` : "";
