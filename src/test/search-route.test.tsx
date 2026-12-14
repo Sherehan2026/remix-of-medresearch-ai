@@ -1,15 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { SearchPage } from "@/routes/search";
 
 const state = vi.hoisted(() => ({
   q: "",
   page: 1,
-  data: null as any,
+  data: null as unknown,
   isFetching: false,
   error: null as Error | null,
-  queryOptions: null as any,
+  queryOptions: null as null | { enabled: boolean; queryFn: (context: { signal: AbortSignal }) => Promise<unknown> },
   navigate: vi.fn(),
   refetch: vi.fn(),
   searchPubMed: vi.fn(),
@@ -87,7 +86,7 @@ describe("Search Studies page", () => {
     state.page = 2;
     render(<SearchPage />);
     const controller = new AbortController();
-    await state.queryOptions.queryFn({ signal: controller.signal });
+    await state.queryOptions!.queryFn({ signal: controller.signal });
     expect(state.searchPubMed).toHaveBeenCalledWith("malaria", 10, 10, controller.signal);
   });
 
