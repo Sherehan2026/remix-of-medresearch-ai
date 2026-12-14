@@ -63,7 +63,7 @@ describe("StudyCard metadata conflict disclosure", () => {
     expect(screen.getByText(baseStudy.title)).toBeInTheDocument();
     expect(screen.getByText(baseStudy.authors[0]!)).toBeInTheDocument();
     expect(screen.getByText(baseStudy.journalFull)).toBeInTheDocument();
-    expect(screen.getByText(baseStudy.year)).toBeInTheDocument();
+    expect(screen.getByText((_, node) => node?.textContent === `${baseStudy.journalFull} · ${baseStudy.year}`)).toBeInTheDocument();
     expect(screen.queryByText(/Source metadata disagreement/)).not.toBeInTheDocument();
   });
 });
