@@ -60,9 +60,12 @@ export function toRis(studies: Study[]): string {
     // Preserve provider provenance independently from the canonical merged ID.
     for (const reference of study.sourceReferences ?? []) {
       if (!reference.identifier || (hasMetadataConflict(study, "doi") && reference.identifierType === "doi")) continue;
-      lines.push(`N1  - Source record: ${risValue(reference.provider)}:${risValue(reference.identifierType)}:${risValue(reference.identifier)}`);
       const verifiedUrl = verifiedSourceRecordUrl(reference);
-      if (verifiedUrl) lines.push(`N1  - Source record URL: ${risValue(reference.provider)}: ${risValue(verifiedUrl)}`);
+      // Do not label an identifier as source provenance unless its provider,
+      // identifier type, identifier and canonical record URL validate together.
+      if (!verifiedUrl) continue;
+      lines.push(`N1  - Source record: ${risValue(reference.provider)}:${risValue(reference.identifierType)}:${risValue(reference.identifier)}`);
+      lines.push(`N1  - Source record URL: ${risValue(reference.provider)}: ${risValue(verifiedUrl)}`);
     }
     if (study.identityStatus === "unresolved") lines.push("N1  - Identity unresolved; verify before citation.");
     lines.push("ER  - ");
@@ -110,15 +113,16 @@ export function toBibTeX(studies: Study[]): string {
     if (!hasMetadataConflict(study, "doi") && verifiedStudyDoiUrl(study)) fields.push(["doi", study.doi]);
     const studyUrl = verifiedStudyUrl(study);
     if (studyUrl) fields.push(["url", studyUrl]);
-    const provenance = (study.sourceReferences ?? [])
-      .filter((reference) => reference.identifier && !(hasMetadataConflict(study, "doi") && reference.identifierType === "doi"))
-      .map((reference) => `${reference.provider}:${reference.identifierType}:${reference.identifier}`)
+    const verifiedReferences = (study.sourceReferences ?? [])
+      .filter((reference) => reference.identifier
+        && !(hasMetadataConflict(study, "doi") && reference.identifierType === "doi"))
+      .map((reference) => ({ reference, url: verifiedSourceRecordUrl(reference) }))
+      .filter((item) => Boolean(item.url));
+    const provenance = verifiedReferences
+      .map(({ reference }) => `${reference.provider}:${reference.identifierType}:${reference.identifier}`)
       .join("; ");
-    const recordUrls = (study.sourceReferences ?? [])
-      .filter((reference) => !(hasMetadataConflict(study, "doi") && reference.identifierType === "doi"))
-      .map((reference) => ({ provider: reference.provider, url: verifiedSourceRecordUrl(reference) }))
-      .filter((reference) => reference.url)
-      .map((reference) => `${reference.provider}: ${reference.url}`)
+    const recordUrls = verifiedReferences
+      .map(({ reference, url }) => `${reference.provider}: ${url}`)
       .join("; ");
     const notes = [
       ...(study.identityStatus === "unresolved" ? ["Identity unresolved; verify before citation."] : []),
