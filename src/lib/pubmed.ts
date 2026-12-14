@@ -808,7 +808,7 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
       });
       const abstract = typeof r.abstract === "string" ? r.abstract.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() : "";
       const journal = Array.isArray(r["container-title"]) ? safeCrossrefText(r["container-title"][0]) : "";
-      const page = safeCrossrefText(r.page) || safeCrossrefText(r["article-number"]);
+      const page = safeCrossrefText(r.page);
       const year = normalizeCrossrefPublicationYear(
         r.published?.["date-parts"]?.[0]?.[0],
         r["published-print"]?.["date-parts"]?.[0]?.[0],
