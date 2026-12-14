@@ -430,6 +430,11 @@ describe("Saved PubMed records", () => {
     expect(mockState.rows).toHaveLength(1);
     const row = mockState.rows[0]!;
     expect(row["url"]).toBe("https://pubmed.ncbi.nlm.nih.gov/123456/");
+    // The legacy-column fallback must not resurrect disputed fields without their conflict flags.
+    expect(row["title"]).toBe("");
+    expect(row["authors"]).toBe("");
+    expect(row["journal"]).toBe("");
+    expect(row["publication_year"]).toBe("");
     expect(String(row["notes"])).not.toContain("https://doi.org/10.1000/disputed");
     const restored = decodeStudy({
       pmid: String(row["pmid"]),
