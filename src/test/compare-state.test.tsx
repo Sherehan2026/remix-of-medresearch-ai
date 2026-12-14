@@ -96,6 +96,28 @@ describe("Compare page account-scoped state", () => {
     expect(screen.getByLabelText(/Study Two/)).not.toBeChecked();
   });
 
+
+  it("prevents selecting more than four studies and disables unresolved identities", () => {
+    const fiveStudies = [
+      ...studies,
+      { pmid: "303", title: "Study Three", year: "2022" },
+      { pmid: "404", title: "Study Four", year: "2021" },
+      { pmid: "505", title: "Study Five", year: "2020" },
+      { pmid: "606", title: "Unresolved Study", year: "2019", identityStatus: "unresolved" as const },
+    ] as unknown as Study[];
+    state.saved = fiveStudies;
+    render(<CompareComponent />);
+
+    expect(screen.getByLabelText(/Unresolved Study/)).toBeDisabled();
+    for (const title of ["Study One", "Study Two", "Study Three", "Study Four"]) {
+      fireEvent.click(screen.getByLabelText(new RegExp(title)));
+    }
+
+    expect(screen.getByText("4 / 4")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Study Five/)).toBeDisabled();
+    expect(screen.getByLabelText(/Study Four/)).toBeChecked();
+  });
+
   it("clears stale selection and analysis when a saved study is removed", () => {
     state.saved = [...studies];
     const view = render(<CompareComponent />);
