@@ -1211,18 +1211,32 @@ describe("Evidence safeguards", () => {
 
   it("accepts explicit study-level wording for clinical, animal, in-vitro and review evidence types", () => {
     const cases = [
-      ["clinical", "This clinical trial enrolled 120 patients with condition X."],
-      ["animal", "Animal models were used to evaluate intervention A."],
-      ["in-vitro", "The in vitro study was conducted using cultured human cells."],
-      ["review", "This systematic review evaluated the available clinical evidence."],
+      ["clinical", "This clinical trial enrolled 120 patients with condition X.", ["Randomized Controlled Trial"]],
+      ["animal", "Animal models were used to evaluate intervention A.", ["Journal Article"]],
+      ["in-vitro", "The in vitro study was conducted using cultured human cells.", ["Journal Article"]],
+      ["review", "This systematic review evaluated the available clinical evidence.", ["Systematic Review"]],
     ] as const;
-    for (const [evidenceType, abstractText] of cases) {
-      const source: EvidenceStudy = { ...studies[1], abstract: [{ label: "Abstract", text: abstractText }] };
+    for (const [evidenceType, abstractText, pubTypes] of cases) {
+      const source: EvidenceStudy = { ...studies[1], pubTypes: [...pubTypes], abstract: [{ label: "Abstract", text: abstractText }] };
       const candidate = output();
       required(candidate.studies[1]).evidenceType = evidenceType;
       required(candidate.studies[1]).evidenceQuote = abstractText;
       expect(() => validateEvidenceAnalysis(candidate, [studies[0], source]), evidenceType).not.toThrow();
     }
+  });
+
+
+
+  it("rejects review wording in the abstract when PubMed publication type does not identify a review", () => {
+    const source: EvidenceStudy = {
+      ...studies[1],
+      pubTypes: ["Randomized Controlled Trial"],
+      abstract: [{ label: "Abstract", text: "This systematic review evaluated the available clinical evidence." }],
+    };
+    const candidate = output();
+    required(candidate.studies[1]).evidenceType = "review";
+    required(candidate.studies[1]).evidenceQuote = required(source.abstract[0]).text;
+    expect(() => validateEvidenceAnalysis(candidate, [studies[0], source])).toThrow();
   });
 
   it("does not label a study clinical when the same evidence quote identifies animal or in-vitro work", () => {
