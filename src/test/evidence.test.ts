@@ -866,6 +866,30 @@ describe("Evidence safeguards", () => {
     }
   });
 
+  it("does not infer a zero null value from abbreviated OR, RR or HR labels", () => {
+    for (const measure of ["OR", "RR", "HR"]) {
+      const ratioStudy = {
+        ...studies[1],
+        abstract: [{
+          label: "Results",
+          text: `The ${measure} was 1.2 (95% CI 1.1 to 1.3).`,
+        }],
+      };
+      const ratioStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], ratioStudy];
+      const base = output();
+      required(base.studies[1]).evidenceQuote = required(ratioStudy.abstract[0]).text;
+      required(base.studies[1]).evidenceType = "unclear";
+      const unsupportedNullClaim = {
+        ...base,
+        clinicalImplications: [{
+          text: "The 95% CI excludes zero.",
+          sources: [{ pmid: "456", quote: required(ratioStudy.abstract[0]).text }],
+        }],
+      };
+      expect(() => validateEvidenceAnalysis(unsupportedNullClaim, ratioStudies), measure).toThrow();
+    }
+  });
+
   it("accepts a reported limitation only when the displayed text is the exact author wording", () => {
     const limitationStudy = {
       ...studies[0],
