@@ -185,7 +185,19 @@ describe("Research Planner account isolation", () => {
     expect(writeSpy).not.toHaveBeenCalledWith(key, expect.any(String));
   });
 
-   it("preserves the current outline when a saved cloud project contains invalid PICO data", async () => {
+   it("preserves an invalid local PICO draft for recovery instead of deleting it", async () => {
+    authMock.getUser = () => Promise.resolve({ data: { user: { id: "account-a" } }, error: null });
+    const key = "medresearch.plan.v1.account-a";
+    const invalidDraft = JSON.stringify({ p: "Partially saved population", unexpected: "keep for recovery" });
+    localStorage.setItem(key, invalidDraft);
+
+    render(<Planner />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("invalid format");
+    expect(localStorage.getItem(key)).toBe(invalidDraft);
+  });
+
+  it("preserves the current outline when a saved cloud project contains invalid PICO data", async () => {
     authMock.getUser = () => Promise.resolve({ data: { user: { id: "account-a" } }, error: null });
     localStorage.setItem("medresearch.plan.v1.account-a", JSON.stringify({
       p: "Current population", i: "Current intervention", c: "", o: "Current outcome", objectives: ["Current objective"],
