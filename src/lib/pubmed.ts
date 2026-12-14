@@ -643,7 +643,7 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
   const pmcid = typeof r.pmcid === "string" && /^PMC[1-9]\d*$/i.test(normalizedPmcid(r.pmcid)) ? normalizedPmcid(r.pmcid) : "";
   const source = safeField(r.source);
   const providerId = safeField(r.id);
-  const hasProviderRecordId = Boolean(source && providerId);
+  const hasProviderRecordId = hasEuropePmcSourceIdentity({ source, id: providerId });
   const recordId = pmid ? pmid : pmcid ? "PMCID:" + pmcid : doi ? "DOI:" + doi : "EUROPEPMC:" + source + ":" + providerId;
   const providerRecordUrl = "https://europepmc.org/article/" + encodeURIComponent(source) + "/" + encodeURIComponent(providerId);
   const recordUrl = pmid ? "https://europepmc.org/article/MED/" + pmid : pmcid ? "https://europepmc.org/article/PMC/" + pmcid : doi ? buildDoiResolverUrl(doi) : providerRecordUrl;
