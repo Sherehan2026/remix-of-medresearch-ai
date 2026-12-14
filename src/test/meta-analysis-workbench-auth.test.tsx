@@ -21,7 +21,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
-vi.mock("@tanstack/react-router", () => ({ useBlocker: vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({ useBlocker: vi.fn(() => undefined) }));
 
 vi.mock("@/components/ForestPlot", () => ({ ForestPlot: () => null }));
 
@@ -84,7 +84,7 @@ describe("Meta-analysis extraction account isolation", () => {
     fireEvent.change(outcome, { target: { value: "Pain score" } });
 
     expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
-    const blockerConfig = vi.mocked(useBlocker).mock.calls.at(-1)?.[0];
+    const blockerConfig = vi.mocked(useBlocker).mock.calls.at(-1)?.[0] as unknown as { shouldBlockFn: () => boolean };
     expect(blockerConfig).toBeDefined();
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     expect(blockerConfig!.shouldBlockFn()).toBe(true);
