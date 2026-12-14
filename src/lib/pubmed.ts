@@ -552,8 +552,13 @@ export function hasEuropePmcSourceIdentity(record: Pick<EuropePmcRecord, "pmid" 
   const hasValidPmid = typeof record.pmid === "string" && /^[1-9]\d*$/.test(record.pmid.trim());
   const hasValidPmcid = typeof record.pmcid === "string" && /^PMC[1-9]\d*$/i.test(normalizedPmcid(record.pmcid));
   const hasValidDoi = typeof record.doi === "string" && isValidNormalizedDoi(normalizedDoi(record.doi));
-  const hasProviderRecordId = typeof record.source === "string" && Boolean(record.source.trim())
-    && typeof record.id === "string" && Boolean(record.id.trim());
+  // Generic Europe PMC identifiers become trusted aliases only when both
+  // components are single canonical path segments. Encoding a slash or other
+  // delimiter would produce a URL that cannot pass verifiedSourceRecordUrl.
+  const source = typeof record.source === "string" ? record.source.trim() : "";
+  const id = typeof record.id === "string" ? record.id.trim() : "";
+  const hasProviderRecordId = /^[A-Z][A-Z0-9]{0,7}$/i.test(source)
+    && /^[A-Z0-9][A-Z0-9._-]{0,119}$/i.test(id);
   return hasValidPmid || hasValidPmcid || hasValidDoi || hasProviderRecordId;
 }
 
