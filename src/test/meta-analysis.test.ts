@@ -298,8 +298,10 @@ describe("Verified inverse-variance pooling", () => {
     expect(prepared.ok).toBe(true);
     if (prepared.ok) {
       expect(Object.keys(prepared.records)).toEqual(["DOI:10.1000/Example"]);
-      expect(prepared.records["DOI:10.1000/Example"].pmid).toBe("DOI:10.1000/Example");
-      expect(prepared.records["DOI:10.1000/Example"].outcome).toBe("Imported outcome");
+      const imported = prepared.records["DOI:10.1000/Example"];
+      if (!imported) throw new Error("Expected the existing DOI record to be preserved");
+      expect(imported.pmid).toBe("DOI:10.1000/Example");
+      expect(imported.outcome).toBe("Imported outcome");
     }
   });
   it("rejects duplicate study identifiers in imports and stored drafts", () => {
