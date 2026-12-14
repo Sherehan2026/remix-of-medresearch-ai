@@ -309,6 +309,19 @@ describe("Verified inverse-variance pooling", () => {
       [row("doi:10.1000/example", { outcome: "Incoming data" })],
     )).toEqual(["doi:10.1000/example"]);
   });
+
+  it("treats DOI resolver URLs as the same publication identity as DOI labels", () => {
+    const doiRows = [row("DOI:10.1000/Example", {}), row("https://doi.org/10.1000/example", {})];
+    const dxRows = [row("doi:10.1000/example", {}), row("https://dx.doi.org/10.1000/Example", {})];
+    for (const rows of [doiRows, dxRows]) {
+      expect(importSchema.safeParse({ version: 1, rows }).success).toBe(false);
+      expect(draftSchema.safeParse({ version: 1, rows }).success).toBe(false);
+    }
+    expect(findImportConflicts(
+      { "DOI:10.1000/Example": row("DOI:10.1000/Example", { outcome: "Existing data" }) },
+      [row("https://doi.org/10.1000/example", { outcome: "Incoming data" })],
+    )).toEqual(["https://doi.org/10.1000/example"]);
+  });
   it("sets an import file limit large enough for retained draft exports", () => {
     expect(MAX_IMPORT_FILE_BYTES).toBe(2_000_000);
   });
