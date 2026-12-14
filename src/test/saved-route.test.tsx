@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SavedReferencesPage } from "@/routes/saved";
 
+const originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+const originalRevokeObjectURL = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+
 const state = vi.hoisted(() => ({
   saved: [] as Array<{ pmid: string; title: string; identityStatus?: string }>,
   loaded: true,
@@ -48,6 +51,10 @@ describe("Saved References page", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    if (originalCreateObjectURL) Object.defineProperty(URL, "createObjectURL", originalCreateObjectURL);
+    else Reflect.deleteProperty(URL, "createObjectURL");
+    if (originalRevokeObjectURL) Object.defineProperty(URL, "revokeObjectURL", originalRevokeObjectURL);
+    else Reflect.deleteProperty(URL, "revokeObjectURL");
   });
 
   it("shows a recoverable load error and invokes retry", () => {
@@ -81,8 +88,9 @@ describe("Saved References page", () => {
 
   it("starts RIS and BibTeX downloads with the expected filenames and content types", () => {
     state.saved = [{ pmid: "123456", title: "Verified study" }];
-    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test");
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const createObjectURL = vi.fn().mockReturnValue("blob:test");
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     render(<SavedReferencesPage />);
 
