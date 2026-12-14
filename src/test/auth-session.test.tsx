@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Route } from "@/routes/auth";
+import { AuthPage } from "@/routes/auth";
 
 const authMock = vi.hoisted(() => ({
   listener: null as null | ((event: string, session: { user?: { email?: string } } | null) => void),
@@ -40,7 +40,7 @@ describe("Authentication session initialization", () => {
   it("does not let a stale initial getUser response override a newer auth event", async () => {
     let resolveInitial!: (value: { data: { user: { email: string } }; error: null }) => void;
     authMock.getUser.mockReturnValue(new Promise((resolve) => { resolveInitial = resolve; }));
-    render(<Route.component />);
+    render(<AuthPage />);
 
     act(() => authMock.listener?.("SIGNED_IN", { user: { email: "new-account@example.test" } }));
     expect(screen.getByText("Signed in as").parentElement).toHaveTextContent("new-account@example.test");
@@ -56,13 +56,13 @@ describe("Authentication session initialization", () => {
 
   it("reports an initial session lookup failure without an unhandled rejection", async () => {
     authMock.getUser.mockResolvedValue({ data: { user: null }, error: new Error("offline") });
-    render(<Route.component />);
+    render(<AuthPage />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not verify your account session");
   });
 
   it("unsubscribes from auth changes when the page unmounts", () => {
     authMock.getUser.mockReturnValue(new Promise(() => {}));
-    const view = render(<Route.component />);
+    const view = render(<AuthPage />);
     view.unmount();
     expect(authMock.unsubscribe).toHaveBeenCalledOnce();
   });
