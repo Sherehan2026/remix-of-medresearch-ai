@@ -48,6 +48,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.restoreAllMocks();
   authMock.listener = null;
   authMock.getUser = null;
   authMock.projectRows = {};
