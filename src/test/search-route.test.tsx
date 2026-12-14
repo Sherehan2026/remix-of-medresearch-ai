@@ -5,7 +5,7 @@ import { SearchPage } from "@/routes/search";
 const state = vi.hoisted(() => ({
   q: "",
   page: 1,
-  data: null as unknown,
+  data: null as ReturnType<typeof result> | null,
   isFetching: false,
   error: null as Error | null,
   queryOptions: null as null | { enabled: boolean; queryFn: (context: { signal: AbortSignal }) => Promise<unknown> },
@@ -20,7 +20,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (options: unknown) => {
-    state.queryOptions = options;
+    state.queryOptions = options as NonNullable<typeof state.queryOptions>;
     return { data: state.data, isFetching: state.isFetching, error: state.error, refetch: state.refetch };
   },
 }));
