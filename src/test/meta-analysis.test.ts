@@ -295,6 +295,20 @@ describe("Verified inverse-variance pooling", () => {
     expect(draftSchema.safeParse({ version: 1, rows: duplicateRows }).success).toBe(false);
     expect(importSchema.safeParse({ version: 1, rows: [row("unique-a", {}), row("unique-b", {})] }).success).toBe(true);
   });
+
+  it("treats DOI and PMCID case variants as the same publication identity", () => {
+    const doiRows = [row("DOI:10.1000/Example", {}), row("doi:10.1000/example", {})];
+    const pmcidRows = [row("PMCID:PMC123456", {}), row("pmcid:pmc123456", {})];
+    for (const rows of [doiRows, pmcidRows]) {
+      expect(importSchema.safeParse({ version: 1, rows }).success).toBe(false);
+      expect(draftSchema.safeParse({ version: 1, rows }).success).toBe(false);
+    }
+    expect(poolingIssues(doiRows, "estimate", "MD", true)).toContain("Include 2–4 distinct selected studies.");
+    expect(findImportConflicts(
+      { "DOI:10.1000/Example": row("DOI:10.1000/Example", { outcome: "Existing data" }) },
+      [row("doi:10.1000/example", { outcome: "Incoming data" })],
+    )).toEqual(["doi:10.1000/example"]);
+  });
   it("sets an import file limit large enough for retained draft exports", () => {
     expect(MAX_IMPORT_FILE_BYTES).toBe(2_000_000);
   });
