@@ -113,8 +113,10 @@ describe("citation export", () => {
     const bib = toBibTeX([unverified]);
     expect(ris).not.toContain("attacker.example");
     expect(ris).not.toContain("UR  -");
+    expect(ris).not.toContain("Source record: OpenAlex:openalex:not-a-work-id");
     expect(bib).not.toContain("attacker.example");
     expect(bib).not.toContain("url =");
+    expect(bib).not.toContain("Source records: OpenAlex:openalex:not-a-work-id");
   });
 
   it("omits bibliographic fields flagged as conflicting instead of exporting a selected value as authoritative", () => {
