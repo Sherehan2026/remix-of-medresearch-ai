@@ -144,6 +144,25 @@ describe("Research Planner account isolation", () => {
     expect(localStorage.getItem("medresearch.plan.v1.account-b")).toBe(accountBDraft);
   });
 
+  it("restores the signed-in user's latest local PICO draft after remount", async () => {
+    authMock.getUser = () => Promise.resolve({ data: { user: { id: "account-a" } }, error: null });
+
+    const firstMount = render(<Planner />);
+    const population = await screen.findByLabelText("Population / Problem");
+    fireEvent.change(population, { target: { value: "Adults with hypertension" } });
+
+    await waitFor(() => {
+      const stored = localStorage.getItem("medresearch.plan.v1.account-a");
+      expect(stored).toContain("Adults with hypertension");
+    });
+
+    firstMount.unmount();
+    render(<Planner />);
+
+    await waitFor(() => expect(screen.getByLabelText("Population / Problem")).toHaveValue("Adults with hypertension"));
+    expect(screen.getByLabelText("Intervention / Exposure")).toBeInTheDocument();
+  });
+
   it("does not report a project update when the database matched no row", async () => {
     authMock.getUser = () => Promise.resolve({ data: { user: { id: "account-a" } }, error: null });
     authMock.projectRows["account-a"] = [{
