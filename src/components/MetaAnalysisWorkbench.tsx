@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { ForestPlot } from "./ForestPlot";
 import { studyIdentifierLabel, type Study } from "@/lib/pubmed";
-import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, isRelevantDraftStorageEvent, isDraftRowCountSupported, MAX_IMPORT_FILE_BYTES, findImportConflicts, prepareImportedRecords, recordsFromDraftRows, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
+import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, isRelevantDraftStorageEvent, isDraftRowCountSupported, MAX_IMPORT_FILE_BYTES, findImportConflicts, prepareImportedRecords, mergeImportedDraftRows, recordsFromDraftRows, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
 
 const numericLabels: Record<NumericField, string> = { nTreatment: "Intervention N", nControl: "Comparator N", eventsTreatment: "Intervention events", eventsControl: "Comparator events", meanTreatment: "Intervention mean", meanControl: "Comparator mean", sdTreatment: "Intervention SD", sdControl: "Comparator SD", estimate: "Effect estimate", se: "Effect SE", lower: "95% CI lower", upper: "95% CI upper" };
 const contextFields = { outcome: "Outcome name", definition: "Outcome definition / measurement", units: "Measurement units", population: "Population", intervention: "Intervention / exposure", comparator: "Comparator", followUp: "Follow-up / outcome time point", design: "Study design" } as const;
@@ -246,7 +246,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       const prepared = prepareImportedRecords(recordsRef.current, parsed.rows);
       if (!prepared.ok) throw new Error(`Import stopped to protect existing extraction data. These study IDs already contain saved values: ${prepared.conflicts.join(", ")}. Export your current work before replacing or clearing those records.`);
       recordsRef.current = prepared.records;
-      const importedRows = mergeDraftRows(prepared.records, rows);
+      const importedRows = mergeImportedDraftRows(prepared.records, rows);
       const importedAnalysis = parsed.analysis ?? { mode, measure, model, justification };
       markDraftDirty({ rows: importedRows, analysis: importedAnalysis });
       setRecords(prepared.records);
