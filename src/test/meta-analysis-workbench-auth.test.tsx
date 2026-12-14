@@ -161,6 +161,10 @@ describe("Meta-analysis extraction account isolation", () => {
     await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue("Saved version"));
     expect(screen.getByRole("alert").textContent).toContain("recovery copy from an earlier extraction session");
     expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).toBe(staleRecovery);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save extraction draft" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("older or unverified recovery copy remains preserved"));
+    expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).toBe(staleRecovery);
   });
 
   it("preserves an unsaved extraction draft across same-account auth refresh events", async () => {
