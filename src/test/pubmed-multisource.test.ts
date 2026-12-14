@@ -248,6 +248,77 @@ describe("Crossref metadata enrichment provenance", () => {
       recordUrl: "https://api.crossref.org/works/10.1000%2Fenrichment-check",
     });
   });
+
+  it("rejects enrichment when the returned DOI differs, without mutating the study", () => {
+    const original = {
+      ...study("124", "PubMed"),
+      doi: "10.1000/expected-work",
+      title: "Expected publication title",
+    };
+    const before = structuredClone(original);
+
+    const enriched = applyCrossrefWorkMetadata(original, {
+      DOI: "10.1000/different-work",
+      title: "Expected publication title",
+      volume: "99",
+      "container-title": ["Unrelated Journal"],
+      published: { "date-parts": [[2025]] },
+    });
+
+    expect(enriched).toBe(false);
+    expect(original).toEqual(before);
+  });
+
+  it("rejects enrichment when the DOI matches but the returned title identifies another work", () => {
+    const original = {
+      ...study("125", "PubMed"),
+      doi: "10.1000/shared-doi",
+      title: "Original indexed publication",
+    };
+    const before = structuredClone(original);
+
+    const enriched = applyCrossrefWorkMetadata(original, {
+      DOI: "10.1000/shared-doi",
+      title: "Different publication under a conflicting DOI record",
+      volume: "7",
+      "container-title": ["Conflicting Journal"],
+    });
+
+    expect(enriched).toBe(false);
+    expect(original).toEqual(before);
+  });
+
+  it("never overwrites existing bibliographic fields or treats an article number as pages", () => {
+    const original = {
+      ...study("126", "PubMed"),
+      doi: "10.1000/no-overwrite",
+      title: "Verified publication title",
+      volume: "3",
+      pages: "10-18",
+      journalFull: "Indexed Journal",
+      year: "2022",
+    };
+
+    const enriched = applyCrossrefWorkMetadata(original, {
+      DOI: "10.1000/no-overwrite",
+      title: "Verified publication title",
+      volume: "99",
+      page: "",
+      "article-number": "e12345",
+      "container-title": ["Different Journal"],
+      published: { "date-parts": [[2025]] },
+    });
+
+    expect(enriched).toBe(true);
+    expect(original).toMatchObject({
+      volume: "3",
+      pages: "10-18",
+      journalFull: "Indexed Journal",
+      year: "2022",
+    });
+    expect(original.metadataSources).toBeUndefined();
+    expect(original.fieldSources).toBeUndefined();
+  });
 });
 
 describe("multi-source result ordering", () => {
