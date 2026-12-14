@@ -1,0 +1,219 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { MetaAnalysisWorkbench } from "@/components/MetaAnalysisWorkbench";
+import { useBlocker } from "@tanstack/react-router";
+import type { Study } from "@/lib/pubmed";
+
+const authMock = vi.hoisted(() => ({
+  listener: null as null | ((event: string, session: { user?: { id: string } } | null) => void),
+  getUser: null as null | (() => Promise<{ data: { user: { id: string } | null }; error: null }>),
+}));
+
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    auth: {
+      getUser: () => authMock.getUser ? authMock.getUser() : Promise.resolve({ data: { user: { id: "account-a" } }, error: null }),
+      onAuthStateChange: (callback: typeof authMock.listener) => {
+        authMock.listener = callback;
+        return { data: { subscription: { unsubscribe: vi.fn() } } };
+      },
+    },
+  },
+}));
+
+vi.mock("@tanstack/react-router", () => ({ useBlocker: vi.fn(() => undefined) }));
+
+vi.mock("@/components/ForestPlot", () => ({ ForestPlot: () => null }));
+
+const study: Study = {
+  pmid: "123456",
+  title: "Account isolation fixture",
+  authors: ["Smith AB"],
+  journal: "Journal",
+  journalFull: "Journal",
+  year: "2024",
+  volume: "",
+  issue: "",
+  pages: "",
+  doi: "",
+  abstract: [],
+  pubTypes: [],
+};
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.mocked(useBlocker).mockClear();
+  authMock.listener = null;
+  authMock.getUser = null;
+});
+
+describe("Meta-analysis extraction account isolation", () => {
+  it("does not let a stale initial getUser response override a newer auth event", async () => {
+    let resolveInitial!: (value: { data: { user: { id: string } }; error: null }) => void;
+    authMock.getUser = () => new Promise((resolve) => { resolveInitial = resolve; });
+
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    const saveButton = screen.getByRole("button", { name: "Save extraction draft" });
+    expect(saveButton).toBeDisabled();
+
+    act(() => {
+      authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } });
+    });
+    await waitFor(() => expect(saveButton).toBeEnabled());
+
+    await act(async () => {
+      resolveInitial({ data: { user: { id: "account-a" } }, error: null });
+      await Promise.resolve();
+    });
+
+    expect(saveButton).toBeEnabled();
+    fireEvent.click(saveButton);
+
+    await waitFor(() => {
+      expect(localStorage.getItem("medresearch.extraction.v1.account-b")).not.toBeNull();
+    });
+    expect(localStorage.getItem("medresearch.extraction.v1.account-a")).toBeNull();
+  });
+
+  it("warns about unsaved edits and clears the warning after a successful save", async () => {
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    const outcome = await screen.findByLabelText("Outcome name — 123456");
+    fireEvent.change(outcome, { target: { value: "Pain score" } });
+
+    expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
+    const blockerConfig = vi.mocked(useBlocker).mock.calls.at(-1)?.[0] as unknown as { shouldBlockFn: () => boolean };
+    expect(blockerConfig).toBeDefined();
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    expect(blockerConfig!.shouldBlockFn()).toBe(true);
+    expect(confirmSpy).toHaveBeenCalledWith("You have unsaved extraction changes. Leave this page and discard them?");
+    confirmSpy.mockReturnValue(true);
+    expect(blockerConfig!.shouldBlockFn()).toBe(false);
+    confirmSpy.mockRestore();
+    const beforeSave = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(beforeSave);
+    expect(beforeSave.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save extraction draft" }));
+    await waitFor(() => expect(screen.queryByText(/unsaved extraction changes/i)).toBeNull());
+
+    const afterSave = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(afterSave);
+    expect(afterSave.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Pooling model"), { target: { value: "random" } });
+    expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
+    const afterSettingChange = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(afterSettingChange);
+    expect(afterSettingChange.defaultPrevented).toBe(true);
+  });
+
+
+  it("recovers unsaved extraction work when switching away and back to the same account", async () => {
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    fireEvent.change(await screen.findByLabelText("Outcome name — 123456"), { target: { value: "Pain score" } });
+    expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
+
+    act(() => {
+      authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } });
+    });
+    await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue(""));
+
+    expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).not.toBeNull();
+
+    act(() => {
+      authMock.listener?.("SIGNED_IN", { user: { id: "account-a" } });
+    });
+
+    await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue("Pain score"));
+    expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
+    expect(localStorage.getItem("medresearch.extraction.v1.account-a")).toBeNull();
+  });
+
+  it("does not apply a recovery copy if the saved draft changed after that copy was created", async () => {
+    const firstRender = render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText("Outcome name — 123456"), { target: { value: "Saved version" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save extraction draft" }));
+
+    const saved = await waitFor(() => {
+      const value = localStorage.getItem("medresearch.extraction.v1.account-a");
+      if (value === null) throw new Error("Expected the extraction draft to be saved");
+      return value;
+    });
+    firstRender.unmount();
+
+    const parsedSaved = JSON.parse(saved) as { version: 1; rows: Array<Record<string, unknown>>; analysis?: unknown };
+    const staleRecovery = JSON.stringify({
+      version: 1,
+      baseSnapshot: null,
+      draft: {
+        ...parsedSaved,
+        rows: parsedSaved.rows.map((row) => ({ ...row, outcome: "Unsaved version" })),
+      },
+    });
+    localStorage.setItem("medresearch.extraction.v1.account-a.recovery", staleRecovery);
+
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue("Saved version"));
+    expect(screen.getByRole("alert").textContent).toContain("recovery copy from an earlier extraction session");
+    expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).toBe(staleRecovery);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save extraction draft" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("older or unverified recovery copy remains preserved"));
+    expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).toBe(staleRecovery);
+  });
+
+  it("captures the latest field edit when an account switch happens before React rerenders", async () => {
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+    const outcome = await screen.findByLabelText("Outcome name — 123456");
+
+    act(() => {
+      fireEvent.change(outcome, { target: { value: "Immediate pre-switch edit" } });
+      // Trigger the auth transition in the same act, before React can commit
+      // the state update from the input event.
+      authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } });
+    });
+
+    await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue(""));
+    const recoveryRaw = localStorage.getItem("medresearch.extraction.v1.account-a.recovery");
+    expect(recoveryRaw).not.toBeNull();
+    const recovery = JSON.parse(recoveryRaw!) as { draft: { rows: Array<{ outcome: string }> } };
+    expect(recovery.draft.rows.find((row) => row.outcome === "Immediate pre-switch edit")).toBeDefined();
+
+    act(() => {
+      authMock.listener?.("SIGNED_IN", { user: { id: "account-a" } });
+    });
+    await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue("Immediate pre-switch edit"));
+  });
+
+  it("preserves an unsaved extraction draft across same-account auth refresh events", async () => {
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    const outcome = await screen.findByLabelText("Outcome name — 123456");
+    fireEvent.change(outcome, { target: { value: "Pain score" } });
+    expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
+
+    act(() => {
+      authMock.listener?.("TOKEN_REFRESHED", { user: { id: "account-a" } });
+    });
+
+    expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue("Pain score");
+    expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
+    expect(localStorage.getItem("medresearch.extraction.v1.account-a")).toBeNull();
+  });
+
+  it("keeps export and editing controls disabled until the active account is identified", () => {
+    authMock.getUser = () => new Promise(() => {});
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "Export data / template" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Import JSON" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save extraction draft" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Check pooling eligibility" })).toBeDisabled();
+    expect(screen.getByLabelText("Outcome name — 123456")).toBeDisabled();
+  });
+});
