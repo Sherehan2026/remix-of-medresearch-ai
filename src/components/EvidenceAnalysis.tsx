@@ -10,6 +10,10 @@ export function isCurrentEvidenceRequest(requestSignature: string, currentSignat
   return !aborted && requestSignature === currentSignature;
 }
 
+export function hasOnlyPubMedEvidenceIdentifiers(studies: Pick<Study, "pmid">[]): boolean {
+  return studies.every((study) => /^[1-9]\\d*$/.test(study.pmid));
+}
+
 function safeEvidenceSourceUrl(study: Study | undefined, pmid: string): string {
   if (!study || study.pmid !== pmid) return "";
   return verifiedStudyPrimarySourceUrl(study);
@@ -66,6 +70,7 @@ export function EvidenceAnalysis({ studies, onAnalysis }: { studies: Study[]; on
   return <section className="mt-6 border-t pt-5" aria-labelledby="evidence-ai-title">
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="evidence-ai-title" className="flex items-center gap-2 text-xl font-semibold"><Sparkles className="h-5 w-5 text-accent" /> AI Evidence Analysis</h2><div className="flex gap-2"><Button onClick={submit} disabled={studies.length < 2 || loading}>{loading ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <Sparkles />}{loading ? "Analyzing…" : "Analyze selected studies"}</Button>{loading && <Button variant="outline" onClick={() => { controller.current?.abort(); controller.current = null; setLoading(false); setError("Analysis stopped. Saved studies are unchanged."); }}><Square />Stop</Button>}</div></div>
     <p className="mt-2 text-sm text-muted-foreground">AI-assisted abstract extraction and interpretation · not new evidence or clinical advice. Verify excerpts and interpretations against the original publication. No automatic numerical pooling.</p>
+    {!hasOnlyPubMedEvidenceIdentifiers(studies) && <p role="note" className="mt-2 rounded-md border border-amber-500/30 p-3 text-sm text-muted-foreground">AI evidence analysis currently requires numeric PubMed identifiers so each selected publication can be independently re-fetched and verified. Records identified only by DOI, PMCID, OpenAlex or Europe PMC remain available for source review and comparison, but cannot currently be included in this AI analysis.</p>}
     <p className="mt-1 text-xs text-muted-foreground">A matching quotation confirms that the cited words occur in the retrieved abstract; it does not independently prove that an AI-generated interpretation is logically established by those words. Treat interpretations as hypotheses for human review.</p>
     {studies.length < 2 && <p className="mt-3 text-sm text-muted-foreground">Select 2–4 saved studies for AI analysis.</p>}
     {error && <p role="alert" className="mt-3 rounded-md border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
