@@ -472,6 +472,10 @@ describe("Europe PMC source identity requirements", () => {
     expect(hasEuropePmcSourceIdentity({ doi: "not-a-doi" })).toBe(false);
     expect(hasEuropePmcSourceIdentity({ source: " ", id: "123" })).toBe(false);
     expect(hasEuropePmcSourceIdentity({ source: "MED", id: " " })).toBe(false);
+    expect(hasEuropePmcSourceIdentity({ source: "MED/attacker", id: "123" })).toBe(false);
+    expect(hasEuropePmcSourceIdentity({ source: "MED", id: "123/attacker" })).toBe(false);
+    expect(hasEuropePmcSourceIdentity({ source: "MED", id: "../123" })).toBe(false);
+    expect(hasEuropePmcSourceIdentity({ source: "MED:PMC", id: "123" })).toBe(false);
   });
 
 
