@@ -17,10 +17,10 @@ export const Route = createFileRoute("/saved")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: Saved,
+  component: SavedReferencesPage,
 });
 
-function Saved() {
+export function SavedReferencesPage() {
   const saved = useSaved();
   const loaded = useSavedLoaded();
   const loadError = useSavedStatus();
