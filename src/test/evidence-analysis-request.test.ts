@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCurrentEvidenceRequest } from "@/components/EvidenceAnalysis";
+import { hasOnlyPubMedEvidenceIdentifiers, isCurrentEvidenceRequest } from "@/components/EvidenceAnalysis";
 
 describe("evidence analysis request identity", () => {
   it("accepts a response only for the still-selected study signature", () => {
@@ -12,5 +12,13 @@ describe("evidence analysis request identity", () => {
 
   it("rejects an aborted response even when the selection is unchanged", () => {
     expect(isCurrentEvidenceRequest("studies-A", "studies-A", true)).toBe(false);
+  });
+});
+
+describe("evidence analysis source eligibility notice", () => {
+  it("allows only selected records with numeric PubMed identifiers", () => {
+    expect(hasOnlyPubMedEvidenceIdentifiers([{ pmid: "123" }, { pmid: "456" }])).toBe(true);
+    expect(hasOnlyPubMedEvidenceIdentifiers([{ pmid: "123" }, { pmid: "DOI:10.1000/example" }])).toBe(false);
+    expect(hasOnlyPubMedEvidenceIdentifiers([{ pmid: "PMCID:PMC1234567" }])).toBe(false);
   });
 });
