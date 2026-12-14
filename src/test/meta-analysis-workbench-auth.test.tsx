@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MetaAnalysisWorkbench } from "@/components/MetaAnalysisWorkbench";
+import { useBlocker } from "@tanstack/react-router";
 import type { Study } from "@/lib/pubmed";
 
 const authMock = vi.hoisted(() => ({
@@ -19,6 +20,8 @@ vi.mock("@/integrations/supabase/client", () => ({
     },
   },
 }));
+
+vi.mock("@tanstack/react-router", () => ({ useBlocker: vi.fn() }));
 
 vi.mock("@/components/ForestPlot", () => ({ ForestPlot: () => null }));
 
@@ -40,6 +43,7 @@ const study: Study = {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.mocked(useBlocker).mockClear();
   authMock.listener = null;
   authMock.getUser = null;
 });
@@ -80,6 +84,14 @@ describe("Meta-analysis extraction account isolation", () => {
     fireEvent.change(outcome, { target: { value: "Pain score" } });
 
     expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
+    const blockerConfig = vi.mocked(useBlocker).mock.calls.at(-1)?.[0];
+    expect(blockerConfig).toBeDefined();
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    expect(blockerConfig!.shouldBlockFn()).toBe(true);
+    expect(confirmSpy).toHaveBeenCalledWith("You have unsaved extraction changes. Leave this page and discard them?");
+    confirmSpy.mockReturnValue(true);
+    expect(blockerConfig!.shouldBlockFn()).toBe(false);
+    confirmSpy.mockRestore();
     const beforeSave = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(beforeSave);
     expect(beforeSave.defaultPrevented).toBe(true);
