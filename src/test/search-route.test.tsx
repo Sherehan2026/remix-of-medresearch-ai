@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: unknown) => ({ ...options, useSearch: () => ({ q: state.q, page: state.page }) }),
+  createFileRoute: () => (options: Record<string, unknown>) => ({ ...options, useSearch: () => ({ q: state.q, page: state.page }) }),
   useNavigate: () => state.navigate,
 }));
 vi.mock("@tanstack/react-query", () => ({
@@ -74,7 +74,7 @@ describe("Search Studies page", () => {
 
   it("does not run an empty query and navigates with a trimmed submitted query", () => {
     render(<SearchPage />);
-    expect(state.queryOptions.enabled).toBe(false);
+    expect(state.queryOptions?.enabled).toBe(false);
 
     fireEvent.change(screen.getByPlaceholderText(/vitamin D supplementation/), { target: { value: "  dental caries  " } });
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
