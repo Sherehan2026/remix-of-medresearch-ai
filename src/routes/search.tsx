@@ -28,7 +28,7 @@ export const Route = createFileRoute("/search")({
 
 const examples = ["SGLT2 inhibitors heart failure", "metformin cancer risk", "pediatric asthma inhaled corticosteroids"];
 
-function SearchPage() {
+export function SearchPage() {
   const { q = "", page = 1 } = Route.useSearch();
   const navigate = useNavigate({ from: "/search" });
   const [input, setInput] = useState(q);
