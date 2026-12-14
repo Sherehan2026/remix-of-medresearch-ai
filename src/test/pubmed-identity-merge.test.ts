@@ -1490,6 +1490,29 @@ describe("publication identity merging", () => {
     expect(merged[0]?.metadataConflicts).toEqual(expect.arrayContaining(["year", "authors", "title"]));
   });
 
+  it("does not refill empty bibliographic fields that are already marked as conflicted", () => {
+    const first = {
+      ...record("123", "10.1000/shared", "PubMed"),
+      authors: [],
+      year: "",
+      metadataConflicts: ["authors", "year"] as const,
+    };
+    const later = {
+      ...record("123", "10.1000/shared", "Europe PMC"),
+      authors: ["Candidate Author AB"],
+      year: "2024",
+    };
+
+    const merged = mergeStudiesByIdentity([first, later]);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.authors).toEqual([]);
+    expect(merged[0]?.year).toBe("");
+    expect(merged[0]?.metadataConflicts).toEqual(expect.arrayContaining(["authors", "year"]));
+    expect(merged[0]?.fieldSources?.authors).toBeUndefined();
+    expect(merged[0]?.fieldSources?.year).toBeUndefined();
+  });
+
   it("does not restore a DOI during later enrichment after a DOI conflict was recorded", () => {
     const conflicted = {
       ...record("123", "", "PubMed"),
