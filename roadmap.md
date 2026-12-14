@@ -30,7 +30,7 @@ A checked implementation item means the code and its relevant automated tests ar
 ## Search and source operations
 - [x] Multi-provider search with per-provider status, partial/unavailable disclosures, record diagnostics, bounded result window, and non-ranking disclosure.
 - [x] Automated coverage for core search, pagination, cancellation/retry, provider partial responses, and identity handling.
-- [ ] Run the approved live-provider smoke check and separately verify end-to-end in-app provider behavior.
+- [x] Initial approved live-provider smoke check passed 4/4 on PR merge snapshot `c30c518`; repeat against the latest audit-branch head and verify end-to-end in-app provider behavior remain open.
 - [ ] Confirm current provider availability and source status in the deployed environment.
 
 ## Release gates — still open
