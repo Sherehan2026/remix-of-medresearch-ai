@@ -33,9 +33,9 @@ export const MAX_DRAFT_ROWS = 1000;
 export const MAX_IMPORT_FILE_BYTES = 2_000_000;
 function canonicalStudyIdentifier(value: string): string {
   const identifier = value.trim();
-  const doi = identifier.replace(/^(?:doi:\\s*|https?:\\/\\/(?:dx\\.)?doi\\.org\\/)/i, "").trim();
+  const doi = identifier.replace(/^(?:doi:\s*|https?:\/\/(?:dx\.)?doi\.org\/)/i, "").trim();
   if (doi !== identifier || /^doi:/i.test(identifier)) return "doi:" + doi.toLowerCase();
-  if (/^PMCID:\\s*/i.test(identifier)) return "pmcid:" + identifier.replace(/^PMCID:\\s*/i, "").toUpperCase();
+  if (/^PMCID:\s*/i.test(identifier)) return "pmcid:" + identifier.replace(/^PMCID:\s*/i, "").toUpperCase();
   return identifier;
 }
 function addUniquePmidValidation<T extends { rows: { pmid: string }[] }>(schema: z.ZodType<T>) {
@@ -143,7 +143,7 @@ const number = (value: string, name: string): number => {
   if (!normalized) throw new Error(`${name} is missing.`);
   // Accept ordinary decimal and scientific notation only. Number() also accepts
   // hexadecimal, binary and octal strings, which are not valid research values.
-  if (!/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?$/i.test(normalized)) {
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)) {
     throw new Error(`${name} must use standard decimal notation.`);
   }
   const n = Number(normalized);
@@ -197,8 +197,8 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
   if (se <= 0) throw new Error("Effect SE must be positive.");
   return checkedEffect(y, se * se);
 }
-const normalized = (s: string) => s.trim().toLowerCase().replace(/\\s+/g, " ");
-const unsupportedDesign = /(?:\\bcluster(?:[- ]randomi[sz]ed)?\\b|\\bcross[- ]?over\\b|\\bpaired\\b|\\bsplit[- ]mouth\\b|\\bwithin[- ]subject\\b|\\brepeated[- ]measures?\\b|\\bmulti[- ]arm\\b|\\bmultiple arms\\b|\\b(?:three|four|[3-9])[- ]arm\\b|\\btime[- ]to[- ]event\\b|\\bsurvival\\b|\\boverlapping[- ]cohorts?\\b|\\bshared[- ]participants?\\b)/i;
+const normalized = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+const unsupportedDesign = /(?:\bcluster(?:[- ]randomi[sz]ed)?\b|\bcross[- ]?over\b|\bpaired\b|\bsplit[- ]mouth\b|\bwithin[- ]subject\b|\brepeated[- ]measures?\b|\bmulti[- ]arm\b|\bmultiple arms\b|\b(?:three|four|[3-9])[- ]arm\b|\btime[- ]to[- ]event\b|\bsurvival\b|\boverlapping[- ]cohorts?\b|\bshared[- ]participants?\b)/i;
 export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: EffectMeasure, justified: boolean): string[] {
   const issues: string[] = [];
   if (rows.length < 2 || rows.length > 4 || new Set(rows.map((r) => canonicalStudyIdentifier(r.pmid))).size !== rows.length) issues.push("Include 2–4 distinct selected studies.");
@@ -222,7 +222,7 @@ export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: Effe
 export type MetaResult = ReturnType<typeof poolStudies>;
 export function poolStudies(rows: VerifiedRow[], mode: DataMode, measure: EffectMeasure, model: PoolModel, justification: string) {
   const issues = poolingIssues(rows, mode, measure, justification.trim().length >= 10);
-  if (issues.length) throw new Error(issues.join("\\n"));
+  if (issues.length) throw new Error(issues.join("\n"));
   const effects = rows.map((r) => ({ ...studyEffect(r, mode, measure), pmid: r.pmid }));
   const fixedEffects = effects.map((e) => ({ ...e, weight: 1 / e.variance }));
   const fw = fixedEffects.map((e) => e.weight), sw = fw.reduce((a, b) => a + b, 0);
