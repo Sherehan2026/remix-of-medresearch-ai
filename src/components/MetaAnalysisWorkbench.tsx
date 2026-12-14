@@ -194,7 +194,22 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       }
       const nextValue = JSON.stringify({ version: 1, analysis: { mode, measure, model, justification }, rows: allDraftRows });
       localStorage.setItem(scopedStorageKey, nextValue);
-      localStorage.removeItem(scopedStorageKey + ".recovery");
+      const recoveryKey = scopedStorageKey + ".recovery";
+      const recoveryRaw = localStorage.getItem(recoveryKey);
+      if (recoveryRaw) {
+        try {
+          const recovery = JSON.parse(recoveryRaw) as { version?: unknown; baseSnapshot?: unknown; draft?: unknown };
+          // A recovery copy is cleared only when it is the exact, validated copy
+          // offered to the user for review. Stale or malformed copies are kept.
+          if (recovery.version === 1
+            && recovery.baseSnapshot === savedDraftSnapshot.current
+            && draftSchema.safeParse(recovery.draft).success) {
+            localStorage.removeItem(recoveryKey);
+          }
+        } catch {
+          // Preserve unreadable recovery data rather than deleting the only copy.
+        }
+      }
       savedDraftSnapshot.current = nextValue;
       setDraftConflict(false);
       setDraftDirty(false);
