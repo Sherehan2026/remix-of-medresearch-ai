@@ -1350,7 +1350,9 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   const mergeField = (field: StudyField, isEmpty: (value: unknown) => boolean) => {
     const targetValue = target[field];
     const incomingValue = incoming[field];
-    if (!isEmpty(targetValue) || isEmpty(incomingValue)) return;
+    // A recorded disagreement is a quarantine, not a missing-value fallback.
+    // Never repopulate a conflicted field from a later provider record.
+    if (conflicts.has(field) || !isEmpty(targetValue) || isEmpty(incomingValue)) return;
     (target as unknown as Record<StudyField, unknown>)[field] = Array.isArray(incomingValue) ? [...incomingValue] : incomingValue;
     if (hasMatchingFieldSource(incoming, field)) {
       target.fieldSources = { ...(target.fieldSources ?? {}), [field]: { ...incoming.fieldSources![field]! } };
