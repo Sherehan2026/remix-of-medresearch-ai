@@ -613,6 +613,20 @@ describe("Evidence safeguards", () => {
       }],
     };
     expect(() => validateEvidenceAnalysis(reversed, significanceStudies)).toThrow();
+
+    const positiveSource = {
+      ...significanceStudy,
+      abstract: [{ label: "Results", text: "The result was statistically significant (p=0.01)." }],
+    };
+    const positiveStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], positiveSource];
+    const falselyNegative = {
+      ...base,
+      clinicalImplications: [{
+        text: "The result was not statistically significant.",
+        sources: [{ pmid: "456", quote: positiveSource.abstract[0]!.text }],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(falselyNegative, positiveStudies)).toThrow();
   });
 
   it("recognizes no statistically significant difference as a negative significance statement", () => {
