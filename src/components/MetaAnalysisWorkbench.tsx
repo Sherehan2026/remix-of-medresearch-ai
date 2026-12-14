@@ -86,6 +86,10 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     window.addEventListener("storage", handleStorage);
     const initialAuthEventVersion = authEventVersion;
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      const nextStorageKey = storageKey + "." + (session?.user.id ?? "anonymous");
+      // Token refreshes and other same-account auth events must not reset an
+      // in-progress extraction draft or its unsaved-change state.
+      if (activeStorageKey.current === nextStorageKey) return;
       authEventVersion += 1;
       if (alive) void applyAccount(session?.user.id ?? null);
     });
