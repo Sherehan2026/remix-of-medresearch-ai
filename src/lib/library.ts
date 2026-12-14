@@ -341,10 +341,17 @@ export async function toggleSaved(study: Study) {
     cache = cache.filter((item) => item.pmid !== study.pmid);
   } else {
     const savedStudy = sanitizeSavedProvenance(study);
+    const conflicts = new Set(savedStudy.metadataConflicts ?? []);
+    // Legacy columns are a fallback when the structured payload cannot be read.
+    // Never place disputed bibliographic values there, where fallback decoding
+    // would otherwise lose their conflict flags and make them look authoritative.
     const { error } = await supabase.from("saved_studies").insert({
-      user_id: auth.user.id, pmid: study.pmid, title: study.title,
-      authors: study.authors.join("; "), journal: study.journalFull || study.journal,
-      publication_year: study.year, abstract: study.abstract.map((part) => part.text).join("\n\n"),
+      user_id: auth.user.id, pmid: study.pmid,
+      title: conflicts.has("title") ? "" : study.title,
+      authors: conflicts.has("authors") ? "" : study.authors.join("; "),
+      journal: conflicts.has("journal") || conflicts.has("journalFull") ? "" : study.journalFull || study.journal,
+      publication_year: conflicts.has("year") ? "" : study.year,
+      abstract: study.abstract.map((part) => part.text).join("\n\n"),
       url: savedStudy.sourceUrl || (/^\d+$/.test(study.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/` : savedStudy.doi ? `https://doi.org/${encodeURIComponent(savedStudy.doi)}` : ""),
       notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(savedStudy),
     });
