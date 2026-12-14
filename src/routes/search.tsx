@@ -33,9 +33,12 @@ export function SearchPage() {
   const navigate = useNavigate({ from: "/search" });
   const [input, setInput] = useState(q);
   useEffect(() => { setInput(q); }, [q]);
+  // The unified result window contains at most ten pages. Clamp a manually
+  // edited URL before issuing provider requests, not only after results arrive.
+  const requestedPage = Math.min(Math.max(1, page), SEARCH_WINDOW / PAGE);
   const { data, isFetching, error, refetch } = useQuery({
-    queryKey: ["literature-search", q, page],
-    queryFn: ({ signal }) => searchPubMed(q, (Math.max(1, page) - 1) * PAGE, PAGE, signal),
+    queryKey: ["literature-search", q, requestedPage],
+    queryFn: ({ signal }) => searchPubMed(q, (requestedPage - 1) * PAGE, PAGE, signal),
     enabled: q.trim().length > 0,
     staleTime: 5 * 60_000,
     retry: (failureCount, error) => {

@@ -90,6 +90,15 @@ describe("Search Studies page", () => {
     expect(state.searchPubMed).toHaveBeenCalledWith("malaria", 10, 10, controller.signal);
   });
 
+  it("clamps manually requested pages to the bounded unified result window before searching", async () => {
+    state.q = "malaria";
+    state.page = 999;
+    render(<SearchPage />);
+    const controller = new AbortController();
+    await state.queryOptions!.queryFn({ signal: controller.signal });
+    expect(state.searchPubMed).toHaveBeenCalledWith("malaria", 90, 10, controller.signal);
+  });
+
   it("shows returned records and navigates to the next result page", () => {
     state.q = "malaria";
     state.data = result();
