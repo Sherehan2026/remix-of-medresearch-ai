@@ -153,8 +153,9 @@ export function Planner() {
     const description = MARKER + JSON.stringify(plan);
     try {
       if (selectedId) {
-        const { error } = await supabase.from("research_projects").update({ title, description, query: searchTerm, status: "active" }).eq("id", selectedId).eq("user_id", savingUserId);
+        const { data, error } = await supabase.from("research_projects").update({ title, description, query: searchTerm, status: "active" }).eq("id", selectedId).eq("user_id", savingUserId).select("id").maybeSingle();
         if (error) throw error;
+        if (!data) throw new Error("The project was not updated. It may have been deleted or is no longer accessible to this account.");
         if (activeUserId.current !== savingUserId) return;
         setNotice("Research project updated in your account.");
       } else {
