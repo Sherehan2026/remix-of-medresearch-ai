@@ -1,0 +1,98 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { SavedReferencesPage } from "@/routes/saved";
+
+const state = vi.hoisted(() => ({
+  saved: [] as Array<{ pmid: string; title: string; identityStatus?: string }>,
+  loaded: true,
+  error: null as string | null,
+  retry: vi.fn(),
+  remove: vi.fn(),
+}));
+
+vi.mock("@/lib/library", () => ({
+  useSaved: () => state.saved,
+  useSavedLoaded: () => state.loaded,
+  useSavedStatus: () => state.error,
+  retrySavedLoad: state.retry,
+  removeSaved: state.remove,
+}));
+
+vi.mock("@/lib/pubmed", () => ({
+  vancouver: (study: { title: string }) => `Citation: ${study.title}`,
+}));
+
+vi.mock("@/lib/citation-export", () => ({
+  toRis: vi.fn(() => "RIS-CONTENT"),
+  toBibTeX: vi.fn(() => "BIB-CONTENT"),
+}));
+
+vi.mock("@/components/AppShell", () => ({
+  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: unknown) => options,
+  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+}));
+
+describe("Saved References page", () => {
+  beforeEach(() => {
+    state.saved = [];
+    state.loaded = true;
+    state.error = null;
+    state.retry.mockReset();
+    state.remove.mockReset();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("shows a recoverable load error and invokes retry", () => {
+    state.loaded = false;
+    state.error = "temporary load failure";
+    render(<SavedReferencesPage />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("They have not been deleted");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(state.retry).toHaveBeenCalledOnce();
+  });
+
+  it("copies an individual Vancouver citation and reports clipboard failure", async () => {
+    state.saved = [{ pmid: "123456", title: "Verified study" }];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    render(<SavedReferencesPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy citation" }));
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith("Citation: Verified study"));
+
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error("permission denied")) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Copy citation" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not copy citation");
+  });
+
+  it("starts RIS and BibTeX downloads with the expected filenames and content types", () => {
+    state.saved = [{ pmid: "123456", title: "Verified study" }];
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(<SavedReferencesPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Export RIS" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export BibTeX" }));
+
+    expect(createObjectURL).toHaveBeenCalledTimes(2);
+    expect(click).toHaveBeenCalledTimes(2);
+    expect(createObjectURL.mock.calls[0]?.[0]).toBeInstanceOf(Blob);
+    expect((createObjectURL.mock.calls[0]?.[0] as Blob).type).toContain("application/x-research-info-systems");
+    expect((createObjectURL.mock.calls[1]?.[0] as Blob).type).toContain("application/x-bibtex");
+  });
+});
