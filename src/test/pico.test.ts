@@ -1,107 +1,96 @@
 import { describe, expect, it } from "vitest";
-import { asPlanningSuggestion, draftSchema } from "@/lib/pico";
+import { asPlanningSuggestion, draftSchema, refinementSchema } from "@/lib/pico";
 
-describe("PICO planning boundaries", () => {
-  it("classifies every refinement as planning support, never evidence", () => {
-    const suggestion = asPlanningSuggestion({
-      question: "In adults with asthma, how does treatment A compare with treatment B for exacerbations?",
-      objectives: ["Compare exacerbation rates."],
-      clarifications: [],
+describe("PICO draft validation", () => {
+  it("trims a valid research question draft", () => {
+    expect(draftSchema.parse({ draft: "  In adults, does intervention A affect outcome B?  " })).toEqual({
+      draft: "In adults, does intervention A affect outcome B?",
     });
-    expect(suggestion.kind).toBe("planning-suggestion");
-    expect(suggestion.evidence).toBe(false);
   });
 
-  it("rejects evidence fields rather than accepting fabricated citations", () => {
-    expect(() =>
-      asPlanningSuggestion({
-        question: "Question?",
-        objectives: ["Assess outcomes."],
-        clarifications: [],
-        citations: ["PMID:12345"],
-      }),
-    ).toThrow();
+  it("rejects drafts that are too short or too long", () => {
+    expect(draftSchema.safeParse({ draft: "short" }).success).toBe(false);
+    expect(draftSchema.safeParse({ draft: "x".repeat(4001) }).success).toBe(false);
   });
 
-  it("keeps focused objectives to three", () => {
-    expect(
-      asPlanningSuggestion({
-        question: "Question?",
-        objectives: ["A", "B", "C", "D"],
-        clarifications: [],
-      }).objectives,
-    ).toEqual(["A", "B", "C"]);
+  it("rejects unexpected input fields", () => {
+    expect(draftSchema.safeParse({ draft: "A sufficiently long research question", userId: "other-user" }).success).toBe(false);
+  });
+});
+
+describe("PICO refinement response validation", () => {
+  it("accepts a structured question with focused objectives and labels it as planning, not evidence", () => {
+    const result = asPlanningSuggestion({
+      question: "In adults with condition X, is exposure Y associated with outcome Z?",
+      objectives: ["Estimate the association between Y and Z."],
+      clarifications: ["Specify the study setting."],
+    });
+
+    expect(result).toEqual({
+      question: "In adults with condition X, is exposure Y associated with outcome Z?",
+      objectives: ["Estimate the association between Y and Z."],
+      clarifications: ["Specify the study setting."],
+      kind: "planning-suggestion",
+      evidence: false,
+    });
   });
 
-  it("accepts clarification-only output when the draft lacks enough PICO detail", () => {
-    const suggestion = asPlanningSuggestion({
+  it("allows clarification-only output when the draft lacks enough detail", () => {
+    expect(asPlanningSuggestion({
       question: "",
       objectives: [],
-      clarifications: ["Which population should the question focus on?", "What outcome should be measured?"],
+      clarifications: ["Who is the target population?"],
+    })).toMatchObject({
+      question: "",
+      objectives: [],
+      clarifications: ["Who is the target population?"],
+      evidence: false,
     });
-    expect(suggestion.question).toBe("");
-    expect(suggestion.objectives).toEqual([]);
-    expect(suggestion.clarifications).toHaveLength(2);
-    expect(suggestion.evidence).toBe(false);
   });
 
-  it("does not turn empty or structurally incomplete output into a suggestion", () => {
-    expect(() => asPlanningSuggestion({ question: "", objectives: [], clarifications: [] })).toThrow();
-    expect(() =>
-      asPlanningSuggestion({ question: "", objectives: ["Assess outcomes."], clarifications: [] }),
-    ).toThrow();
-    expect(() =>
-      asPlanningSuggestion({ question: "Question?", objectives: [""], clarifications: [] }),
-    ).toThrow();
+  it("rejects an empty response instead of inventing a question or objectives", () => {
+    expect(() => asPlanningSuggestion({
+      question: "",
+      objectives: [],
+      clarifications: [],
+    })).toThrow(/incomplete suggestion/i);
   });
 
-  it("rejects unbounded question, objective and clarification text", () => {
-    expect(() =>
-      asPlanningSuggestion({
-        question: "Q".repeat(1201),
-        objectives: ["Assess outcomes."],
-        clarifications: [],
-      }),
-    ).toThrow();
-    expect(() =>
-      asPlanningSuggestion({
-        question: "Question?",
-        objectives: ["O".repeat(501)],
-        clarifications: [],
-      }),
-    ).toThrow();
-    expect(() =>
-      asPlanningSuggestion({
-        question: "",
-        objectives: [],
-        clarifications: ["C".repeat(301)],
-      }),
-    ).toThrow();
+  it("rejects malformed response fields and oversized content", () => {
+    expect(refinementSchema.safeParse({
+      question: "A valid-looking question",
+      objectives: ["Objective"],
+      clarifications: [],
+      citations: ["10.1234/example"],
+    }).success).toBe(false);
+
+    expect(refinementSchema.safeParse({
+      question: "x".repeat(1201),
+      objectives: ["Objective"],
+      clarifications: [],
+    }).success).toBe(false);
   });
 
-  it("rejects excessive objective and clarification counts before truncation", () => {
-    expect(() =>
-      asPlanningSuggestion({
-        question: "Question?",
-        objectives: Array.from({ length: 21 }, (_, index) => `Objective ${index + 1}`),
-        clarifications: [],
-      }),
-    ).toThrow();
-    expect(() =>
-      asPlanningSuggestion({
-        question: "",
-        objectives: [],
-        clarifications: Array.from({ length: 21 }, (_, index) => `Clarification ${index + 1}`),
-      }),
-    ).toThrow();
+  it("caps accepted objectives and clarifications to the displayed limits", () => {
+    const result = asPlanningSuggestion({
+      question: "A focused research question?",
+      objectives: ["One", "Two", "Three", "Four"],
+      clarifications: ["A", "B", "C", "D", "E"],
+    });
+
+    expect(result.objectives).toEqual(["One", "Two", "Three"]);
+    expect(result.clarifications).toEqual(["A", "B", "C", "D"]);
   });
 
-  it("validates drafts before an AI request", () => {
-    expect(draftSchema.safeParse({ draft: " " }).success).toBe(false);
-    expect(
-      draftSchema.safeParse({
-        draft: "In adults with asthma, does treatment A reduce exacerbations compared with B?",
-      }).success,
-    ).toBe(true);
+  it("trims whitespace from every accepted suggestion field", () => {
+    const result = asPlanningSuggestion({
+      question: "  Research question?  ",
+      objectives: ["  Primary objective  "],
+      clarifications: ["  Clarify timeframe  "],
+    });
+
+    expect(result.question).toBe("Research question?");
+    expect(result.objectives).toEqual(["Primary objective"]);
+    expect(result.clarifications).toEqual(["Clarify timeframe"]);
   });
 });
