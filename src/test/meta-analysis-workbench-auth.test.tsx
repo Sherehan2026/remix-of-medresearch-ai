@@ -167,6 +167,29 @@ describe("Meta-analysis extraction account isolation", () => {
     expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).toBe(staleRecovery);
   });
 
+  it("captures the latest field edit when an account switch happens before React rerenders", async () => {
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+    const outcome = await screen.findByLabelText("Outcome name — 123456");
+
+    act(() => {
+      fireEvent.change(outcome, { target: { value: "Immediate pre-switch edit" } });
+      // Trigger the auth transition in the same act, before React can commit
+      // the state update from the input event.
+      authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } });
+    });
+
+    await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue(""));
+    const recoveryRaw = localStorage.getItem("medresearch.extraction.v1.account-a.recovery");
+    expect(recoveryRaw).not.toBeNull();
+    const recovery = JSON.parse(recoveryRaw!) as { draft: { rows: Array<{ outcome: string }> } };
+    expect(recovery.draft.rows.find((row) => row.outcome === "Immediate pre-switch edit")).toBeDefined();
+
+    act(() => {
+      authMock.listener?.("SIGNED_IN", { user: { id: "account-a" } });
+    });
+    await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue("Immediate pre-switch edit"));
+  });
+
   it("preserves an unsaved extraction draft across same-account auth refresh events", async () => {
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
 
