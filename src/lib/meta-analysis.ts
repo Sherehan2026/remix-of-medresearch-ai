@@ -33,8 +33,9 @@ export const MAX_DRAFT_ROWS = 1000;
 export const MAX_IMPORT_FILE_BYTES = 2_000_000;
 function canonicalStudyIdentifier(value: string): string {
   const identifier = value.trim();
-  if (/^DOI:/i.test(identifier)) return "doi:" + identifier.slice(4).toLowerCase();
-  if (/^PMCID:/i.test(identifier)) return "pmcid:" + identifier.slice(6).toUpperCase();
+  const doi = identifier.replace(/^(?:doi:\s*|https?:\/\/(?:dx\.)?doi\.org\/)/i, "").trim();
+  if (doi !== identifier || /^doi:/i.test(identifier)) return "doi:" + doi.toLowerCase();
+  if (/^PMCID:\s*/i.test(identifier)) return "pmcid:" + identifier.replace(/^PMCID:\s*/i, "").toUpperCase();
   return identifier;
 }
 function addUniquePmidValidation<T extends { rows: { pmid: string }[] }>(schema: z.ZodType<T>) {
