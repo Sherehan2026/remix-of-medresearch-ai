@@ -110,6 +110,23 @@ describe("Meta-analysis extraction account isolation", () => {
     expect(afterSettingChange.defaultPrevented).toBe(true);
   });
 
+
+  it("preserves an unsaved extraction draft across same-account auth refresh events", async () => {
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    const outcome = await screen.findByLabelText("Outcome name — 123456");
+    fireEvent.change(outcome, { target: { value: "Pain score" } });
+    expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
+
+    act(() => {
+      authMock.listener?.("TOKEN_REFRESHED", { user: { id: "account-a" } });
+    });
+
+    expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue("Pain score");
+    expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
+    expect(localStorage.getItem("medresearch.extraction.v1.account-a")).toBeNull();
+  });
+
   it("keeps export and editing controls disabled until the active account is identified", () => {
     authMock.getUser = () => new Promise(() => {});
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
