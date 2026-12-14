@@ -5,6 +5,14 @@ export function getComparisonAbstractSourceUrl(study: Study): string {
   return verifiedStudyAbstractSourceUrl(study);
 }
 
+export function getComparisonAbstractAttributionLabel(study: Study): string {
+  if (study.identityStatus === "unresolved" || !study.abstractSource) {
+    return "Abstract text · source attribution unavailable";
+  }
+  const linkStatus = getComparisonAbstractSourceUrl(study) ? "source link verified" : "source link unavailable or unverified";
+  return `Abstract text · ${study.abstractSource.provider} record ${study.abstractSource.identifier} · ${linkStatus}`;
+}
+
 export function getPublishedAbstractFallback(abstract: Study["abstract"], field: "objective" | "findings") {
   const sectionPattern = field === "objective" ? /^(objective|purpose|aim)$/i : /^results$/i;
   const section = abstract.find((paragraph) => sectionPattern.test(paragraph.label.trim()));
@@ -37,7 +45,7 @@ export function StudyComparison({ studies, analysis }: { studies: Study[]; analy
   ];
   return <div className="mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label="Side-by-side study characteristics"><table className="w-full min-w-[700px] table-fixed border-collapse text-sm"><caption className="mb-3 text-left text-xs text-muted-foreground">Reported source metadata. AI-extracted fields are distinguished from verbatim published abstract excerpts. No field represents verified full-text data.</caption><thead><tr className="border-b"><th className="w-40 bg-muted p-3 text-left">Characteristic</th>{studies.map((s) => <th key={s.pmid} className="min-w-52 p-3 text-left">{studyIdentifierLabel(s)}</th>)}</tr></thead><tbody>
     {metadata.map(([label, render]) => <tr key={label} className="border-b align-top"><th className="bg-muted p-3 text-left font-medium">{label}</th>{studies.map((s) => <td key={s.pmid} className="break-words p-3 leading-relaxed">{render(s)}</td>)}</tr>)}
-    {(Object.entries(studyFields) as [keyof typeof studyFields, string][]).map(([key, label]) => <tr key={key} className="border-b align-top"><th className="bg-muted p-3 text-left font-medium">{label}</th>{studies.map((s) => <td key={s.pmid} className="break-words p-3 leading-relaxed">{extracted.get(s.pmid)?.[key] ? <><p>“{extracted.get(s.pmid)?.[key]}”</p><span className="mt-1 block text-xs text-accent">AI-extracted verbatim excerpt · {studyIdentifierLabel(s)}</span></> : key === "objective" || key === "findings" ? (() => { const excerpt = getPublishedAbstractFallback(s.abstract, key); return excerpt ? <><p>“{excerpt.text}”</p><span className="mt-1 block text-xs text-muted-foreground">Published abstract excerpt · {excerpt.label}</span></> : unavailable; })() : unavailable}</td>)}</tr>)}
-    <tr className="border-b align-top"><th className="bg-muted p-3 text-left font-medium">Original abstract</th>{studies.map((s) => <td key={s.pmid} className="p-3 leading-relaxed"><details><summary className="cursor-pointer text-accent">{s.abstract.length ? "View published abstract" : "No abstract available"}</summary>{s.abstract.map((a, i) => <p key={i} className="mt-2">{a.label && <strong>{a.label}: </strong>}{a.text}</p>)}</details></td>)}</tr>
+    {(Object.entries(studyFields) as [keyof typeof studyFields, string][]).map(([key, label]) => <tr key={key} className="border-b align-top"><th className="bg-muted p-3 text-left font-medium">{label}</th>{studies.map((s) => <td key={s.pmid} className="break-words p-3 leading-relaxed">{extracted.get(s.pmid)?.[key] ? <><p>“{extracted.get(s.pmid)?.[key]}”</p><span className="mt-1 block text-xs text-accent">AI-extracted verbatim excerpt · {studyIdentifierLabel(s)}</span></> : key === "objective" || key === "findings" ? (() => { const excerpt = getPublishedAbstractFallback(s.abstract, key); return excerpt ? <><p>“{excerpt.text}”</p><span className="mt-1 block text-xs text-muted-foreground">{getComparisonAbstractAttributionLabel(s)} · {excerpt.label}</span></> : unavailable; })() : unavailable}</td>)}</tr>)}
+    <tr className="border-b align-top"><th className="bg-muted p-3 text-left font-medium">Original abstract</th>{studies.map((s) => <td key={s.pmid} className="p-3 leading-relaxed"><details><summary className="cursor-pointer text-accent">{s.abstract.length ? getComparisonAbstractAttributionLabel(s) : "No abstract available"}</summary>{s.abstract.map((a, i) => <p key={i} className="mt-2">{a.label && <strong>{a.label}: </strong>}{a.text}</p>)}</details></td>)}</tr>
   </tbody></table></div>;
 }
