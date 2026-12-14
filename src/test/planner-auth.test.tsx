@@ -9,6 +9,7 @@ const authMock = vi.hoisted(() => ({
   projectRows: {} as Record<string, Array<{ id: string; title: string; description: string; query: string; created_at: string }>>,
   pendingOrders: {} as Record<string, Promise<{ data: Array<{ id: string; title: string; description: string; query: string; created_at: string }>; error: null }>>,
   projectRequestUsers: [] as string[],
+  updateResult: null as null | { data: { id: string } | null; error: null },
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -30,6 +31,8 @@ vi.mock("@/integrations/supabase/client", () => ({
       let uid = "";
       const query = {
         select: () => query,
+        update: () => query,
+        maybeSingle: () => Promise.resolve(authMock.updateResult ?? { data: { id: "updated-project" }, error: null }),
         eq: (_column: string, value: string) => { uid = value; return query; },
         order: () => {
           authMock.projectRequestUsers.push(uid);
@@ -50,6 +53,7 @@ afterEach(() => {
   authMock.projectRows = {};
   authMock.pendingOrders = {};
   authMock.projectRequestUsers = [];
+  authMock.updateResult = null;
 });
 
 describe("Research Planner account isolation", () => {
@@ -138,5 +142,27 @@ describe("Research Planner account isolation", () => {
 
     expect(localStorage.getItem("medresearch.plan.v1.account-a")).toBe(accountADraft);
     expect(localStorage.getItem("medresearch.plan.v1.account-b")).toBe(accountBDraft);
+  });
+
+  it("does not report a project update when the database matched no row", async () => {
+    authMock.getUser = () => Promise.resolve({ data: { user: { id: "account-a" } }, error: null });
+    authMock.projectRows["account-a"] = [{
+      id: "project-a",
+      title: "Existing project",
+      description: "MEDRESEARCH_PICO_V1:" + JSON.stringify({
+        p: "Adults", i: "Intervention", c: "", o: "Outcome", objectives: ["Objective"],
+      }),
+      query: "",
+      created_at: "2026-12-08T00:00:00Z",
+    }];
+    authMock.updateResult = { data: null, error: null };
+
+    render(<Planner />);
+    await waitFor(() => expect(screen.getByRole("option", { name: "Existing project" })).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Saved research projects"), { target: { value: "project-a" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update project" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The project was not updated");
+    expect(screen.queryByText("Research project updated in your account.")).not.toBeInTheDocument();
   });
 });
