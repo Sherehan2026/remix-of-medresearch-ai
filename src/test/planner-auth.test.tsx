@@ -165,7 +165,26 @@ describe("Research Planner account isolation", () => {
     expect(screen.getByLabelText("Intervention / Exposure")).toBeInTheDocument();
   });
 
-  it("preserves the current outline when a saved cloud project contains invalid PICO data", async () => {
+  it("does not overwrite an existing local draft when reading storage fails", async () => {
+    authMock.getUser = () => Promise.resolve({ data: { user: { id: "account-a" } }, error: null });
+    const key = "medresearch.plan.v1.account-a";
+    const original = JSON.stringify({
+      p: "Previously saved population", i: "Saved intervention", c: "", o: "Saved outcome", objectives: ["Saved objective"],
+    });
+    localStorage.setItem(key, original);
+    const originalGetItem = Storage.prototype.getItem;
+    const writeSpy = vi.spyOn(Storage.prototype, "setItem");
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, requestedKey: string) {
+      if (requestedKey === key) throw new DOMException("Storage temporarily unavailable", "SecurityError");
+      return originalGetItem.call(this, requestedKey);
+    });
+
+    render(<Planner />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("local research draft could not be read");
+    expect(writeSpy).not.toHaveBeenCalledWith(key, expect.any(String));
+  });
+
+   it("preserves the current outline when a saved cloud project contains invalid PICO data", async () => {
     authMock.getUser = () => Promise.resolve({ data: { user: { id: "account-a" } }, error: null });
     localStorage.setItem("medresearch.plan.v1.account-a", JSON.stringify({
       p: "Current population", i: "Current intervention", c: "", o: "Current outcome", objectives: ["Current objective"],
