@@ -149,7 +149,9 @@ describe("Research Planner account isolation", () => {
 
     const firstMount = render(<Planner />);
     const population = await screen.findByLabelText("Population / Problem");
+    await waitFor(() => expect(population).not.toBeDisabled());
     fireEvent.change(population, { target: { value: "Adults with hypertension" } });
+    await waitFor(() => expect(population).toHaveValue("Adults with hypertension"));
 
     await waitFor(() => {
       const stored = localStorage.getItem("medresearch.plan.v1.account-a");
