@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyVerifiedRow, mergeDraftRows, type VerifiedRow } from "@/lib/meta-analysis";
+import { emptyVerifiedRow, mergeImportedDraftRows, type VerifiedRow } from "@/lib/meta-analysis";
 
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), ...values };
@@ -15,7 +15,7 @@ describe("extraction draft merge precedence", () => {
       provenance: "imported",
     });
 
-    const merged = mergeDraftRows({ "123": newlyImported }, [staleVisible]);
+    const merged = mergeImportedDraftRows({ "123": newlyImported }, [staleVisible]);
 
     expect(merged).toHaveLength(1);
     expect(merged[0]?.outcome).toBe("Imported outcome");
