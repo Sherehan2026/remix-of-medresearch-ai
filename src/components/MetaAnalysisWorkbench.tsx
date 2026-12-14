@@ -22,6 +22,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   const activeStorageKey = useRef<string | null>(null);
   const savedDraftSnapshot = useRef<string | null>(null);
   const [draftConflict, setDraftConflict] = useState(false);
+  const [draftDirty, setDraftDirty] = useState(false);
   const [mode, setMode] = useState<DataMode>("binary");
   const [measure, setMeasure] = useState<EffectMeasure>("RR");
   const [model, setModel] = useState<PoolModel>("fixed");
@@ -44,6 +45,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       activeStorageKey.current = null;
       savedDraftSnapshot.current = null;
       setDraftConflict(false);
+      setDraftDirty(false);
       recordsRef.current = {};
       setRecords({});
       setMode("binary");
@@ -100,13 +102,22 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     return () => { alive = false; storageGeneration.current += 1; activeStorageKey.current = null; window.removeEventListener("storage", handleStorage); data.subscription.unsubscribe(); };
   }, []);
   useEffect(() => { setResult(null); }, [signature, mode, measure, model, justification]);
+  useEffect(() => {
+    if (!draftDirty && !draftConflict) return;
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [draftDirty, draftConflict]);
   // Persist extraction separately; never overwrite the saved PubMed library.
   function update(row: VerifiedRow, key: keyof VerifiedRow, value: string | boolean) {
     if (!hydrated || !scopedStorageKey || activeStorageKey.current !== scopedStorageKey) {
       setError("Wait for the active account extraction draft to load before editing.");
       return;
     }
-    setError(""); setResult(null);
+    setError(""); setResult(null); setDraftDirty(true);
     const next = updateVerifiedRow(row, key as Exclude<keyof VerifiedRow, "provenance">, value);
     const updated = { ...recordsRef.current, [row.pmid]: next };
     recordsRef.current = updated;
@@ -134,6 +145,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       localStorage.setItem(scopedStorageKey, nextValue);
       savedDraftSnapshot.current = nextValue;
       setDraftConflict(false);
+      setDraftDirty(false);
       setError("");
     } catch { setError("Could not save extraction data in this browser. Export the data instead."); }
   }
@@ -153,6 +165,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
       if (!prepared.ok) throw new Error(`Import stopped to protect existing extraction data. These study IDs already contain saved values: ${prepared.conflicts.join(", ")}. Export your current work before replacing or clearing those records.`);
       recordsRef.current = prepared.records;
       setRecords(prepared.records);
+      setDraftDirty(true);
       if (parsed.analysis) { setMode(parsed.analysis.mode); setMeasure(parsed.analysis.measure); setModel(parsed.analysis.model); setJustification(parsed.analysis.justification); }
       setResult(null); setError(""); onStep("data");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not import the evidence data."); }
@@ -160,7 +173,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   }
   const visibleNumbers: NumericField[] = mode === "binary" ? ["nTreatment", "eventsTreatment", "nControl", "eventsControl"] : mode === "continuous" ? ["nTreatment", "meanTreatment", "sdTreatment", "nControl", "meanControl", "sdControl"] : ["nTreatment", "nControl", "estimate", "se", "lower", "upper"];
   const issues = poolingIssues(rows, mode, measure, justification.trim().length >= 10);
-  const setDataMode = (next: DataMode) => { setMode(next); setMeasure(next === "continuous" ? "MD" : "RR"); setResult(null); };
+  const setDataMode = (next: DataMode) => { setMode(next); setMeasure(next === "continuous" ? "MD" : "RR"); setResult(null); setDraftDirty(true); };
   function calculate() {
     try { const nextResult = poolStudies(rows, mode, measure, model, justification); setResultSignature(calculationSignature); setResult(nextResult); setError(""); onStep("results"); }
     catch (cause) { setResult(null); setError(cause instanceof Error ? cause.message : "Analysis could not be calculated."); }
@@ -170,12 +183,13 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     <p className="mt-2 text-sm text-muted-foreground">Abstract excerpts are not pooling inputs. Enter or import numerical values from a full-text table, supplement or original dataset. AI extraction requires publication verification; statistical pooling does not replace critical appraisal.</p>
     <p className="mt-2 rounded-md border border-amber-500/30 p-3 text-sm" role="note">Important: source links, locations, excerpts and numerical values are user-entered or imported. MedResearch AI does not independently retrieve the full text or verify these numbers against the cited table. The eligibility check records your attestations and checks input completeness and calculations only; it is not source verification or risk-of-bias appraisal.</p>
     <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={exportRows} disabled={!hydrated || !studies.length}><Download />Export data / template</Button><Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!hydrated || !studies.length}><Upload />Import JSON</Button><Button variant="secondary" onClick={saveDraft} disabled={!hydrated || !studies.length || draftConflict}>Save extraction draft</Button><input ref={fileInput} type="file" accept="application/json,.json" className="hidden" aria-label="Import verified evidence JSON" onChange={(e) => importRows(e.target.files?.[0])} /></div>
+    {hydrated && (draftDirty || draftConflict) && <p role="status" className="mt-3 rounded-md border border-amber-500/30 p-3 text-sm">{draftConflict ? "Draft conflict detected — do not save over the newer version. Export your current work before reloading." : "You have unsaved extraction changes. Save the draft or export your data before leaving this page."}</p>}
     {error && <p role="alert" className="mt-3 whitespace-pre-line rounded-md border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
     <div className="mt-5 grid gap-4 sm:grid-cols-3">
       <label className="text-sm font-medium">Data input type<select aria-label="Data input type" disabled={!hydrated} value={mode} onChange={(e) => setDataMode(e.target.value as DataMode)} className="mt-1 h-10 w-full rounded-md border bg-background px-2"><option value="binary">Binary: events / participants</option><option value="continuous">Continuous: N / mean / SD</option><option value="estimate">Reported effect + SE / 95% CI</option></select></label>
-      <label className="text-sm font-medium">Effect measure<select aria-label="Effect measure" disabled={!hydrated} value={measure} onChange={(e) => setMeasure(e.target.value as EffectMeasure)} className="mt-1 h-10 w-full rounded-md border bg-background px-2">{(mode === "continuous" ? ["MD", "SMD"] : mode === "binary" ? ["RR", "OR"] : ["RR", "OR", "MD", "SMD"]).map((m) => <option key={m}>{m}</option>)}</select></label>
+      <label className="text-sm font-medium">Effect measure<select aria-label="Effect measure" disabled={!hydrated} value={measure} onChange={(e) => { setMeasure(e.target.value as EffectMeasure); setDraftDirty(true); }} className="mt-1 h-10 w-full rounded-md border bg-background px-2">{(mode === "continuous" ? ["MD", "SMD"] : mode === "binary" ? ["RR", "OR"] : ["RR", "OR", "MD", "SMD"]).map((m) => <option key={m}>{m}</option>)}</select></label>
       <p className="text-xs text-muted-foreground">For RR and OR, enter the standard error of the log ratio (not the raw ratio); for MD and SMD, enter the standard error on the effect scale. Enter 95% CI bounds on the reported effect scale.</p>
-      <label className="text-sm font-medium">Pooling model<select aria-label="Pooling model" disabled={!hydrated} value={model} onChange={(e) => setModel(e.target.value as PoolModel)} className="mt-1 h-10 w-full rounded-md border bg-background px-2"><option value="fixed">Fixed-effect inverse variance</option><option value="random">Random-effects (DerSimonian–Laird)</option></select></label>
+      <label className="text-sm font-medium">Pooling model<select aria-label="Pooling model" disabled={!hydrated} value={model} onChange={(e) => { setModel(e.target.value as PoolModel); setDraftDirty(true); }} className="mt-1 h-10 w-full rounded-md border bg-background px-2"><option value="fixed">Fixed-effect inverse variance</option><option value="random">Random-effects (DerSimonian–Laird)</option></select></label>
     </div>
     {mode === "estimate" && <p className="mt-2 text-xs text-muted-foreground">RR / OR: enter the ratio estimate and the SE of its natural logarithm. MD: enter the mean difference and SE on the original measurement scale. SMD: enter Hedges’ g and its SE on the standardized scale. Alternatively enter a symmetric, normal-based 95% CI on the relevant analysis scale. Do not derive SE from a p-value.</p>}
     {step === "data" && <>
@@ -192,7 +206,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     {step === "eligibility" && <>
       <p className="mt-3 text-sm text-muted-foreground">One independent, two-arm comparison per study and one compatible outcome per analysis. Repeated measurements, cluster/crossover designs, overlapping cohorts, time-to-event outcomes and zero-cell data require methods not implemented here. Harmonized labels do not establish scientific comparability.</p>
       {rows.map((r) => <fieldset key={r.pmid} disabled={!hydrated} className="mt-5 border-b pb-4"><legend className="font-semibold">{studyIdentifierLabel(studies.find((s) => s.pmid === r.pmid) ?? ({ pmid: r.pmid } as Study))}</legend><div className="mt-2 space-y-2 text-sm">{([["verified", "I verified the numerical values against the full-text table, supplement or original dataset — not just the abstract."], ["independent", "This comparison uses independent groups and does not duplicate participants in the other included studies."], ["compatible", "Populations, design, outcome construct/definition, contrast, direction, units and follow-up are scientifically compatible."]] as ["verified" | "independent" | "compatible", string][]).map(([key, label]) => <label key={key} className="flex items-start gap-2"><input type="checkbox" checked={r[key]} aria-label={`${key} — ${r.pmid}`} onChange={(e) => update(r, key, e.target.checked)} className="mt-1 shrink-0 accent-accent" /><span>{label}</span></label>)}</div></fieldset>)}
-      <label className="mt-5 block text-sm font-medium">Scientific justification for {model === "random" ? "random-effects" : "fixed-effect"} pooling<textarea aria-label="Pooling justification" disabled={!hydrated} rows={3} value={justification} onChange={(e) => setJustification(e.target.value)} className="mt-1 w-full rounded-md border bg-background p-3 text-sm" /></label>
+      <label className="mt-5 block text-sm font-medium">Scientific justification for {model === "random" ? "random-effects" : "fixed-effect"} pooling<textarea aria-label="Pooling justification" disabled={!hydrated} rows={3} value={justification} onChange={(e) => { setJustification(e.target.value); setDraftDirty(true); }} className="mt-1 w-full rounded-md border bg-background p-3 text-sm" /></label>
       <div className="mt-4" role="status"><h3 className="font-semibold">{issues.length ? "Insufficient / unverified data — narrative comparison remains available" : "Numerical eligibility checks passed · User verification required"}</h3>{issues.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">{issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">The app checks input completeness and mathematical compatibility, not risk of bias or review eligibility.</p>}</div>
       <div className="mt-5 flex flex-wrap gap-2"><Button variant="outline" onClick={() => onStep("data")} disabled={!hydrated}>Review / correct data</Button><Button onClick={calculate} disabled={!hydrated || issues.length > 0}><Calculator />Run meta-analysis</Button></div>
     </>}
