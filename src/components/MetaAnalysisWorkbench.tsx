@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useBlocker } from "@tanstack/react-router";
 import { Calculator, Download, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -102,6 +103,12 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     return () => { alive = false; storageGeneration.current += 1; activeStorageKey.current = null; window.removeEventListener("storage", handleStorage); data.subscription.unsubscribe(); };
   }, []);
   useEffect(() => { setResult(null); }, [signature, mode, measure, model, justification]);
+  useBlocker({
+    shouldBlockFn: () => {
+      if (!draftDirty && !draftConflict) return false;
+      return !window.confirm("You have unsaved extraction changes. Leave this page and discard them?");
+    },
+  });
   useEffect(() => {
     if (!draftDirty && !draftConflict) return;
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
