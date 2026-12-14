@@ -130,15 +130,15 @@ export function Planner() {
       const draft = localStorage.getItem(scopedKey);
       if (draft) {
         const parsed: unknown = JSON.parse(draft);
-        if (validPlan(parsed)) setPlan(parsed);
-        else { localStorage.removeItem(scopedKey); setPlan(empty); }
+        if (!validPlan(parsed)) throw new Error("Invalid saved PICO draft");
+        setPlan(parsed);
       } else setPlan(empty);
       setActiveStorageKey(scopedKey);
       setLocalDraftReady(true);
     } catch {
       // A failed read must never authorize writing the empty fallback over the
       // existing draft. Keep persistence disabled until a later successful read.
-      setError("The local research draft could not be read. Your cloud projects are unchanged.");
+      setError("The local research draft could not be read or has an invalid format. It was preserved and not overwritten; your cloud projects are unchanged.");
       setPlan(empty);
     }
   }, [userId, authResolved]);
