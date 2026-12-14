@@ -140,12 +140,12 @@ describe("Meta-analysis extraction account isolation", () => {
 
     const saved = await waitFor(() => {
       const value = localStorage.getItem("medresearch.extraction.v1.account-a");
-      expect(value).not.toBeNull();
+      if (value === null) throw new Error("Expected the extraction draft to be saved");
       return value;
     });
     firstRender.unmount();
 
-    const parsedSaved = JSON.parse(saved ?? "null") as { version: 1; rows: Array<Record<string, unknown>>; analysis?: unknown };
+    const parsedSaved = JSON.parse(saved) as { version: 1; rows: Array<Record<string, unknown>>; analysis?: unknown };
     const staleRecovery = JSON.stringify({
       version: 1,
       baseSnapshot: null,
