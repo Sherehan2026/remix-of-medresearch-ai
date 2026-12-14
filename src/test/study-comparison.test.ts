@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getComparisonAbstractSourceUrl, getComparisonBibliographicValue, getPublishedAbstractFallback } from "@/components/StudyComparison";
+import { getComparisonAbstractAttributionLabel, getComparisonAbstractSourceUrl, getComparisonBibliographicValue, getPublishedAbstractFallback } from "@/components/StudyComparison";
 import type { Study } from "@/lib/pubmed";
 
 describe("comparison bibliographic conflict guards", () => {
@@ -97,5 +97,29 @@ describe("comparison abstract source provenance", () => {
 
   it("does not expose abstract provenance for unresolved identities", () => {
     expect(getComparisonAbstractSourceUrl({ ...baseStudy, identityStatus: "unresolved" })).toBe("");
+  });
+});
+
+describe("comparison abstract attribution labels", () => {
+  const attributedStudy: Study = {
+    pmid: "123", title: "A study", authors: [], journal: "", journalFull: "", year: "",
+    volume: "", issue: "", pages: "", doi: "", abstract: [{ label: "RESULTS", text: "Result." }], pubTypes: [],
+    source: "PubMed",
+    sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" }],
+    abstractSource: { provider: "PubMed", identifierType: "pmid", identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" },
+  };
+
+  it("identifies the recorded source and verified link for an attributed abstract", () => {
+    expect(getComparisonAbstractAttributionLabel(attributedStudy)).toBe("Abstract text · PubMed record 123 · source link verified");
+  });
+
+  it("does not call unattributed abstract text a published abstract", () => {
+    expect(getComparisonAbstractAttributionLabel({ ...attributedStudy, abstractSource: undefined }))
+      .toBe("Abstract text · source attribution unavailable");
+  });
+
+  it("withholds attribution for unresolved publication identities", () => {
+    expect(getComparisonAbstractAttributionLabel({ ...attributedStudy, identityStatus: "unresolved" }))
+      .toBe("Abstract text · source attribution unavailable");
   });
 });
