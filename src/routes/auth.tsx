@@ -7,7 +7,7 @@ export const Route = createFileRoute("/auth")({ component: AuthPage });
 
 type Mode = "login" | "signup" | "reset" | "update";
 
-function AuthPage() {
+export function AuthPage() {
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
