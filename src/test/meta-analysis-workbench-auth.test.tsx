@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MetaAnalysisWorkbench } from "@/components/MetaAnalysisWorkbench";
 import { useBlocker } from "@tanstack/react-router";
 import type { Study } from "@/lib/pubmed";
+import { emptyVerifiedRow } from "@/lib/meta-analysis";
 
 const authMock = vi.hoisted(() => ({
   listener: null as null | ((event: string, session: { user?: { id: string } } | null) => void),
@@ -134,19 +135,20 @@ describe("Meta-analysis extraction account isolation", () => {
   });
 
   it("does not apply a recovery copy if the saved draft changed after that copy was created", async () => {
-    const saved = JSON.stringify({ version: 1, rows: [{ pmid: "123456", outcome: "Saved version" }] });
-    localStorage.setItem("medresearch.extraction.v1.account-a", saved);
-    localStorage.setItem("medresearch.extraction.v1.account-a.recovery", JSON.stringify({
+    const saved = JSON.stringify({ version: 1, rows: [{ ...emptyVerifiedRow("123456"), outcome: "Saved version" }] });
+    const priorRecovery = JSON.stringify({
       version: 1,
       baseSnapshot: null,
-      draft: { version: 1, rows: [{ pmid: "123456", outcome: "Unsaved version" }] },
-    }));
+      draft: { version: 1, rows: [{ ...emptyVerifiedRow("123456"), outcome: "Unsaved version" }] },
+    });
+    localStorage.setItem("medresearch.extraction.v1.account-a", saved);
+    localStorage.setItem("medresearch.extraction.v1.account-a.recovery", priorRecovery);
 
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue("Saved version"));
     expect(screen.getByRole("alert").textContent).toContain("recovery copy from an earlier extraction session");
-    expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).not.toBeNull();
+    expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).toBe(priorRecovery);
   });
 
   it("preserves an unsaved extraction draft across same-account auth refresh events", async () => {
