@@ -73,6 +73,31 @@ describe("Meta-analysis extraction account isolation", () => {
     expect(localStorage.getItem("medresearch.extraction.v1.account-a")).toBeNull();
   });
 
+  it("warns about unsaved edits and clears the warning after a successful save", async () => {
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    const outcome = await screen.findByLabelText("Outcome name — 123456");
+    fireEvent.change(outcome, { target: { value: "Pain score" } });
+
+    expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
+    const beforeSave = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(beforeSave);
+    expect(beforeSave.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save extraction draft" }));
+    await waitFor(() => expect(screen.queryByText(/unsaved extraction changes/i)).toBeNull());
+
+    const afterSave = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(afterSave);
+    expect(afterSave.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Pooling model"), { target: { value: "random" } });
+    expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
+    const afterSettingChange = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(afterSettingChange);
+    expect(afterSettingChange.defaultPrevented).toBe(true);
+  });
+
   it("keeps export and editing controls disabled until the active account is identified", () => {
     authMock.getUser = () => new Promise(() => {});
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
