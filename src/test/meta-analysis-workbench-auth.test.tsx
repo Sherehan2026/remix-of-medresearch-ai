@@ -138,14 +138,14 @@ describe("Meta-analysis extraction account isolation", () => {
     fireEvent.change(await screen.findByLabelText("Outcome name — 123456"), { target: { value: "Saved version" } });
     fireEvent.click(screen.getByRole("button", { name: "Save extraction draft" }));
 
-    let saved: string | null = null;
-    await waitFor(() => {
-      saved = localStorage.getItem("medresearch.extraction.v1.account-a");
-      expect(saved).not.toBeNull();
+    const saved = await waitFor(() => {
+      const value = localStorage.getItem("medresearch.extraction.v1.account-a");
+      expect(value).not.toBeNull();
+      return value;
     });
     firstRender.unmount();
 
-    const parsedSaved = JSON.parse(saved as string) as { version: 1; rows: Array<Record<string, unknown>>; analysis?: unknown };
+    const parsedSaved = JSON.parse(saved ?? "null") as { version: 1; rows: Array<Record<string, unknown>>; analysis?: unknown };
     const staleRecovery = JSON.stringify({
       version: 1,
       baseSnapshot: null,
