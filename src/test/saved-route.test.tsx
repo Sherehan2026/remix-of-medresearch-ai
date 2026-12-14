@@ -99,7 +99,35 @@ describe("Saved References page", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not copy citation");
   });
 
-  it("copies all references in Vancouver order", async () => {
+  it("copies unresolved citations with an explicit warning", async () => {
+    state.saved = [{ pmid: "unresolved-record", title: "Unresolved study", identityStatus: "unresolved" }];
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    render(<SavedReferencesPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy citation" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(
+      "[UNVERIFIED SOURCE RECORD — VERIFY ORIGINAL] Citation: Unresolved study",
+    ));
+  });
+
+  it("copies all references in Vancouver order and marks unresolved records", async () => {
+    state.saved = [
+      { pmid: "123456", title: "First study" },
+      { pmid: "unresolved-record", title: "Unresolved study", identityStatus: "unresolved" },
+      { pmid: "654321", title: "Third study" },
+    ];
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    render(<SavedReferencesPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Copy all/ }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(
+      "1. Citation: First study\\n2. [UNVERIFIED SOURCE RECORD — VERIFY ORIGINAL] Citation: Unresolved study\\n3. Citation: Third study",
+    ));
+  });
+
+  it("copies all references in Vancouver order when every identity is resolved", async () => {
     state.saved = [
       { pmid: "123456", title: "First study" },
       { pmid: "654321", title: "Second study" },
@@ -109,7 +137,7 @@ describe("Saved References page", () => {
     render(<SavedReferencesPage />);
 
     fireEvent.click(screen.getByRole("button", { name: /Copy all/ }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("1. Citation: First study\n2. Citation: Second study"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("1. Citation: First study\\n2. Citation: Second study"));
   });
 
   it("reports removal failures without silently hiding the saved reference", async () => {
