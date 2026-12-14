@@ -581,5 +581,49 @@ describe("parallel provider search orchestration", () => {
     expect(merged?.title).toBe("Europe PMC version of the shared study");
   });
 
+  it("does not map a Crossref article number to the pages field in search results", async () => {
+    const doi = "10.1000/article-number-search";
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.includes("esearch.fcgi")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          esearchresult: { idlist: [], count: "0" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("ebi.ac.uk/europepmc/webservices/rest/search")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          resultList: { result: [] }, hitCount: 0,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("api.openalex.org/works")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          results: [], meta: { count: 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.startsWith("https://api.crossref.org/works?")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          message: {
+            items: [{
+              DOI: doi,
+              title: ["A work with an article number"],
+              "article-number": "e12345",
+            }],
+            "total-results": 1,
+          },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      throw new Error("Unexpected provider URL: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await searchStudies("article number search", 0, 10);
+    const crossrefStudy = result.studies.find((item) => item.doi === doi);
+
+    expect(crossrefStudy).toBeDefined();
+    expect(crossrefStudy?.pages).toBe("");
+    expect(crossrefStudy?.fieldSources?.pages).toBeUndefined();
+  });
+
+
 
 });
