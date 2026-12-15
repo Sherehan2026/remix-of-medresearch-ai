@@ -366,14 +366,16 @@ describe("Meta-analysis extraction account isolation", () => {
 
     const download = await screen.findByRole("button", { name: "Download protected recovery 1" });
     expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).toBe(existingRecovery);
-    const createUrl = vi.spyOn(URL, "createObjectURL").mockImplementation((blob: Blob) => {
-      void blob.text().then((contents) => {
-        expect(JSON.parse(contents).rows[0].outcome).toBe("Latest unsaved work");
-      });
+    let exportedBlob: Blob | null = null;
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockImplementation((object) => {
+      if (object instanceof Blob) exportedBlob = object;
       return "blob:latest-protected-recovery";
     });
     fireEvent.click(download);
     await waitFor(() => expect(createUrl).toHaveBeenCalledOnce());
+    expect(exportedBlob).not.toBeNull();
+    const exported = JSON.parse(await exportedBlob!.text()) as { rows: Array<{ outcome: string }> };
+    expect(exported.rows[0].outcome).toBe("Latest unsaved work");
     expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
     createUrl.mockRestore();
   });
