@@ -1845,7 +1845,7 @@ describe("bibliographic conflict-safe display values", () => {
     doi: "10.1000/example", abstract: [], pubTypes: ["Journal Article"],
   };
   it("withholds conflicted title and year while retaining independently non-conflicted fields", () => {
-    const conflicted = { ...study, metadataConflicts: ["title", "year"] as const };
+    const conflicted: Study = { ...study, metadataConflicts: ["title", "year"] };
     expect(getStudyBibliographicValue(conflicted, "title")).toBe("");
     expect(getStudyBibliographicValue(conflicted, "year")).toBe("");
     expect(getStudyBibliographicValue(conflicted, "journal")).toBe("Journal");
