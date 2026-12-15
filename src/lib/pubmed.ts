@@ -397,7 +397,7 @@ const STOP = new Set(["the", "a", "an", "of", "in", "on", "for", "and", "or", "n
 export function broaderQueries(term: string): string[] {
   // Never broaden a query whose Boolean, field, phrase, or wildcard syntax
   // carries search semantics that cannot be preserved by the fallback builder.
-  if (/(?:\[[^\]]+\]|["'()*]|\b(?:AND|OR|NOT)\b)/i.test(term)) return [];
+  if (/[^\p{L}\p{N}\s-]/u.test(term) || /\b(?:AND|OR|NOT)\b/i.test(term)) return [];
   const plain = term.replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
   const words = plain.split(" ").filter((w) => w.length > 1 && !STOP.has(w.toLowerCase()));
   const out: string[] = [];
