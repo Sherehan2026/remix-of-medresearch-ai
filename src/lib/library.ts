@@ -202,7 +202,8 @@ function sanitizeSavedProvenance(study: Study): Study {
       : study.sourceUrl;
   return {
     ...base,
-    editorialStatusChecked: study.editorialStatusChecked === true,
+    // Saved payloads are historical snapshots, never proof of current PubMed editorial status.
+    editorialStatusChecked: false,
     ...(editorialFlags.length ? { editorialFlags } : {}),
     ...(normalizedEditorial.editorialRelations.length ? { editorialRelations: normalizedEditorial.editorialRelations } : {}),
     ...(sourceUrl !== undefined ? { sourceUrl } : {}),
