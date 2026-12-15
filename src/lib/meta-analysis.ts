@@ -84,12 +84,13 @@ export function prepareImportedRecords(existing: Record<string, VerifiedRow>, in
   const nextRecords = { ...existing };
   for (const row of incoming) {
     const safe = sanitizeImportedRow(row);
-    const existingEntry = Object.entries(existing).find(([, candidate]) =>
+    const matchingEntries = Object.entries(existing).filter(([, candidate]) =>
       canonicalStudyIdentifier(candidate.pmid) === canonicalStudyIdentifier(row.pmid)
     );
-    // Keep the already-used identifier/key when filling an empty placeholder.
-    // This prevents an alias (for example a DOI URL vs DOI: label) from creating
-    // a second record that the selected-study view cannot resolve consistently.
+    // Keep one existing identifier/key when filling empty placeholders, and
+    // collapse empty legacy aliases so one publication cannot remain selectable twice.
+    const existingEntry = matchingEntries[0];
+    for (const [aliasKey] of matchingEntries.slice(1)) delete nextRecords[aliasKey];
     const key = existingEntry?.[0] ?? safe.pmid;
     const preservedIdentifier = existingEntry?.[1].pmid ?? safe.pmid;
     nextRecords[key] = { ...safe, pmid: preservedIdentifier };
