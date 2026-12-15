@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MetaAnalysisWorkbench } from "@/components/MetaAnalysisWorkbench";
 import { useBlocker } from "@tanstack/react-router";
 import { fetchPubMedStudies, type Study } from "@/lib/pubmed";
+import { canRefreshEditorialStatusFromPubMed } from "@/lib/meta-analysis";
 
 const authMock = vi.hoisted(() => ({
   listener: null as null | ((event: string, session: { user?: { id: string } } | null) => void),
@@ -58,6 +59,32 @@ afterEach(() => {
   authMock.listener = null;
   authMock.getUser = null;
   vi.mocked(fetchPubMedStudies).mockReset();
+});
+
+describe("PubMed editorial provenance guard", () => {
+  it("accepts an exact positive numeric PMID reference from PubMed", () => {
+    expect(canRefreshEditorialStatusFromPubMed({
+      pmid: "123456",
+      identityStatus: "verified",
+      sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" }],
+    })).toBe(true);
+  });
+
+  it.each(["0", "0123", "abc123", "123 456", ""])("rejects invalid PMID value %j", (pmid) => {
+    expect(canRefreshEditorialStatusFromPubMed({
+      pmid,
+      identityStatus: "verified",
+      sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" }],
+    })).toBe(false);
+  });
+
+  it("rejects a matching PMID supplied by a non-PubMed provider", () => {
+    expect(canRefreshEditorialStatusFromPubMed({
+      pmid: "123456",
+      identityStatus: "verified",
+      sourceReferences: [{ provider: "Crossref", identifierType: "pmid", identifier: "123456", recordUrl: "https://example.org/record" }],
+    })).toBe(false);
+  });
 });
 
 describe("Meta-analysis current PubMed editorial verification", () => {
