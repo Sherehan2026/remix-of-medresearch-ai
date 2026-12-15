@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MetaAnalysisWorkbench } from "@/components/MetaAnalysisWorkbench";
 import { useBlocker } from "@tanstack/react-router";
-import type { Study } from "@/lib/pubmed";
+import { fetchPubMedStudies, type Study } from "@/lib/pubmed";
 
 const authMock = vi.hoisted(() => ({
   listener: null as null | ((event: string, session: { user?: { id: string } } | null) => void),
@@ -22,6 +22,11 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({ useBlocker: vi.fn(() => undefined) }));
+
+vi.mock("@/lib/pubmed", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/pubmed")>();
+  return { ...actual, fetchPubMedStudies: vi.fn() };
+});
 
 vi.mock("@/components/ForestPlot", () => ({ ForestPlot: () => null }));
 
@@ -46,6 +51,40 @@ afterEach(() => {
   vi.mocked(useBlocker).mockClear();
   authMock.listener = null;
   authMock.getUser = null;
+});
+
+describe("Meta-analysis current PubMed editorial verification", () => {
+  it("refreshes saved-record editorial status from PubMed before allowing pooling", async () => {
+    vi.mocked(fetchPubMedStudies).mockResolvedValue([{
+      ...study,
+      editorialStatusChecked: true,
+      editorialFlags: [],
+      editorialRelations: [],
+    }]);
+    render(<MetaAnalysisWorkbench studies={[study]} step="eligibility" active onStep={vi.fn()} />);
+    expect(await screen.findByText(/Checking current PubMed editorial status/)).toBeInTheDocument();
+    await waitFor(() => expect(fetchPubMedStudies).toHaveBeenCalledWith(["123456"], expect.any(AbortSignal)));
+    await waitFor(() => expect(screen.queryByText(/has not been verified against a current PubMed record/)).toBeNull());
+  });
+
+  it("keeps numerical pooling blocked when the current PubMed record has a retraction flag", async () => {
+    vi.mocked(fetchPubMedStudies).mockResolvedValue([{
+      ...study,
+      editorialStatusChecked: true,
+      editorialFlags: ["retracted"],
+      editorialRelations: [{ type: "RetractionIn", relatedPmid: "200" }],
+    }]);
+    render(<MetaAnalysisWorkbench studies={[study]} step="eligibility" active onStep={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("editorial notice or linked correction/retraction concern"));
+    expect(screen.getByRole("button", { name: "Run meta-analysis" })).toBeDisabled();
+  });
+
+  it("fails closed when PubMed cannot be reached", async () => {
+    vi.mocked(fetchPubMedStudies).mockRejectedValue(new Error("network unavailable"));
+    render(<MetaAnalysisWorkbench studies={[study]} step="eligibility" active onStep={vi.fn()} />);
+    expect(await screen.findByText(/Could not verify current PubMed editorial status/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run meta-analysis" })).toBeDisabled();
+  });
 });
 
 describe("Meta-analysis extraction account isolation", () => {
