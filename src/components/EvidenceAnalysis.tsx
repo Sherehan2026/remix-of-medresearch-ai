@@ -42,12 +42,12 @@ export function EvidenceAnalysis({ studies, onAnalysis }: { studies: Study[]; on
   const analyze = useServerFn(analyzeEvidence);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [analysisSignature, setAnalysisSignature] = useState("");
+  const signature = JSON.stringify(studies.map(toEvidenceStudy));
   const visibleAnalysis = analysisSignature === signature ? analysis : null;
   const eligiblePubMedSelection = hasOnlyPubMedEvidenceIdentifiers(studies);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const controller = useRef<AbortController | null>(null);
-  const signature = JSON.stringify(studies.map(toEvidenceStudy));
   const signatureRef = useRef(signature);
   signatureRef.current = signature;
   const callback = useRef(onAnalysis);
