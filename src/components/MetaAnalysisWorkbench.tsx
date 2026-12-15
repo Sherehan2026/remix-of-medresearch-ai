@@ -59,10 +59,21 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
       const byPmid = new Map(currentRecords.map((study) => [study.pmid, study]));
       const refreshedStudies = selectedStudies.map((study) => {
         const current = byPmid.get(study.pmid);
-        if (!current || current.editorialStatusChecked !== true) {
+        const normalizeIdentityValue = (value: string) => value.replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+        const titleMatches = Boolean(current && normalizeIdentityValue(study.title) === normalizeIdentityValue(current.title));
+        const doiMatches = Boolean(current && (!study.doi || !current.doi || normalizeIdentityValue(study.doi) === normalizeIdentityValue(current.doi)));
+        if (
+          study.identityStatus === "unresolved"
+          || study.metadataConflicts?.includes("title")
+          || !current
+          || current.editorialStatusChecked !== true
+          || !titleMatches
+          || !doiMatches
+        ) {
           return { ...study, editorialStatusChecked: false };
         }
-        // Only the freshly fetched PubMed record can establish current status.
+        // Only a fresh PubMed record with a matching publication identity can
+        // establish editorial status for the selected study.
         return {
           ...study,
           editorialStatusChecked: true,
@@ -325,8 +336,19 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     setMode(next); setMeasure(nextMeasure); setResult(null);
   };
   function calculate() {
-    try { const nextResult = poolStudies(rows, mode, measure, model, justification); setResultSignature(calculationSignature); setResult(nextResult); setError(""); onStep("results"); }
-    catch (cause) { setResult(null); setError(cause instanceof Error ? cause.message : "Analysis could not be calculated."); }
+    try {
+      // The disabled button is a UI aid, not the safety boundary. Re-check all
+      // current eligibility and editorial-status issues at the calculation entry point.
+      if (issues.length) throw new Error(issues.join("\\n"));
+      const nextResult = poolStudies(rows, mode, measure, model, justification);
+      setResultSignature(calculationSignature);
+      setResult(nextResult);
+      setError("");
+      onStep("results");
+    } catch (cause) {
+      setResult(null);
+      setError(cause instanceof Error ? cause.message : "Analysis could not be calculated.");
+    }
   }
   return <section className="mt-5" aria-label="Verified numerical evidence workflow">
     <h2 className="text-xl font-semibold">{step === "data" ? "Review extracted data" : step === "eligibility" ? "Check eligibility for pooling" : "Statistical results"}</h2>
