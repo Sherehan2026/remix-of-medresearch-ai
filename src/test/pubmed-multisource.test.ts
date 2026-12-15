@@ -9,6 +9,19 @@ function study(id: string, source: NonNullable<Study["source"]>): Study {
 }
 
 describe("PubMed editorial relationship direction", () => {
+  it("flags corrected or retracted republication relationships for manual version review", () => {
+    const relations = normalizePubMedEditorialMetadata([], [
+      { type: "CorrectedandRepublishedIn", relatedPmid: "301" },
+      { type: "CorrectedandRepublishedFrom", relatedPmid: "302" },
+      { type: "RetractedandRepublishedIn", relatedPmid: "303" },
+      { type: "RetractedandRepublishedFrom", relatedPmid: "304" },
+    ]);
+    expect(relations.editorialFlags).toEqual(["republished_version_requires_review"]);
+    expect(relations.editorialRelations.map((relation) => relation.relatedPmid)).toEqual([
+      "301", "302", "303", "304",
+    ]);
+  });
+
   it("marks the linked original article, not the notice record, for directional relations", () => {
     const originalArticle = normalizePubMedEditorialMetadata([], [
       { type: "RetractionIn", relatedPmid: "200" },
