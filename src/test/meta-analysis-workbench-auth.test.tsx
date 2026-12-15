@@ -411,6 +411,26 @@ describe("Meta-analysis extraction account isolation", () => {
     await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue("Immediate pre-switch edit"));
   });
 
+  it("keeps drafts above the browser row limit exportable during an account switch", async () => {
+    const manyStudies = Array.from({ length: 1001 }, (_, index) => ({
+      ...study,
+      pmid: String(100000 + index),
+      title: `Study ${index + 1}`,
+    }));
+    render(<MetaAnalysisWorkbench studies={manyStudies} step="data" onStep={vi.fn()} />);
+
+    fireEvent.change(await screen.findByLabelText("Outcome name — 100000"), { target: { value: "Oversized protected draft" } });
+    act(() => {
+      authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } });
+    });
+
+    await waitFor(() => expect(screen.getByLabelText("Outcome name — 100000")).toHaveValue(""));
+    expect(screen.getByRole("alert").textContent).toContain("could not be stored in browser recovery");
+    expect(screen.getByRole("button", { name: "Export protected recovery 1" })).toBeInTheDocument();
+    expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).toBeNull();
+    expect(localStorage.getItem("medresearch.extraction.v1.account-b")).toBeNull();
+  });
+
   it("keeps an outgoing draft exportable when browser recovery storage fails during an account switch", async () => {
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
 
