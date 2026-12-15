@@ -208,6 +208,48 @@ describe("external provider search response validation", () => {
   });
 });
 
+describe("supplementary provider query preservation", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("does not strip NOT or PubMed field tags before sending the query to other providers", async () => {
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = new URL(String(input));
+      if (url.hostname === "eutils.ncbi.nlm.nih.gov") {
+        return Promise.resolve(new Response(JSON.stringify({
+          esearchresult: { idlist: [], count: "0" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.hostname === "www.ebi.ac.uk") {
+        return Promise.resolve(new Response(JSON.stringify({
+          resultList: { result: [] }, hitCount: 0,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.hostname === "api.openalex.org") {
+        return Promise.resolve(new Response(JSON.stringify({
+          results: [], meta: { count: 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.hostname === "api.crossref.org") {
+        return Promise.resolve(new Response(JSON.stringify({
+          message: { items: [], "total-results": 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      throw new Error("Unexpected provider URL: " + url.toString());
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const query = "diabetes NOT pregnancy[tiab]";
+    await searchStudies(query, 0, 10);
+
+    const requestedUrls = fetchMock.mock.calls.map(([input]) => new URL(String(input)));
+    expect(requestedUrls.find((url) => url.hostname === "www.ebi.ac.uk")?.searchParams.get("query")).toBe(query);
+    expect(requestedUrls.find((url) => url.hostname === "api.openalex.org")?.searchParams.get("search")).toBe(query);
+    expect(requestedUrls.find((url) => url.hostname === "api.crossref.org")?.searchParams.get("query.bibliographic")).toBe(query);
+  });
+});
+
 describe("Crossref record provenance validation", () => {
   it("rejects a DOI resolver URL as proof of a Crossref source record", () => {
     expect(verifiedSourceRecordUrl({
