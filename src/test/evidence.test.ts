@@ -111,6 +111,12 @@ describe("authoritative PubMed matching", () => {
     expect(verifiedEvidenceStudiesFromPubMed([{ ...candidate, title: "Altered title" }], [source])).toBeNull();
   });
 
+  it("fails closed when the independently retrieved PubMed record has an editorial alert", () => {
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [{ ...source, editorialFlags: ["retracted"] }])).toBeNull();
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [{ ...source, editorialFlags: ["has_expression_of_concern"] }])).toBeNull();
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [{ ...source, editorialFlags: ["has_correction"] }])).toBeNull();
+  });
+
   it("fails closed when PubMed returns duplicate or unexpected records", () => {
     expect(verifiedEvidenceStudiesFromPubMed([candidate], [source, source])).toBeNull();
     expect(verifiedEvidenceStudiesFromPubMed([candidate], [{ ...source, pmid: "999" }])).toBeNull();
