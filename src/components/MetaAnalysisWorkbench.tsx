@@ -13,6 +13,7 @@ const numericLabel = (key: NumericField, measure: EffectMeasure) =>
   key === "se" && (measure === "RR" || measure === "OR") ? "Effect SE (log ratio scale)" : numericLabels[key];
 type Step = "data" | "eligibility" | "results";
 type EditorialVerification = { selectionKey: string; status: "loading" | "complete" | "error"; studies: Study[] };
+type PendingRecoveryExport = { rows: VerifiedRow[]; analysis: { mode: DataMode; measure: EffectMeasure; model: PoolModel; justification: string } };
 const storageKey = "medresearch.extraction.v1";
 
 export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }: { studies: Study[]; step: Step; onStep: (step: Step) => void; active?: boolean }) {
@@ -32,6 +33,8 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
   const [result, setResult] = useState<MetaResult | null>(null);
   const [resultSignature, setResultSignature] = useState("");
   const [error, setError] = useState("");
+  // Keep failed cross-account recovery snapshots isolated from the newly active account.
+  const [pendingRecoveryExports, setPendingRecoveryExports] = useState<PendingRecoveryExport[]>([]);
   const [editorialVerification, setEditorialVerification] = useState<EditorialVerification | null>(null);
   const studiesRef = useRef(studies);
   studiesRef.current = studies;
@@ -138,8 +141,12 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
             localStorage.setItem(recoveryKey, recovery);
           }
         } catch {
-          // Never block an account transition; the in-memory draft remains guarded
-          // until the auth event completes, and the normal save/export controls remain available.
+          // Browser storage can be unavailable or full. Preserve the outgoing draft
+          // in an isolated export queue; never expose it as the newly active account's data.
+          setPendingRecoveryExports((pending) => [...pending, {
+            rows: currentDraft.rows.map((row) => ({ ...row })),
+            analysis: { ...currentDraft.analysis },
+          }]);
         }
       }
       // Keep the authoritative ref aligned with the account reset immediately;
@@ -262,6 +269,14 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     const blob = new Blob([JSON.stringify({ version: 1, analysis: { mode, measure, model, justification }, rows: allDraftRows }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = "medresearch-evidence-data.json"; a.click(); URL.revokeObjectURL(url);
   }
+  function exportPendingRecovery(index: number) {
+    const pending = pendingRecoveryExports[index];
+    if (!pending) return;
+    const blob = new Blob([JSON.stringify({ version: 1, analysis: pending.analysis, rows: pending.rows }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = `medresearch-protected-recovery-${index + 1}.json`; a.click(); URL.revokeObjectURL(url);
+    setPendingRecoveryExports((items) => items.filter((_, itemIndex) => itemIndex !== index));
+  }
   function saveDraft() {
     if (!scopedStorageKey || !hydrated || activeStorageKey.current !== scopedStorageKey) { setError("Wait for the active account's extraction draft to load before saving."); return; }
     try {
@@ -367,6 +382,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     <p className="mt-2 rounded-md border border-amber-500/30 p-3 text-sm" role="note">Important: source links, locations, excerpts and numerical values are user-entered or imported. MedResearch AI does not independently retrieve the full text or verify these numbers against the cited table. The eligibility check records your attestations and checks input completeness and calculations only; it is not source verification or risk-of-bias appraisal.</p>
     <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={exportRows} disabled={!hydrated || !studies.length}><Download />Export data / template</Button><Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!hydrated || !studies.length}><Upload />Import JSON</Button><Button variant="secondary" onClick={saveDraft} disabled={!hydrated || !studies.length || draftConflict}>Save extraction draft</Button><input ref={fileInput} type="file" accept="application/json,.json" className="hidden" aria-label="Import verified evidence JSON" onChange={(e) => importRows(e.target.files?.[0])} /></div>
     {hydrated && (draftDirty || draftConflict) && <p role="status" className="mt-3 rounded-md border border-amber-500/30 p-3 text-sm">{draftConflict ? "Draft conflict detected — do not save over the newer version. Export your current work before reloading." : "You have unsaved extraction changes. Save the draft or export your data before leaving this page."}</p>}
+    {pendingRecoveryExports.length > 0 && <div role="alert" className="mt-3 rounded-md border border-amber-500/40 p-3 text-sm"><p className="font-medium">An outgoing account draft could not be stored in browser recovery. It is isolated from the active account and must be exported before leaving this page.</p><div className="mt-2 flex flex-wrap gap-2">{pendingRecoveryExports.map((pending, index) => <Button key={index} type="button" variant="outline" size="sm" onClick={() => exportPendingRecovery(index)}><Download />Export protected recovery {index + 1}</Button>)}</div></div>}
     {error && <p role="alert" className="mt-3 whitespace-pre-line rounded-md border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
     <div className="mt-5 grid gap-4 sm:grid-cols-3">
       <label className="text-sm font-medium">Data input type<select aria-label="Data input type" disabled={!hydrated} value={mode} onChange={(e) => setDataMode(e.target.value as DataMode)} className="mt-1 h-10 w-full rounded-md border bg-background px-2"><option value="binary">Binary: events / participants</option><option value="continuous">Continuous: N / mean / SD</option><option value="estimate">Reported effect + SE / 95% CI</option></select></label>
