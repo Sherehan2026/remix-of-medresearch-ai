@@ -431,6 +431,31 @@ describe("Meta-analysis extraction account isolation", () => {
     expect(localStorage.getItem("medresearch.extraction.v1.account-b")).toBeNull();
   });
 
+  it("does not revoke the protected recovery download URL synchronously", async () => {
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText("Outcome name — 123456"), { target: { value: "Download lifecycle fixture" } });
+    const originalSetItem = Storage.prototype.setItem;
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key.endsWith(".account-a.recovery")) throw new Error("QuotaExceededError");
+      return originalSetItem.call(this, key, value);
+    });
+    act(() => authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Export protected recovery 1" })).toBeInTheDocument());
+
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:protected-recovery");
+    const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Download protected recovery 1" }));
+    expect(createUrl).toHaveBeenCalledOnce();
+    expect(revokeUrl).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    expect(revokeUrl).toHaveBeenCalledWith("blob:protected-recovery");
+    vi.useRealTimers();
+    createUrl.mockRestore();
+    revokeUrl.mockRestore();
+    setItemSpy.mockRestore();
+  });
+
   it("keeps an outgoing draft exportable when browser recovery storage fails during an account switch", async () => {
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
 
