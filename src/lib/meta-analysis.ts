@@ -70,10 +70,12 @@ export function findImportConflicts(existing: Record<string, VerifiedRow>, incom
   const dataFields: (keyof VerifiedRow)[] = ["outcome", "definition", "units", "population", "intervention", "comparator", "followUp", "design", "sourceUrl", "sourceLocation", "sourceQuote", ...numericFields];
   return incoming.filter((row) => {
     const identifier = canonicalStudyIdentifier(row.pmid);
-    const current = Object.values(existing).find((candidate) =>
+    const matchingRecords = Object.values(existing).filter((candidate) =>
       canonicalStudyIdentifier(candidate.pmid) === identifier
     );
-    return current && dataFields.some((field) => String(current[field]).trim() !== "");
+    return matchingRecords.some((current) =>
+      dataFields.some((field) => String(current[field]).trim() !== "")
+    );
   }).map((row) => row.pmid);
 }
 export function prepareImportedRecords(existing: Record<string, VerifiedRow>, incoming: VerifiedRow[]): { ok: true; records: Record<string, VerifiedRow> } | { ok: false; conflicts: string[] } {
