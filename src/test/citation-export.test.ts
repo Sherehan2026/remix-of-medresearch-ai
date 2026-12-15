@@ -117,6 +117,24 @@ describe("citation export", () => {
     expect(bib).toContain(String.raw`note = {Source records: PubMed:pmid:123456; OpenAlex:openalex:https://openalex.org/W1234567890; Crossref:doi:10.1000/example; Source record URLs: PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/; OpenAlex: https://openalex.org/W1234567890; Crossref: https://api.crossref.org/works/10.1000\%2Fexample}`);
   });
 
+  it("emits a single note field when source provenance and fallback identifiers coexist", () => {
+    const source = {
+      ...study,
+      pmid: "PMCID:unparseable-provider-id",
+      doi: "",
+      sourceReferences: [{
+        provider: "Europe PMC" as const,
+        identifierType: "europepmc" as const,
+        identifier: "MED:123456",
+        recordUrl: "https://europepmc.org/article/MED/123456",
+      }],
+    };
+    const bib = toBibTeX([source]);
+    expect(bib.match(/^\\s*note\\s*=/gm)).toHaveLength(1);
+    expect(bib).toContain("Source records: Europe PMC:europepmc:MED:123456");
+    expect(bib).toContain("MedResearch source ID: PMCID:unparseable-provider-id");
+  });
+
   it("preserves PMCID and non-DOI source identifiers in BibTeX", () => {
     const pmcidStudy = { ...study, pmid: "PMCID:PMC7654321", doi: "" };
     const pmcidBib = toBibTeX([pmcidStudy]);
