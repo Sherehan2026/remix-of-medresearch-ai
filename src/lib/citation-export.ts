@@ -39,7 +39,7 @@ function exportPublicationType(study: Study): ExportPublicationType {
 
   const categories = new Set<string>();
   for (const raw of study.pubTypes) {
-    const type = clean(raw).toLowerCase().replace(/[_\\s]+/g, "-");
+    const type = clean(raw).toLowerCase().replace(/[_\s]+/g, "-");
     if (!type) continue;
     if ([
       "journal-article", "article", "review", "systematic-review", "meta-analysis",
