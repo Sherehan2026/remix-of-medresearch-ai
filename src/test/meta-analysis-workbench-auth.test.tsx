@@ -416,7 +416,7 @@ describe("Meta-analysis extraction account isolation", () => {
 
     fireEvent.change(await screen.findByLabelText("Outcome name — 123456"), { target: { value: "Protected outgoing draft" } });
     const originalSetItem = Storage.prototype.setItem;
-    const setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
       if (key.endsWith(".account-a.recovery")) throw new Error("QuotaExceededError");
       return originalSetItem.call(this, key, value);
     });
