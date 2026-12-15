@@ -411,6 +411,29 @@ describe("Meta-analysis extraction account isolation", () => {
     await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue("Immediate pre-switch edit"));
   });
 
+  it("keeps an outgoing draft exportable when browser recovery storage fails during an account switch", async () => {
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    fireEvent.change(await screen.findByLabelText("Outcome name — 123456"), { target: { value: "Protected outgoing draft" } });
+    const originalSetItem = Storage.prototype.setItem;
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (key.endsWith(".account-a.recovery")) throw new Error("QuotaExceededError");
+      return originalSetItem.call(this, key, value);
+    });
+
+    act(() => {
+      authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } });
+    });
+
+    await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue(""));
+    expect(screen.getByRole("alert").textContent).toContain("could not be stored in browser recovery");
+    expect(screen.getByRole("button", { name: "Export protected recovery 1" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Outcome name — 123456")).not.toHaveValue("Protected outgoing draft");
+    expect(localStorage.getItem("medresearch.extraction.v1.account-b")).toBeNull();
+
+    setItemSpy.mockRestore();
+  });
+
   it("preserves an unsaved extraction draft across same-account auth refresh events", async () => {
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
 
