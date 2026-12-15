@@ -35,7 +35,15 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
   const [editorialVerification, setEditorialVerification] = useState<EditorialVerification | null>(null);
   const studiesRef = useRef(studies);
   studiesRef.current = studies;
-  const selectionKey = studies.map((study) => study.pmid).sort().join("|");
+  // The verification request is tied to publication identity, not PMID alone.
+  // A saved record can change title/DOI while retaining the same PMID key.
+  const selectionKey = JSON.stringify(studies.map((study) => ({
+    pmid: study.pmid,
+    title: study.title,
+    doi: study.doi,
+    identityStatus: study.identityStatus ?? null,
+    metadataConflicts: [...(study.metadataConflicts ?? [])].sort(),
+  })).sort((a, b) => a.pmid.localeCompare(b.pmid)));
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
@@ -59,7 +67,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
       const byPmid = new Map(currentRecords.map((study) => [study.pmid, study]));
       const refreshedStudies = selectedStudies.map((study) => {
         const current = byPmid.get(study.pmid);
-        const normalizeIdentityValue = (value: string) => value.replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+        const normalizeIdentityValue = (value: string) => value.replace(/\s+/g, " ").trim().toLocaleLowerCase();
         const titleMatches = Boolean(current && normalizeIdentityValue(study.title) === normalizeIdentityValue(current.title));
         const doiMatches = Boolean(current && (!study.doi || !current.doi || normalizeIdentityValue(study.doi) === normalizeIdentityValue(current.doi)));
         if (
