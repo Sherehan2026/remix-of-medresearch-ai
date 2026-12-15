@@ -428,6 +428,14 @@ describe("Meta-analysis extraction account isolation", () => {
     await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue(""));
     expect(screen.getByRole("alert").textContent).toContain("could not be stored in browser recovery");
     expect(screen.getByRole("button", { name: "Export protected recovery 1" })).toBeInTheDocument();
+    const unloadWhileRecoveryPending = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unloadWhileRecoveryPending);
+    expect(unloadWhileRecoveryPending.defaultPrevented).toBe(true);
+    const blockerConfig = vi.mocked(useBlocker).mock.calls.at(-1)?.[0] as unknown as { shouldBlockFn: () => boolean };
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    expect(blockerConfig.shouldBlockFn()).toBe(true);
+    expect(confirmSpy).toHaveBeenCalledWith("A protected outgoing account draft has not been exported. Leave this page and discard the in-memory recovery copy?");
+    confirmSpy.mockRestore();
     expect(screen.getByLabelText("Outcome name — 123456")).not.toHaveValue("Protected outgoing draft");
     expect(localStorage.getItem("medresearch.extraction.v1.account-b")).toBeNull();
 
