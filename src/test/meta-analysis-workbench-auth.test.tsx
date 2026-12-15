@@ -447,7 +447,17 @@ describe("Meta-analysis extraction account isolation", () => {
 
     await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue(""));
     expect(screen.getByRole("alert").textContent).toContain("could not be stored in browser recovery");
-    expect(screen.getByRole("button", { name: "Export protected recovery 1" })).toBeInTheDocument();
+    const downloadRecovery = screen.getByRole("button", { name: "Download protected recovery 1" });
+    expect(downloadRecovery).toBeInTheDocument();
+    const confirmSaved = screen.getByRole("button", { name: "Confirm recovery file saved 1" });
+    const confirmSavedSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(confirmSaved);
+    expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
+    expect(confirmSavedSpy).toHaveBeenCalledWith("Only confirm after you have located and safely saved the protected recovery file. Remove this in-memory recovery copy?");
+    confirmSavedSpy.mockReturnValue(true);
+    fireEvent.click(confirmSaved);
+    expect(screen.queryByRole("button", { name: "Download protected recovery 1" })).not.toBeInTheDocument();
+    confirmSavedSpy.mockRestore();
     const unloadWhileRecoveryPending = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(unloadWhileRecoveryPending);
     expect(unloadWhileRecoveryPending.defaultPrevented).toBe(true);
