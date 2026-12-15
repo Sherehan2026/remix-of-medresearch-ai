@@ -24,7 +24,7 @@ export type PubMedEditorialRelationType =
   | "UpdateIn" | "UpdateOf" | "SummaryForPatientsIn" | "OriginalReportIn" | "ReprintIn" | "ReprintOf" | "Cites";
 export type PubMedEditorialFlag =
   | "retracted" | "retraction_notice" | "has_expression_of_concern"
-  | "expression_of_concern_notice" | "has_correction" | "correction_notice";
+  | "expression_of_concern_notice" | "has_correction" | "correction_notice" | "republished_version_requires_review";
 export type PubMedEditorialRelation = {
   type: PubMedEditorialRelationType;
   relatedPmid?: string;
@@ -65,6 +65,9 @@ export function normalizePubMedEditorialMetadata(
     if (type === "ExpressionOfConcernFor") flags.add("expression_of_concern_notice");
     if (type === "ErratumIn") flags.add("has_correction");
     if (type === "ErratumFor") flags.add("correction_notice");
+    if (["CorrectedandRepublishedIn", "CorrectedandRepublishedFrom", "RetractedandRepublishedIn", "RetractedandRepublishedFrom"].includes(type)) {
+      flags.add("republished_version_requires_review");
+    }
   }
   return { editorialFlags: [...flags], editorialRelations };
 }
