@@ -127,6 +127,12 @@ export function SearchPage() {
             <p className="mt-1">Record validation before cross-source deduplication — PubMed: {data.sourceDiagnostics.pubmed.fetchedIds} IDs received, {data.sourceDiagnostics.pubmed.requestedIds} valid IDs requested, {data.sourceDiagnostics.pubmed.rejectedIds} malformed IDs rejected, {data.sourceDiagnostics.pubmed.returnedDetails} details returned, {data.sourceDiagnostics.pubmed.missingDetails} details missing · Europe PMC: {data.sourceDiagnostics.europePmc.fetchedRecords} fetched, {data.sourceDiagnostics.europePmc.acceptedRecords} accepted, {data.sourceDiagnostics.europePmc.rejectedRecords} rejected · OpenAlex: {data.sourceDiagnostics.openAlex.fetchedRecords} fetched, {data.sourceDiagnostics.openAlex.acceptedRecords} accepted, {data.sourceDiagnostics.openAlex.rejectedRecords} rejected · Crossref: {data.sourceDiagnostics.crossrefSearch.fetchedRecords} fetched, {data.sourceDiagnostics.crossrefSearch.acceptedRecords} accepted, {data.sourceDiagnostics.crossrefSearch.rejectedRecords} rejected.</p>
             <p className="mt-1">Crossref is a broad scholarly DOI and publication-metadata registry, not a medical-specialty database. Its records are included as supplementary discovery and metadata.</p>
           </div>
+          {!allSourcesUnavailable && data.studies.length > 0 && hasIncompleteSourceResponse && (
+            <div role="status" className="mb-4 rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
+              <p className="font-medium">Partial literature search coverage</p>
+              <p className="mt-1 text-muted-foreground">One or more research providers failed or returned incomplete data. The studies shown are the records successfully retrieved from the available sources; they do not represent complete coverage of all connected databases. Review the source checks and retry later if comprehensive coverage is required.</p>
+            </div>
+          )}
           {allSourcesUnavailable ? (
             <div role="alert" className="rounded-lg border border-destructive/30 p-5">
               <p className="font-medium">Literature search is temporarily unavailable.</p>
