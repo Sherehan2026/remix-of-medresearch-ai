@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { verifiedSourceRecordUrl, verifiedStudyDoiUrl, type Study, type StudyField } from "./pubmed";
+import { normalizePubMedEditorialMetadata, verifiedSourceRecordUrl, verifiedStudyDoiUrl, type Study, type StudyField } from "./pubmed";
 
 const listeners = new Set<() => void>();
 let cache: Study[] = [];
@@ -140,6 +140,14 @@ function recoverStableIdentifier(pmid: string | null | undefined, doi: string, s
 }
 
 function sanitizeSavedProvenance(study: Study): Study {
+  const knownFlags = new Set(["retracted", "retraction_notice", "has_expression_of_concern", "expression_of_concern_notice", "has_correction", "correction_notice"]);
+  const explicitFlags = Array.isArray(study.editorialFlags)
+    ? study.editorialFlags.filter((flag): flag is NonNullable<Study["editorialFlags"]>[number] => typeof flag === "string" && knownFlags.has(flag))
+    : [];
+  const normalizedEditorial = normalizePubMedEditorialMetadata([], Array.isArray(study.editorialRelations)
+    ? study.editorialRelations.filter((relation) => relation && typeof relation === "object" && typeof relation.type === "string")
+    : []);
+  const editorialFlags = [...new Set([...explicitFlags, ...normalizedEditorial.editorialFlags])];
   const hasVerifiedDoi = Boolean(verifiedStudyDoiUrl(study));
   const allowedFields: StudyField[] = ["title", "authors", "journal", "journalFull", "year", "volume", "issue", "pages", "doi", "pubTypes"];
   const metadataConflicts = Array.isArray(study.metadataConflicts)
@@ -194,6 +202,9 @@ function sanitizeSavedProvenance(study: Study): Study {
       : study.sourceUrl;
   return {
     ...base,
+    editorialStatusChecked: study.editorialStatusChecked === true,
+    ...(editorialFlags.length ? { editorialFlags } : {}),
+    ...(normalizedEditorial.editorialRelations.length ? { editorialRelations: normalizedEditorial.editorialRelations } : {}),
     ...(sourceUrl !== undefined ? { sourceUrl } : {}),
     doi: hasVerifiedDoi ? study.doi : "",
     ...(sourceReferences.length ? { sourceReferences } : {}),
@@ -235,7 +246,7 @@ export function decodeStudy(row: SavedStudyRow): Study {
   return {
     pmid: recoverStableIdentifier(row.pmid, doi, sourceUrl, !hasStoredStudyPayload), title: row.title, authors: row.authors ? row.authors.split("; ").filter(Boolean) : [],
     journal: row.journal ?? "", journalFull: row.journal ?? "", year: row.publication_year ?? "",
-    volume: "", issue: "", pages: "", doi, abstract: row.abstract ? [{ label: "", text: row.abstract }] : [], pubTypes: [],
+    volume: "", issue: "", pages: "", doi, abstract: row.abstract ? [{ label: "", text: row.abstract }] : [], pubTypes: [], editorialStatusChecked: false,
     ...(sourceUrl ? { sourceUrl } : {}),
   };
 }
