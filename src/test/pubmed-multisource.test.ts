@@ -50,6 +50,8 @@ describe("PubMed editorial relationship direction", () => {
 
 describe("PubMed EFetch editorial metadata parsing", () => {
   it("reads directional correction and retraction links from the returned PubmedData XML", async () => {
+    // The server runtime must not depend on the browser-only DOMParser global.
+    vi.stubGlobal("DOMParser", undefined);
     const xml = `<?xml version="1.0"?>
       <PubmedArticleSet>
         <PubmedArticle>
