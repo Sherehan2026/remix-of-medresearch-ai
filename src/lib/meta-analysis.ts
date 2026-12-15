@@ -194,6 +194,20 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
 }
 const normalized = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const unsupportedDesign = /(?:\bcluster(?:[- ]randomi[sz]ed)?\b|\bcross[- ]?over\b|\bpaired\b|\bsplit[- ]mouth\b|\bwithin[- ]subject\b|\brepeated[- ]measures?\b|\bmulti[- ]arm\b|\bmultiple arms\b|\b(?:three|four|[3-9])[- ]arm\b|\btime[- ]to[- ]event\b|\bsurvival\b|\boverlapping[- ]cohorts?\b|\bshared[- ]participants?\b)/i;
+/**
+ * A numeric identifier alone is not sufficient to attach current PubMed
+ * editorial metadata to a selected record. Require a matching PMID provenance
+ * reference and reject identities explicitly marked unresolved.
+ */
+export function canRefreshEditorialStatusFromPubMed(
+  study: Pick<Study, "pmid" | "identityStatus" | "sourceReferences">,
+): boolean {
+  if (study.identityStatus === "unresolved" || !/^[1-9]\\d*$/.test(study.pmid)) return false;
+  return (study.sourceReferences ?? []).some(
+    (reference) => reference.identifierType === "pmid" && reference.identifier === study.pmid,
+  );
+}
+
 export function editorialStatusPoolingIssues(studies: readonly Pick<Study, "pmid" | "editorialStatusChecked" | "editorialFlags">[]): string[] {
   return studies.flatMap((study) => {
     if (study.editorialStatusChecked !== true) {
