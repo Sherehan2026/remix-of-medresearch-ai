@@ -79,6 +79,28 @@ describe("Meta-analysis current PubMed editorial verification", () => {
     expect(screen.getByRole("button", { name: "Run meta-analysis" })).toBeDisabled();
   });
 
+  it("keeps pooling blocked when PubMed omits the requested PMID", async () => {
+    vi.mocked(fetchPubMedStudies).mockResolvedValue([]);
+    render(<MetaAnalysisWorkbench studies={[study]} step="eligibility" active onStep={vi.fn()} />);
+    await waitFor(() => expect(fetchPubMedStudies).toHaveBeenCalledWith(["123456"], expect.any(AbortSignal)));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("editorial status has not been verified against a current PubMed record"));
+    expect(screen.getByRole("button", { name: "Run meta-analysis" })).toBeDisabled();
+  });
+
+  it("does not apply editorial verification from a different PMID", async () => {
+    vi.mocked(fetchPubMedStudies).mockResolvedValue([{
+      ...study,
+      pmid: "999999",
+      editorialStatusChecked: true,
+      editorialFlags: [],
+      editorialRelations: [],
+    }]);
+    render(<MetaAnalysisWorkbench studies={[study]} step="eligibility" active onStep={vi.fn()} />);
+    await waitFor(() => expect(fetchPubMedStudies).toHaveBeenCalledWith(["123456"], expect.any(AbortSignal)));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("editorial status has not been verified against a current PubMed record"));
+    expect(screen.getByRole("button", { name: "Run meta-analysis" })).toBeDisabled();
+  });
+
   it("fails closed when PubMed cannot be reached", async () => {
     vi.mocked(fetchPubMedStudies).mockRejectedValue(new Error("network unavailable"));
     render(<MetaAnalysisWorkbench studies={[study]} step="eligibility" active onStep={vi.fn()} />);
