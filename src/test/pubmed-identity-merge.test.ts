@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, assertUniquePubMedDetailRecords, assertValidRequestedPubMedIds, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyFieldSourceUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
+import { getStudyBibliographicValue, interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, assertUniquePubMedDetailRecords, assertValidRequestedPubMedIds, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyFieldSourceUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
 
 describe("PubMed publication year validation", () => {
   it("accepts valid four-digit years from Year and MedlineDate fields", () => {
@@ -1834,5 +1834,25 @@ describe("verified primary source links", () => {
     expect(study).not.toBeNull();
     expect(verifiedStudyPrimarySourceUrl(study ?? undefined))
       .toBe("https://openalex.org/W1234567890");
+  });
+});
+
+
+describe("bibliographic conflict-safe display values", () => {
+  const study: Study = {
+    pmid: "123", title: "Conflicting title", authors: ["Author"], journal: "Journal",
+    journalFull: "Journal Full", year: "2024", volume: "1", issue: "2", pages: "3-4",
+    doi: "10.1000/example", abstract: [], pubTypes: ["Journal Article"],
+  };
+  it("withholds conflicted title and year while retaining independently non-conflicted fields", () => {
+    const conflicted = { ...study, metadataConflicts: ["title", "year"] as const };
+    expect(getStudyBibliographicValue(conflicted, "title")).toBe("");
+    expect(getStudyBibliographicValue(conflicted, "year")).toBe("");
+    expect(getStudyBibliographicValue(conflicted, "journal")).toBe("Journal");
+    expect(getStudyBibliographicValue(conflicted, "doi")).toBe("10.1000/example");
+  });
+  it("does not suppress fields when no conflict is recorded", () => {
+    expect(getStudyBibliographicValue(study, "title")).toBe("Conflicting title");
+    expect(getStudyBibliographicValue(study, "year")).toBe("2024");
   });
 });
