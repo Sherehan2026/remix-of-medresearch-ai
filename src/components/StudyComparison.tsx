@@ -22,13 +22,11 @@ export function getPublishedAbstractFallback(abstract: Study["abstract"], field:
 const unavailable = <span className="italic text-muted-foreground">Unavailable in saved source metadata</span>;
 
 export function getComparisonBibliographicValue(study: Study, field: "title" | "authors" | "year" | "journal" | "doi" | "pubTypes"): string {
-  const conflicts = new Set(study.metadataConflicts ?? []);
-  if (field === "title") return conflicts.has("title") ? "" : study.title;
-  if (field === "authors") return conflicts.has("authors") ? "" : study.authors.join(", ");
-  if (field === "year") return conflicts.has("year") ? "" : study.year;
-  if (field === "journal") return conflicts.has("journal") || conflicts.has("journalFull") ? "" : study.journalFull || study.journal;
-  if (field === "doi") return conflicts.has("doi") ? "" : study.doi;
-  return conflicts.has("pubTypes") ? "" : study.pubTypes.join(", ");
+  if (field === "journal") {
+    if ((study.metadataConflicts ?? []).some((conflict) => conflict === "journal" || conflict === "journalFull")) return "";
+    return study.journalFull || study.journal;
+  }
+  return getStudyBibliographicValue(study, field);
 }
 
 export function StudyComparison({ studies, analysis }: { studies: Study[]; analysis: EvidenceAnalysis | null }) {
