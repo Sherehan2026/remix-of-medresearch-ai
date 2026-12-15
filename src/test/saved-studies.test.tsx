@@ -499,6 +499,27 @@ describe("Saved PubMed records", () => {
     ]);
   });
 
+  it("ignores malformed saved editorial relation fields without crashing library restoration", () => {
+    const decoded = decodeStudy({
+      pmid: "123456", title: "Saved reference", authors: "Smith AB", journal: "Journal",
+      publication_year: "2024", abstract: null,
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "123456", title: "Saved reference", authors: ["Smith AB"],
+        journal: "Journal", journalFull: "Journal", year: "2024", volume: "", issue: "", pages: "", doi: "",
+        abstract: [], pubTypes: [],
+        editorialRelations: [
+          { type: "RetractionIn", relatedPmid: "654321", sourceText: 42 },
+          { type: "ErratumIn", relatedPmid: 7654321, sourceText: "malformed PMID type" },
+          { type: "ExpressionOfConcernFor", relatedPmid: "777777", sourceText: "Valid relation" },
+        ],
+      }),
+    });
+    expect(decoded.editorialStatusChecked).toBe(false);
+    expect(decoded.editorialRelations).toEqual([
+      { type: "ExpressionOfConcernFor", relatedPmid: "777777", sourceText: "Valid relation" },
+    ]);
+  });
+
   it("marks legacy and structured saved snapshots as requiring a fresh editorial-status check", () => {
     const legacy = decodeStudy({
       pmid: "123456", title: "Legacy saved reference", authors: "Smith AB", journal: "Journal",
