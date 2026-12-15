@@ -35,7 +35,11 @@ export const MAX_IMPORT_FILE_BYTES = 2_000_000;
 function canonicalStudyIdentifier(value: string): string {
   const identifier = value.trim();
   const doi = identifier.replace(/^(?:doi:\s*|https?:\/\/(?:dx\.)?doi\.org\/)/i, "").trim();
-  if (doi !== identifier || /^doi:/i.test(identifier)) return "doi:" + doi.toLowerCase();
+  // Bare DOI values are common in exported reference managers. Normalize them
+  // to the same key as DOI: labels and doi.org resolver URLs.
+  if (doi !== identifier || /^doi:/i.test(identifier) || /^10\.\d{4,9}\/\S+$/i.test(doi)) {
+    return "doi:" + doi.toLowerCase();
+  }
   if (/^PMCID:\s*/i.test(identifier)) return "pmcid:" + identifier.replace(/^PMCID:\s*/i, "").toUpperCase();
   return identifier;
 }
