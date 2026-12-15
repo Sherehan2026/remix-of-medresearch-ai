@@ -459,6 +459,26 @@ describe("Meta-analysis extraction account isolation", () => {
     setItemSpy.mockRestore();
   });
 
+  it("reports ordinary evidence export failures without changing the extraction draft", async () => {
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+    await screen.findByLabelText("Outcome name — 123456");
+    const exportButton = screen.getByRole("button", { name: "Export data / template" });
+
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => { throw new Error("Object URL unavailable"); });
+    fireEvent.click(exportButton);
+    expect(screen.getByRole("alert").textContent).toContain("Your extraction draft remains unchanged");
+
+    vi.mocked(URL.createObjectURL).mockReturnValue("blob:evidence-export-retry");
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => { throw new Error("Download blocked"); });
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    fireEvent.click(exportButton);
+    expect(screen.getByRole("alert").textContent).toContain("Your extraction draft remains unchanged");
+    expect(revokeSpy).toHaveBeenCalledWith("blob:evidence-export-retry");
+    expect(exportButton).toBeEnabled();
+    clickSpy.mockRestore();
+    vi.restoreAllMocks();
+  });
+
   it("preserves protected recovery and reports failures when the download cannot start", async () => {
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
     fireEvent.change(await screen.findByLabelText("Outcome name — 123456"), { target: { value: "Protected recovery failure fixture" } });
