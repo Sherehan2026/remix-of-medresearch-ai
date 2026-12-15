@@ -50,7 +50,7 @@ describe("citation export", () => {
       { ...study, pubTypes: [] },
       { ...study, pubTypes: ["provider-specific-unrecognized-type"] },
       { ...study, pubTypes: ["book", "journal-article"] },
-      { ...study, pubTypes: ["book"], metadataConflicts: ["pubTypes"] as Study["metadataConflicts"] },
+      { ...study, pubTypes: ["book"], metadataConflicts: ["pubTypes"] as NonNullable<Study["metadataConflicts"]> },
     ]) {
       expect(toRis([record])).toContain("TY  - GEN");
       expect(toRis([record])).not.toContain("TY  - JOUR");
