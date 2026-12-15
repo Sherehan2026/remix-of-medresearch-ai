@@ -62,6 +62,23 @@ export function StudyCard({ s }: { s: Study }) {
           {s.metadataConflicts.some((field) => field !== "doi") ? <p>{s.metadataConflicts.some((field) => field !== "doi") ? `Source metadata disagreement: ${s.metadataConflicts.filter((field) => field !== "doi").map((field) => ({ title: "title", authors: "authors", journal: "journal", journalFull: "full journal name", year: "publication year", volume: "volume", issue: "issue", pages: "pages", pubTypes: "publication type" })[field]).join(", ")} differ between records sharing this identifier. Conflicting fields are withheld from display and citation exports until the original records are verified.` : ""}</p> : null}
         </div>
       ) : null}
+      {s.editorialFlags?.length ? (
+        <div role="alert" className="mt-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm">
+          <strong>PubMed editorial notice — review required:</strong>{" "}
+          {s.editorialFlags.map((flag) => ({
+            retracted: "This publication is marked as retracted.",
+            retraction_notice: "This record is a retraction notice, not the original study.",
+            has_expression_of_concern: "An expression of concern is linked to this publication.",
+            expression_of_concern_notice: "This record is an expression-of-concern notice.",
+            has_correction: "A correction notice is linked to this publication.",
+            correction_notice: "This record is a correction notice, not the original study.",
+          })[flag]).join(" ")}
+          {s.editorialRelations?.some((relation) => relation.relatedPmid) ? (
+            <span> Related PubMed records: {s.editorialRelations.filter((relation) => relation.relatedPmid).map((relation) => relation.type + " PMID " + relation.relatedPmid).join("; ")}.</span>
+          ) : null}
+          <span> Verify the linked notice before research use.</span>
+        </div>
+      ) : null}
       <div className="mt-2" aria-label="Metadata contributing records"><p className="mb-1 text-xs text-muted-foreground">Records contributing metadata (not field-by-field attribution):</p><div className="flex flex-wrap gap-1">{(s.metadataSources ?? [s.source ?? "PubMed"]).map((source) => <span key={source} className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{source}</span>)}</div></div>
       <div className="mt-2 rounded-md border p-3 text-xs" aria-label="Field-level source attribution">
         <p className="mb-2 font-medium">Bibliographic field sources</p>
