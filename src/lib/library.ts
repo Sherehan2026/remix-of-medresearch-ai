@@ -140,7 +140,7 @@ function recoverStableIdentifier(pmid: string | null | undefined, doi: string, s
 }
 
 function sanitizeSavedProvenance(study: Study): Study {
-  const knownFlags = new Set(["retracted", "retraction_notice", "has_expression_of_concern", "expression_of_concern_notice", "has_correction", "correction_notice"]);
+  const knownFlags = new Set(["retracted", "retraction_notice", "has_expression_of_concern", "expression_of_concern_notice", "has_correction", "correction_notice", "republished_version_requires_review"]);
   const explicitFlags = Array.isArray(study.editorialFlags)
     ? study.editorialFlags.filter((flag): flag is NonNullable<Study["editorialFlags"]>[number] => typeof flag === "string" && knownFlags.has(flag))
     : [];
