@@ -1,9 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { draftSchema, emptyVerifiedRow, importSchema, MAX_IMPORT_FILE_BYTES, sanitizeImportedRow, draftSnapshotMatches, isRelevantDraftStorageEvent, isDraftRowCountSupported, findImportConflicts, prepareImportedRecords, recordsFromDraftRows, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
+import { draftSchema, emptyVerifiedRow, importSchema, MAX_IMPORT_FILE_BYTES, sanitizeImportedRow, draftSnapshotMatches, isRelevantDraftStorageEvent, isDraftRowCountSupported, findImportConflicts, prepareImportedRecords, recordsFromDraftRows, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, editorialStatusPoolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
 const estimates: [VerifiedRow, VerifiedRow, VerifiedRow] = [row("1", { estimate: ".2", se: ".2" }), row("2", { estimate: ".5", se: ".3" }), row("3", { estimate: "-.1", se: ".25" })];
+describe("PubMed editorial status eligibility", () => {
+  it("blocks records without a verified current PubMed editorial-status check", () => {
+    expect(editorialStatusPoolingIssues([{ pmid: "123", editorialStatusChecked: false }])).toHaveLength(1);
+    expect(editorialStatusPoolingIssues([{ pmid: "123" }])).toHaveLength(1);
+  });
+  it("blocks retractions and unresolved correction or concern notices", () => {
+    for (const flag of ["retracted", "has_correction", "has_expression_of_concern"] as const) {
+      expect(editorialStatusPoolingIssues([{ pmid: "123", editorialStatusChecked: true, editorialFlags: [flag] }])).toHaveLength(1);
+    }
+  });
+  it("allows only a checked record with no editorial flags", () => {
+    expect(editorialStatusPoolingIssues([{ pmid: "123", editorialStatusChecked: true, editorialFlags: [] }])).toEqual([]);
+  });
+});
+
 describe("Verified inverse-variance pooling", () => {
   it("matches independently calculated fixed and DL random-effect fixtures", () => {
     const fixed = poolStudies(estimates, "estimate", "MD", "fixed", "Common-effect test fixture");
