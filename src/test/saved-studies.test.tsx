@@ -461,20 +461,36 @@ describe("Saved PubMed records", () => {
   it("preserves corrected and retracted republication review flags in saved snapshots", () => {
     const decoded = decodeStudy({
       pmid: "123456",
-      study: {
+      title: "Republished study",
+      authors: "Smith AB",
+      journal: "Journal",
+      publication_year: "2024",
+      abstract: "Republished abstract",
+      url: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
         pmid: "123456",
         title: "Republished study",
-        authors: [],
+        authors: ["Smith AB"],
         journal: "Journal",
+        journalFull: "Journal",
         year: "2024",
-        abstract: [],
+        volume: "",
+        issue: "",
+        pages: "",
+        doi: "",
+        abstract: [{ label: "", text: "Republished abstract" }],
         pubTypes: [],
         source: "PubMed",
-        sourceUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/",
         editorialStatusChecked: true,
         editorialFlags: ["republished_version_requires_review"],
         editorialRelations: [{ type: "RetractedandRepublishedIn", relatedPmid: "654321" }],
-      },
+        sourceReferences: [{
+          provider: "PubMed",
+          identifierType: "pmid",
+          identifier: "123456",
+          recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+        }],
+      }),
     });
     expect(decoded.editorialStatusChecked).toBe(false);
     expect(decoded.editorialFlags).toContain("republished_version_requires_review");
