@@ -20,5 +20,6 @@ describe("evidence analysis source eligibility notice", () => {
     expect(hasOnlyPubMedEvidenceIdentifiers([{ pmid: "123" }, { pmid: "456" }])).toBe(true);
     expect(hasOnlyPubMedEvidenceIdentifiers([{ pmid: "123" }, { pmid: "DOI:10.1000/example" }])).toBe(false);
     expect(hasOnlyPubMedEvidenceIdentifiers([{ pmid: "PMCID:PMC1234567" }])).toBe(false);
+    expect(hasOnlyPubMedEvidenceIdentifiers([{ pmid: "123", identityStatus: "unresolved" }, { pmid: "456" }])).toBe(false);
   });
 });
