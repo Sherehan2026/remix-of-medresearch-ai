@@ -67,6 +67,39 @@ describe("Meta-analysis current PubMed editorial verification", () => {
     await waitFor(() => expect(screen.getByRole("status").textContent).not.toContain("editorial status has not been verified against a current PubMed record"));
   });
 
+  it("replaces historical saved editorial flags with the freshly verified PubMed status", async () => {
+    vi.mocked(fetchPubMedStudies).mockResolvedValue([{
+      ...study,
+      editorialStatusChecked: true,
+      editorialFlags: [],
+      editorialRelations: [],
+    }]);
+    render(<MetaAnalysisWorkbench
+      studies={[{ ...study, editorialStatusChecked: false, editorialFlags: ["retracted"] }]}
+      step="eligibility"
+      active
+      onStep={vi.fn()}
+    />);
+    await waitFor(() => expect(fetchPubMedStudies).toHaveBeenCalledWith(["123456"], expect.any(AbortSignal)));
+    await waitFor(() => {
+      expect(screen.getByRole("status").textContent).not.toContain("editorial notice or linked correction/retraction concern");
+      expect(screen.getByRole("status").textContent).not.toContain("editorial status has not been verified against a current PubMed record");
+    });
+  });
+
+  it("keeps pooling blocked if PubMed returns a record without a completed editorial check", async () => {
+    vi.mocked(fetchPubMedStudies).mockResolvedValue([{
+      ...study,
+      editorialStatusChecked: false,
+      editorialFlags: [],
+      editorialRelations: [],
+    }]);
+    render(<MetaAnalysisWorkbench studies={[study]} step="eligibility" active onStep={vi.fn()} />);
+    await waitFor(() => expect(fetchPubMedStudies).toHaveBeenCalledWith(["123456"], expect.any(AbortSignal)));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("editorial status has not been verified against a current PubMed record"));
+    expect(screen.getByRole("button", { name: "Run meta-analysis" })).toBeDisabled();
+  });
+
   it("keeps numerical pooling blocked when the current PubMed record has a retraction flag", async () => {
     vi.mocked(fetchPubMedStudies).mockResolvedValue([{
       ...study,
