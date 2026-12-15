@@ -53,6 +53,9 @@ const study: Study = {
 };
 
 afterEach(() => {
+  // A failed assertion must not leak fake timers or URL/storage spies into later tests.
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   cleanup();
   localStorage.clear();
   vi.mocked(useBlocker).mockClear();
