@@ -238,19 +238,23 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
   useEffect(() => { setResult(null); setResultSignature(""); }, [signature, selectionKey, mode, measure, model, justification]);
   useBlocker({
     shouldBlockFn: () => {
-      if (!draftDirty && !draftConflict) return false;
-      return !window.confirm("You have unsaved extraction changes. Leave this page and discard them?");
+      const hasPendingRecovery = pendingRecoveryExports.length > 0;
+      if (!draftDirty && !draftConflict && !hasPendingRecovery) return false;
+      const message = hasPendingRecovery
+        ? "A protected outgoing account draft has not been exported. Leave this page and discard the in-memory recovery copy?"
+        : "You have unsaved extraction changes. Leave this page and discard them?";
+      return !window.confirm(message);
     },
   });
   useEffect(() => {
-    if (!draftDirty && !draftConflict) return;
+    if (!draftDirty && !draftConflict && pendingRecoveryExports.length === 0) return;
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warnBeforeUnload);
     return () => window.removeEventListener("beforeunload", warnBeforeUnload);
-  }, [draftDirty, draftConflict]);
+  }, [draftDirty, draftConflict, pendingRecoveryExports.length]);
   // Persist extraction separately; never overwrite the saved PubMed library.
   function update(row: VerifiedRow, key: keyof VerifiedRow, value: string | boolean) {
     if (!hydrated || !scopedStorageKey || activeStorageKey.current !== scopedStorageKey) {
