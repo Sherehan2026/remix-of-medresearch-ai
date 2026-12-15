@@ -110,6 +110,17 @@ describe("Search Studies page", () => {
     expect(state.navigate).toHaveBeenCalledWith({ search: { q: "malaria", page: 2 } });
   });
 
+  it("warns about incomplete provider coverage while retaining available study records", () => {
+    state.q = "malaria";
+    state.data = result({
+      sourceStatus: { pubmed: "ok", europePmc: "error", openAlex: "partial", crossrefSearch: "ok", crossref: "not-needed" },
+    });
+    render(<SearchPage />);
+    expect(screen.getByText("Verified source-linked study")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Partial literature search coverage");
+    expect(screen.getByRole("status")).toHaveTextContent("do not represent complete coverage");
+  });
+
   it("shows incomplete-source messaging instead of claiming no studies exist", () => {
     state.q = "malaria";
     state.data = result({
