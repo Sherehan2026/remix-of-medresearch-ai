@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasOnlyPubMedEvidenceIdentifiers, isCurrentEvidenceRequest } from "@/components/EvidenceAnalysis";
+import { evidenceSelectionSignature, hasOnlyPubMedEvidenceIdentifiers, isCurrentEvidenceRequest } from "@/components/EvidenceAnalysis";
 
 describe("evidence analysis request identity", () => {
   it("accepts a response only for the still-selected study signature", () => {
@@ -15,6 +15,34 @@ describe("evidence analysis request identity", () => {
   });
 });
 
+describe("evidence analysis selection signature", () => {
+  const baseStudy = {
+    pmid: "123", title: "Study", authors: [], journal: "", journalFull: "", year: "2026",
+    volume: "", issue: "", pages: "", doi: "", abstract: [{ label: "", text: "Abstract text." }],
+    pubTypes: [],
+    sourceReferences: [{ provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123" }],
+  };
+
+  it("changes when editorial verification status changes", () => {
+    const unchecked = evidenceSelectionSignature([baseStudy]);
+    const checked = evidenceSelectionSignature([{ ...baseStudy, editorialStatusChecked: true }]);
+    expect(checked).not.toBe(unchecked);
+  });
+
+  it("changes when a retraction or correction flag is added", () => {
+    const clean = evidenceSelectionSignature([{ ...baseStudy, editorialStatusChecked: true }]);
+    const flagged = evidenceSelectionSignature([{ ...baseStudy, editorialStatusChecked: true, editorialFlags: ["retracted"] }]);
+    expect(flagged).not.toBe(clean);
+  });
+
+  it("changes when editorial relations or metadata conflicts change", () => {
+    const clean = evidenceSelectionSignature([{ ...baseStudy, editorialStatusChecked: true }]);
+    const related = evidenceSelectionSignature([{ ...baseStudy, editorialStatusChecked: true, editorialRelations: [{ type: "RetractionIn" as const, relatedPmid: "456" }] }]);
+    const conflicted = evidenceSelectionSignature([{ ...baseStudy, editorialStatusChecked: true, metadataConflicts: ["title" as const] }]);
+    expect(related).not.toBe(clean);
+    expect(conflicted).not.toBe(clean);
+  });
+});
 describe("evidence analysis source eligibility notice", () => {
   it("allows only selected records with numeric PubMed identifiers", () => {
     expect(hasOnlyPubMedEvidenceIdentifiers([])).toBe(false);
