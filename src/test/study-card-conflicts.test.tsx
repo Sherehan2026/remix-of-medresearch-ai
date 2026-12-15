@@ -57,6 +57,18 @@ describe("StudyCard metadata conflict disclosure", () => {
     expect(screen.queryByText(new RegExp(baseStudy.doi))).not.toBeInTheDocument();
   });
 
+  it("shows an unchecked-status warning without crashing when no editorial flags exist", () => {
+    render(<StudyCard s={baseStudy} />);
+    expect(screen.getByText(/Editorial status not verified against PubMed/)).toBeInTheDocument();
+    expect(screen.getByText(/absence of a notice has not been established/)).toBeInTheDocument();
+  });
+
+  it("identifies a retraction notice distinctly from a retracted original article", () => {
+    render(<StudyCard s={{ ...baseStudy, editorialStatusChecked: true, editorialFlags: ["retraction_notice"], editorialRelations: [{ type: "RetractionOf", relatedPmid: "654321" }] }} />);
+    expect(screen.getByText(/This record is a retraction notice, not the original study/)).toBeInTheDocument();
+    expect(screen.getByText(/RetractionOf PMID 654321/)).toBeInTheDocument();
+  });
+
   it("shows the verified values when no metadata conflict is recorded", () => {
     render(<StudyCard s={baseStudy} />);
 
