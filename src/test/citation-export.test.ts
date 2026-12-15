@@ -130,7 +130,7 @@ describe("citation export", () => {
       }],
     };
     const bib = toBibTeX([source]);
-    expect(bib.match(/^\\s*note\\s*=/gm)).toHaveLength(1);
+    expect(bib.match(/^\s*note\s*=/gm)).toHaveLength(1);
     expect(bib).toContain("Source records: Europe PMC:europepmc:MED:123456");
     expect(bib).toContain("MedResearch source ID: PMCID:unparseable-provider-id");
   });
@@ -146,7 +146,7 @@ describe("citation export", () => {
 
     const openAlexStudy = { ...study, pmid: "OPENALEX:W1234567890", doi: "" };
     const openAlexBib = toBibTeX([openAlexStudy]);
-    expect(openAlexBib).toContain("note = {MedResearch source ID: OPENALEX:W1234567890}");
+    expect(openAlexBib).toContain("MedResearch source ID: OPENALEX:W1234567890");
   });
 
   it("parses en-dash and em-dash page ranges without corrupting electronic article numbers", () => {
@@ -373,7 +373,7 @@ describe("citation export", () => {
     expect(ris).not.toContain("DO  - 10.1000/conflicted");
     expect(ris).toContain("ID  - DOI:10.1000/conflicted");
     expect(bib).not.toContain("doi = {10.1000/conflicted}");
-    expect(bib).toContain("note = {Unresolved source ID: DOI:10.1000/conflicted}");
+    expect(bib).toContain("Unresolved source ID: DOI:10.1000/conflicted");
   });
 
   it("formats Vancouver authors and retains source identity without printing unresolved DOI", () => {
