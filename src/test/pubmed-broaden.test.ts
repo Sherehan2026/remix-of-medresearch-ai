@@ -10,8 +10,7 @@ describe("broaderQueries", () => {
   });
   it("still broadens uncomplicated free-text queries", () => {
     const q = broaderQueries("metformin colorectal neoplasm");
-    expect(q[0]).toBe("metformin colorectal neoplasm");
-    expect(q.at(-1)).toBe("metformin[tiab] OR colorectal[tiab] OR neoplasm[tiab]");
+    expect(q).toEqual(["metformin[tiab] OR colorectal[tiab] OR neoplasm[tiab]"]);
   });
   it("returns nothing new for a single plain word", () => {
     expect(broaderQueries("asthma")).toEqual([]);
