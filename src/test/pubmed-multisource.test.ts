@@ -79,8 +79,56 @@ describe("PubMed EFetch editorial metadata parsing", () => {
       { type: "ErratumIn", relatedPmid: "201", sourceText: "Correction notice." },
     ]));
   });
-});
 
+  it("preserves the complete PubMed bibliographic and abstract mapping", async () => {
+    const xml = `<?xml version="1.0"?>
+      <PubmedArticleSet>
+        <PubmedArticle>
+          <MedlineCitation><PMID Version="1">456</PMID><Article>
+            <Journal><ISSN>1234-5678</ISSN><JournalIssue><Volume>18</Volume><Issue>4</Issue><PubDate><Year>2025</Year></PubDate></JournalIssue><Title>Journal of Evidence</Title><ISOAbbreviation>J Evid</ISOAbbreviation></Journal>
+            <ArticleTitle>Evidence &amp; clinical outcomes</ArticleTitle>
+            <AuthorList><Author><LastName>Smith</LastName><Initials>AB</Initials></Author><Author><CollectiveName>Research Group</CollectiveName></Author></AuthorList>
+            <Pagination><MedlinePgn>101-109</MedlinePgn></Pagination>
+            <PublicationTypeList><PublicationType>Journal Article</PublicationType><PublicationType>Randomized Controlled Trial</PublicationType></PublicationTypeList>
+            <Abstract><AbstractText Label="BACKGROUND">First paragraph.</AbstractText><AbstractText Label="RESULTS">Second paragraph.</AbstractText></Abstract>
+          </Article></MedlineCitation>
+          <PubmedData><ArticleIdList><ArticleId IdType="pubmed">456</ArticleId><ArticleId IdType="doi">10.1000/evidence.456</ArticleId></ArticleIdList></PubmedData>
+        </PubmedArticle>
+      </PubmedArticleSet>`;
+    vi.stubGlobal("DOMParser", undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(xml, { status: 200 })));
+
+    const [study] = await fetchPubMedStudies(["456"]);
+
+    expect(study).toMatchObject({
+      pmid: "456",
+      title: "Evidence & clinical outcomes",
+      authors: ["Smith AB", "Research Group"],
+      journal: "J Evid",
+      journalFull: "Journal of Evidence",
+      year: "2025",
+      volume: "18",
+      issue: "4",
+      pages: "101-109",
+      doi: "10.1000/evidence.456",
+      pubTypes: ["Journal Article", "Randomized Controlled Trial"],
+      abstract: [
+        { label: "BACKGROUND", text: "First paragraph." },
+        { label: "RESULTS", text: "Second paragraph." },
+      ],
+    });
+  });
+
+  it("rejects malformed XML instead of returning a partial study record", async () => {
+    vi.stubGlobal("DOMParser", undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      "<PubmedArticleSet><PubmedArticle><MedlineCitation>",
+      { status: 200 },
+    )));
+
+    await expect(fetchPubMedStudies(["123"])).rejects.toThrow("malformed study details");
+  });
+});
 describe("study identifier display labels", () => {
   it("does not present an unresolved numeric source identifier as a verified PMID", () => {
     const unresolved: Study = {
