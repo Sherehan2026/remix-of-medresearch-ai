@@ -1,3 +1,4 @@
+import type { Study } from "./pubmed";
 import jstat from "jstat";
 import { z } from "zod";
 
@@ -193,6 +194,18 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
 }
 const normalized = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const unsupportedDesign = /(?:\bcluster(?:[- ]randomi[sz]ed)?\b|\bcross[- ]?over\b|\bpaired\b|\bsplit[- ]mouth\b|\bwithin[- ]subject\b|\brepeated[- ]measures?\b|\bmulti[- ]arm\b|\bmultiple arms\b|\b(?:three|four|[3-9])[- ]arm\b|\btime[- ]to[- ]event\b|\bsurvival\b|\boverlapping[- ]cohorts?\b|\bshared[- ]participants?\b)/i;
+export function editorialStatusPoolingIssues(studies: readonly Pick<Study, "pmid" | "editorialStatusChecked" | "editorialFlags">[]): string[] {
+  return studies.flatMap((study) => {
+    if (study.editorialStatusChecked !== true) {
+      return [`Study ${study.pmid}: editorial status has not been verified against a current PubMed record; do not include it in numerical pooling.`];
+    }
+    if (study.editorialFlags?.length) {
+      return [`Study ${study.pmid}: a PubMed editorial notice or linked correction/retraction concern requires review before numerical pooling.`];
+    }
+    return [];
+  });
+}
+
 export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: EffectMeasure, justified: boolean): string[] {
   const issues: string[] = [];
   if (rows.length < 2 || rows.length > 4 || new Set(rows.map((r) => canonicalStudyIdentifier(r.pmid))).size !== rows.length) issues.push("Include 2–4 distinct selected studies.");
