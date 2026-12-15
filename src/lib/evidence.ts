@@ -68,7 +68,8 @@ export function verifiedEvidenceStudiesFromPubMed(
 
   const verified = candidates.every((candidate) => {
     const source = byPmid.get(candidate.pmid);
-    return Boolean(source && hasVerifiableAbstract(source) && verifiedStudyAbstractSourceUrl(source) && matchesAuthoritativePubMedStudy(candidate, source));
+    // Client flags are untrusted; the independently fetched PubMed record is authoritative.
+    return Boolean(source && !(source.editorialFlags?.length) && hasVerifiableAbstract(source) && verifiedStudyAbstractSourceUrl(source) && matchesAuthoritativePubMedStudy(candidate, source));
   });
   return verified ? authoritative.map(toEvidenceStudy) : null;
 }
