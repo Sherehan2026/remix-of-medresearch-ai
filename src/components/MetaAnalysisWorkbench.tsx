@@ -350,7 +350,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     try {
       // The disabled button is a UI aid, not the safety boundary. Re-check all
       // current eligibility and editorial-status issues at the calculation entry point.
-      if (issues.length) throw new Error(issues.join("\\n"));
+      if (issues.length) throw new Error(issues.join("\n"));
       const nextResult = poolStudies(rows, mode, measure, model, justification);
       setResultSignature(calculationSignature);
       setResult(nextResult);
