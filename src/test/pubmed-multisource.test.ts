@@ -119,6 +119,26 @@ describe("PubMed EFetch editorial metadata parsing", () => {
     });
   });
 
+  it("rejects a well-formed XML document with a non-PubMed root", async () => {
+    vi.stubGlobal("DOMParser", undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      "<UnexpectedRoot><PubmedArticleSet /></UnexpectedRoot>",
+      { status: 200 },
+    )));
+
+    await expect(fetchPubMedStudies(["123"])).rejects.toThrow("malformed study details");
+  });
+
+  it("rejects a PubMed article with a missing PMID or article title", async () => {
+    const xml = `<PubmedArticleSet>
+      <PubmedArticle><MedlineCitation><PMID>0</PMID><Article><ArticleTitle>Title</ArticleTitle></Article></MedlineCitation></PubmedArticle>
+    </PubmedArticleSet>`;
+    vi.stubGlobal("DOMParser", undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(xml, { status: 200 })));
+
+    await expect(fetchPubMedStudies(["123"])).rejects.toThrow("malformed study details");
+  });
+
   it("rejects malformed XML instead of returning a partial study record", async () => {
     vi.stubGlobal("DOMParser", undefined);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
