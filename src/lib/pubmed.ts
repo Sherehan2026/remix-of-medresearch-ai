@@ -535,7 +535,7 @@ function xmlDescendants(node: PubMedXmlNode, name: string): PubMedXmlNode[] {
 
 function selectPubMedXml(node: PubMedXmlNode | null | undefined, selector: string): PubMedXmlNode[] {
   if (!node) return [];
-  const names = selector.trim().split(/\\s+/).filter(Boolean);
+  const names = selector.trim().split(/\s+/).filter(Boolean);
   let current = [node];
   for (const name of names) {
     current = current.flatMap((parent) => xmlDescendants(parent, name));
@@ -606,7 +606,7 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
   });
   // EFetch should return only requested PMIDs. Treat any unrelated response
   // record as out-of-scope rather than allowing it into cross-provider dedup.
-  const requestedStudies = parsedStudies.filter((study) => /^[1-9]\\d*$/.test(study.pmid) && requestedIds.has(study.pmid));
+  const requestedStudies = parsedStudies.filter((study) => /^[1-9]\d*$/.test(study.pmid) && requestedIds.has(study.pmid));
   return assertUniquePubMedDetailRecords(requestedStudies);
 }
 
