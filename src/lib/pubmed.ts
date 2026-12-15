@@ -569,7 +569,7 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
     const pmid = txt(citation, "PMID");
     const art = selectPubMedXml(a, "Article")[0];
     const titleNode = selectPubMedXml(art, "ArticleTitle")[0];
-    if (!/^[1-9]\\d*$/.test(pmid) || !art || !titleNode || !pubMedXmlText(titleNode).trim()) {
+    if (!/^[1-9]\d*$/.test(pmid) || !art || !titleNode || !pubMedXmlText(titleNode).trim()) {
       throw new Error("PubMed returned malformed study details.");
     }
     const pd = selectPubMedXml(art, "JournalIssue PubDate")[0];
