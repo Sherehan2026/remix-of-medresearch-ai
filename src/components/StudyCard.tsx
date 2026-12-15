@@ -1,9 +1,19 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
-import { formatPublicationTypeLabel, studyIdentifierLabel, verifiedStudyFieldSourceUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type Study, type StudyField } from "@/lib/pubmed";
+import { formatPublicationTypeLabel, studyIdentifierLabel, verifiedStudyFieldSourceUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type PubMedEditorialFlag, type Study, type StudyField } from "@/lib/pubmed";
 import { toggleSaved, useSaved } from "@/lib/library";
 import { Button } from "@/components/ui/button";
+
+const editorialFlagLabels: Record<PubMedEditorialFlag, string> = {
+  retracted: "This publication is marked as retracted.",
+  retraction_notice: "This record is a retraction notice, not the original study.",
+  has_expression_of_concern: "An expression of concern is linked to this publication.",
+  expression_of_concern_notice: "This record is an expression-of-concern notice.",
+  has_correction: "A correction notice is linked to this publication.",
+  correction_notice: "This record is a correction notice, not the original study.",
+  republished_version_requires_review: "This record is linked to a corrected or retracted republication; verify which version is appropriate before use.",
+};
 
 export function StudyCard({ s }: { s: Study }) {
   const saved = useSaved().some((x) => x.pmid === s.pmid);
@@ -66,14 +76,7 @@ export function StudyCard({ s }: { s: Study }) {
         <div role="alert" className="mt-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm">
           <strong>{s.editorialStatusChecked === true ? "PubMed editorial notice — review required:" : "Editorial status not verified against PubMed:"}</strong>{" "}
           {s.editorialStatusChecked !== true ? <span> This record has not been checked against a current PubMed record; absence of a notice has not been established.</span> : null}
-          {(s.editorialFlags ?? []).map((flag) => ({
-            retracted: "This publication is marked as retracted.",
-            retraction_notice: "This record is a retraction notice, not the original study.",
-            has_expression_of_concern: "An expression of concern is linked to this publication.",
-            expression_of_concern_notice: "This record is an expression-of-concern notice.",
-            has_correction: "A correction notice is linked to this publication.",
-            correction_notice: "This record is a correction notice, not the original study.",
-          })[flag]).join(" ")}
+          {(s.editorialFlags ?? []).map((flag) => editorialFlagLabels[flag]).join(" ")}
           {s.editorialRelations?.some((relation) => relation.relatedPmid) ? (
             <span> Related PubMed records: {s.editorialRelations.filter((relation) => relation.relatedPmid).map((relation) => relation.type + " PMID " + relation.relatedPmid).join("; ")}.</span>
           ) : null}
