@@ -80,6 +80,7 @@ export function SearchPage() {
         <button disabled={isFetching} className="h-11 rounded-md bg-primary px-5 font-medium text-primary-foreground disabled:opacity-60">Search</button>
       </form>
       <p className="mt-2 text-xs text-muted-foreground">Tip: PubMed syntax works, e.g. <code>asthma[tiab] AND randomized controlled trial[pt]</code></p>
+      <p className="mt-1 text-xs text-muted-foreground">PubMed field tags and Boolean syntax are passed unchanged to the other databases, but those providers may interpret or reject PubMed-specific syntax differently. Their results are supplementary discovery, not an equivalent PubMed search.</p>
 
       {!q && (
         <div className="mt-6 flex flex-wrap gap-2">
