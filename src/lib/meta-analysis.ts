@@ -41,6 +41,8 @@ function canonicalStudyIdentifier(value: string): string {
     return "doi:" + doi.toLowerCase();
   }
   if (/^PMCID:\s*/i.test(identifier)) return "pmcid:" + identifier.replace(/^PMCID:\s*/i, "").toUpperCase();
+  // PubMed Central identifiers are also commonly exported without the PMCID label.
+  if (/^PMC\\d+$/i.test(identifier)) return "pmcid:" + identifier.toUpperCase();
   return identifier;
 }
 function addUniquePmidValidation<T extends { rows: { pmid: string }[] }>(schema: z.ZodType<T>) {
