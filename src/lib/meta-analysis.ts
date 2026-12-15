@@ -202,10 +202,11 @@ const unsupportedDesign = /(?:\bcluster(?:[- ]randomi[sz]ed)?\b|\bcross[- ]?over
 export function canRefreshEditorialStatusFromPubMed(
   study: Pick<Study, "pmid" | "identityStatus" | "sourceReferences">,
 ): boolean {
-  if (study.identityStatus === "unresolved" || !/^[1-9]\d*$/.test(study.pmid)) return false;
+  if (study.identityStatus === "unresolved" || !/^[1-9]\\d*$/.test(study.pmid)) return false;
   return (study.sourceReferences ?? []).some(
     (reference) => reference.provider === "PubMed"
       && reference.identifierType === "pmid"
+      && reference.identifier.trim() === study.pmid,
   );
 }
 
