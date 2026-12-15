@@ -16,6 +16,59 @@ export type SourceReference = {
   recordUrl?: string;
 };
 
+export type PubMedEditorialRelationType =
+  | "AssociatedDataset" | "AssociatedPublication" | "CommentIn" | "CommentOn"
+  | "CorrectedandRepublishedIn" | "CorrectedandRepublishedFrom" | "ErratumIn" | "ErratumFor"
+  | "ExpressionOfConcernIn" | "ExpressionOfConcernFor" | "RepublishedIn" | "RepublishedFrom"
+  | "RetractedandRepublishedIn" | "RetractedandRepublishedFrom" | "RetractionIn" | "RetractionOf"
+  | "UpdateIn" | "UpdateOf" | "SummaryForPatientsIn" | "OriginalReportIn" | "ReprintIn" | "ReprintOf" | "Cites";
+export type PubMedEditorialFlag =
+  | "retracted" | "retraction_notice" | "has_expression_of_concern"
+  | "expression_of_concern_notice" | "has_correction" | "correction_notice";
+export type PubMedEditorialRelation = {
+  type: PubMedEditorialRelationType;
+  relatedPmid?: string;
+  sourceText?: string;
+};
+
+/** Interpret directional PubMed links without confusing a notice with its original article. */
+export function normalizePubMedEditorialMetadata(
+  publicationTypes: readonly string[],
+  relations: readonly { type: string; relatedPmid?: string; sourceText?: string }[],
+): { editorialFlags: PubMedEditorialFlag[]; editorialRelations: PubMedEditorialRelation[] } {
+  const flags = new Set<PubMedEditorialFlag>();
+  const validTypes = new Set<PubMedEditorialRelationType>([
+    "AssociatedDataset", "AssociatedPublication", "CommentIn", "CommentOn",
+    "CorrectedandRepublishedIn", "CorrectedandRepublishedFrom", "ErratumIn", "ErratumFor",
+    "ExpressionOfConcernIn", "ExpressionOfConcernFor", "RepublishedIn", "RepublishedFrom",
+    "RetractedandRepublishedIn", "RetractedandRepublishedFrom", "RetractionIn", "RetractionOf",
+    "UpdateIn", "UpdateOf", "SummaryForPatientsIn", "OriginalReportIn", "ReprintIn", "ReprintOf", "Cites",
+  ]);
+  const normalizedTypes = publicationTypes.map((value) => value.trim().toLocaleLowerCase());
+  if (normalizedTypes.includes("retracted publication")) flags.add("retracted");
+  if (normalizedTypes.includes("retraction notice")) flags.add("retraction_notice");
+  if (normalizedTypes.includes("published erratum")) flags.add("correction_notice");
+  if (normalizedTypes.includes("expression of concern")) flags.add("expression_of_concern_notice");
+  const editorialRelations: PubMedEditorialRelation[] = [];
+  for (const relation of relations) {
+    if (!validTypes.has(relation.type as PubMedEditorialRelationType)) continue;
+    const type = relation.type as PubMedEditorialRelationType;
+    const relatedPmid = relation.relatedPmid && /^[1-9]\d*$/.test(relation.relatedPmid) ? relation.relatedPmid : undefined;
+    editorialRelations.push({
+      type,
+      ...(relatedPmid ? { relatedPmid } : {}),
+      ...(relation.sourceText?.trim() ? { sourceText: relation.sourceText.trim().slice(0, 1000) } : {}),
+    });
+    if (type === "RetractionIn") flags.add("retracted");
+    if (type === "RetractionOf") flags.add("retraction_notice");
+    if (type === "ExpressionOfConcernIn") flags.add("has_expression_of_concern");
+    if (type === "ExpressionOfConcernFor") flags.add("expression_of_concern_notice");
+    if (type === "ErratumIn") flags.add("has_correction");
+    if (type === "ErratumFor") flags.add("correction_notice");
+  }
+  return { editorialFlags: [...flags], editorialRelations };
+}
+
 export type Study = {
   /** Stable source identifier: numeric values are real PMIDs; prefixed values identify DOI/PMCID/OpenAlex/Europe PMC records. */
   pmid: string;
@@ -30,6 +83,9 @@ export type Study = {
   doi: string;
   abstract: { label: string; text: string }[];
   pubTypes: string[];
+  /** PubMed editorial notices and directional correction/retraction relationships. */
+  editorialFlags?: PubMedEditorialFlag[];
+  editorialRelations?: PubMedEditorialRelation[];
   source?: "PubMed" | "Europe PMC" | "OpenAlex" | "Crossref";
   sourceUrl?: string;
   metadataSources?: string[];
@@ -454,6 +510,12 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
     const issue = txt(art, "JournalIssue Issue");
     const pages = txt(art, "Pagination MedlinePgn");
     const pubTypes = Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).map((e) => e.textContent ?? "").filter(Boolean);
+    const editorialRelations = Array.from(a.querySelectorAll("PubmedData CommentsCorrectionsList CommentsCorrections")).map((entry) => ({
+      type: entry.getAttribute("RefType") ?? "",
+      relatedPmid: txt(entry, "PMID"),
+      sourceText: txt(entry, "RefSource"),
+    }));
+    const editorialMetadata = normalizePubMedEditorialMetadata(pubTypes, editorialRelations);
     const abstract = Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((e) => ({ label: e.getAttribute("Label") ?? "", text: e.textContent?.trim() ?? "" }));
     const sourceReferences: SourceReference[] = [
       { provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` },
@@ -462,7 +524,7 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
     const fieldSources = buildPopulatedFieldSources(sourceReferences, "PubMed", { title, authors, journal, journalFull, year, volume, issue, pages, doi, pubTypes });
     return {
       pmid, title, authors, journal, journalFull, year, volume, issue, pages, doi,
-      abstract, pubTypes,
+      abstract, pubTypes, ...editorialMetadata,
       source: "PubMed" as const, sourceUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, metadataSources: ["PubMed"],
       sourceReferences, fieldSources,
       ...(Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).some((e) => Boolean(e.textContent?.trim()))
@@ -1343,6 +1405,12 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
     target.abstract = incoming.abstract.map((part) => ({ ...part }));
     delete target.abstractSource;
   }
+  target.editorialFlags = [...new Set([...(target.editorialFlags ?? []), ...(incoming.editorialFlags ?? [])])];
+  const relationKeys = new Set((target.editorialRelations ?? []).map((relation) => JSON.stringify(relation)));
+  target.editorialRelations = [
+    ...(target.editorialRelations ?? []),
+    ...(incoming.editorialRelations ?? []).filter((relation) => !relationKeys.has(JSON.stringify(relation))),
+  ];
   target.sourceReferences = mergeSourceReferences(target.sourceReferences, incoming.sourceReferences);
   if (conflicts.has("doi")) {
     // A conflicted DOI must not re-enter through generic provenance or URL
@@ -1510,6 +1578,8 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       authors: [...record.authors],
       abstract: [...record.abstract],
       pubTypes: [...record.pubTypes],
+      ...(record.editorialFlags ? { editorialFlags: [...record.editorialFlags] } : {}),
+      ...(record.editorialRelations ? { editorialRelations: record.editorialRelations.map((relation) => ({ ...relation })) } : {}),
       ...(record.metadataSources ? { metadataSources: [...record.metadataSources] } : {}),
       ...(record.sourceReferences ? { sourceReferences: record.sourceReferences.map((reference) => ({ ...reference })) } : {}),
       ...(record.fieldSources ? { fieldSources: Object.fromEntries(Object.entries(record.fieldSources).filter((entry): entry is [string, SourceReference] => Boolean(entry[1])).map(([field, reference]) => [field, { ...reference }])) as NonNullable<Study["fieldSources"]> } : {}),
