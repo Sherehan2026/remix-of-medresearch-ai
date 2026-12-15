@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyCrossrefWorkMetadata, interleaveStudiesBySource, mapEuropePmcRecord, normalizeCrossrefSearchResponse, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizePubMedSearchResponse, fetchPubMedStudies, searchStudies, studyIdentifierLabel, verifiedSourceRecordUrl, verifiedStudyFieldSourceUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, interleaveStudiesBySource, mapEuropePmcRecord, normalizeCrossrefSearchResponse, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizePubMedSearchResponse, fetchPubMedStudies, normalizePubMedEditorialMetadata, searchStudies, studyIdentifierLabel, verifiedSourceRecordUrl, verifiedStudyFieldSourceUrl, type Study } from "@/lib/pubmed";
 
 function study(id: string, source: NonNullable<Study["source"]>): Study {
   return {
@@ -7,6 +7,33 @@ function study(id: string, source: NonNullable<Study["source"]>): Study {
     volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [], source,
   };
 }
+
+describe("PubMed editorial relationship direction", () => {
+  it("marks the linked original article, not the notice record, for directional relations", () => {
+    const originalArticle = normalizePubMedEditorialMetadata([], [
+      { type: "RetractionIn", relatedPmid: "200" },
+      { type: "ErratumIn", relatedPmid: "201" },
+      { type: "ExpressionOfConcernIn", relatedPmid: "202" },
+    ]);
+    expect(originalArticle.editorialFlags).toEqual(
+      expect.arrayContaining(["retracted", "has_correction", "has_expression_of_concern"]),
+    );
+    expect(originalArticle.editorialFlags).not.toContain("retraction_notice");
+
+    const noticeRecords = normalizePubMedEditorialMetadata([], [
+      { type: "RetractionOf", relatedPmid: "123" },
+      { type: "ErratumFor", relatedPmid: "124" },
+      { type: "ExpressionOfConcernFor", relatedPmid: "125" },
+    ]);
+    expect(noticeRecords.editorialFlags).toEqual(
+      expect.arrayContaining(["retraction_notice", "correction_notice", "expression_of_concern_notice"]),
+    );
+    expect(noticeRecords.editorialFlags).not.toContain("retracted");
+    expect(noticeRecords.editorialFlags).not.toContain("has_correction");
+    expect(noticeRecords.editorialFlags).not.toContain("has_expression_of_concern");
+    expect(noticeRecords.editorialRelations.map((relation) => relation.relatedPmid)).toEqual(["123", "124", "125"]);
+  });
+});
 
 describe("PubMed EFetch editorial metadata parsing", () => {
   it("reads directional correction and retraction links from the returned PubmedData XML", async () => {
