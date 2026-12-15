@@ -123,7 +123,7 @@ describe("Saved References page", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Copy all/ }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(
-      "1. Citation: First study\\n2. [UNVERIFIED SOURCE RECORD — VERIFY ORIGINAL] Citation: Unresolved study\\n3. Citation: Third study",
+      "1. Citation: First study\n2. [UNVERIFIED SOURCE RECORD — VERIFY ORIGINAL] Citation: Unresolved study\n3. Citation: Third study",
     ));
   });
 
@@ -137,7 +137,7 @@ describe("Saved References page", () => {
     render(<SavedReferencesPage />);
 
     fireEvent.click(screen.getByRole("button", { name: /Copy all/ }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("1. Citation: First study\\n2. Citation: Second study"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("1. Citation: First study\n2. Citation: Second study"));
   });
 
   it("reports removal failures without silently hiding the saved reference", async () => {
