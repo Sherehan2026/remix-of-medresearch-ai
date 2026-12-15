@@ -151,7 +151,7 @@ describe("Saved References page", () => {
     expect(screen.getByText("Citation: Verified study")).toBeInTheDocument();
   });
 
-  it("starts RIS and BibTeX downloads with expected filenames and content types", () => {
+  it("exports RIS and BibTeX with expected filenames, MIME types, and UTF-8 BOM content", async () => {
     state.saved = [{ pmid: "123456", title: "Verified study" }];
     const createObjectURL = vi.fn().mockReturnValue("blob:test");
     Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
@@ -167,8 +167,13 @@ describe("Saved References page", () => {
 
     expect(createObjectURL).toHaveBeenCalledTimes(2);
     expect(clickedDownloads).toEqual(["medresearch-references.ris", "medresearch-references.bib"]);
-    expect(createObjectURL.mock.calls[0]?.[0]).toBeInstanceOf(Blob);
-    expect((createObjectURL.mock.calls[0]?.[0] as Blob).type).toContain("application/x-research-info-systems");
-    expect((createObjectURL.mock.calls[1]?.[0] as Blob).type).toContain("application/x-bibtex");
+    const risBlob = createObjectURL.mock.calls[0]?.[0] as Blob;
+    const bibtexBlob = createObjectURL.mock.calls[1]?.[0] as Blob;
+    expect(risBlob).toBeInstanceOf(Blob);
+    expect(bibtexBlob).toBeInstanceOf(Blob);
+    expect(risBlob.type).toContain("application/x-research-info-systems");
+    expect(bibtexBlob.type).toContain("application/x-bibtex");
+    await expect(risBlob.text()).resolves.toBe("\uFEFFRIS-CONTENT");
+    await expect(bibtexBlob.text()).resolves.toBe("\uFEFFBIB-CONTENT");
   });
 });
