@@ -520,11 +520,13 @@ function parsePubMedXml(xml: string): PubMedXmlNode {
   });
   parser.write(xml).close();
   if (parseError) throw new Error("PubMed returned malformed study details.");
+  const root = document.children[0];
   if (
     stack.length !== 1 ||
     document.children.length !== 1 ||
-    typeof document.children[0] === "string" ||
-    document.children[0].name !== "PubmedArticleSet"
+    !root ||
+    typeof root === "string" ||
+    root.name !== "PubmedArticleSet"
   ) {
     throw new Error("PubMed returned malformed study details.");
   }
