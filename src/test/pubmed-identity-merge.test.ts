@@ -896,18 +896,18 @@ describe("PubMed detail completeness", () => {
 
 describe("publication identity merging", () => {
   it("preserves and deduplicates editorial flags and directional links across merged records", () => {
-    const first = {
+    const first: Study = {
       ...record("123", "", "PubMed"),
       editorialStatusChecked: true,
-      editorialFlags: ["retracted"] as const,
-      editorialRelations: [{ type: "RetractionIn" as const, relatedPmid: "200", sourceText: "Retraction notice." }],
+      editorialFlags: ["retracted"],
+      editorialRelations: [{ type: "RetractionIn", relatedPmid: "200", sourceText: "Retraction notice." }],
     };
-    const second = {
+    const second: Study = {
       ...record("123", "", "PubMed"),
-      editorialFlags: ["has_correction"] as const,
+      editorialFlags: ["has_correction"],
       editorialRelations: [
-        { type: "RetractionIn" as const, relatedPmid: "200", sourceText: "Retraction notice." },
-        { type: "ErratumIn" as const, relatedPmid: "201", sourceText: "Correction notice." },
+        { type: "RetractionIn", relatedPmid: "200", sourceText: "Retraction notice." },
+        { type: "ErratumIn", relatedPmid: "201", sourceText: "Correction notice." },
       ],
     };
     const merged = mergeStudiesByIdentity([first, second]);
