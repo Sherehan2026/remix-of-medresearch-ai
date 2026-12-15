@@ -17,6 +17,25 @@ describe("PubMed editorial status eligibility", () => {
   it("allows only a checked record with no editorial flags", () => {
     expect(editorialStatusPoolingIssues([{ pmid: "123", editorialStatusChecked: true, editorialFlags: [] }])).toEqual([]);
   });
+  it("blocks risky editorial relations even when legacy records have no derived flags", () => {
+    const riskyRelations = [
+      "RetractionIn", "RetractionOf", "ErratumIn", "ErratumFor",
+      "ExpressionOfConcernIn", "ExpressionOfConcernFor",
+      "CorrectedandRepublishedIn", "CorrectedandRepublishedFrom",
+      "RetractedandRepublishedIn", "RetractedandRepublishedFrom",
+    ] as const;
+    for (const type of riskyRelations) {
+      expect(editorialStatusPoolingIssues([{
+        pmid: "123", editorialStatusChecked: true, editorialFlags: [], editorialRelations: [{ type }],
+      }])).toHaveLength(1);
+    }
+  });
+
+  it("allows non-risk editorial relations without a derived flag", () => {
+    expect(editorialStatusPoolingIssues([{
+      pmid: "123", editorialStatusChecked: true, editorialFlags: [], editorialRelations: [{ type: "CommentOn" }],
+    }])).toEqual([]);
+  });
 });
 
 describe("Verified inverse-variance pooling", () => {
