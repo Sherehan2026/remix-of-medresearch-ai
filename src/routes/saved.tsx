@@ -50,7 +50,7 @@ export function SavedReferencesPage() {
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const all = saved.map((s, i) => `${i + 1}. ${citationForCopy(s)}`).join("\\n");
+  const all = saved.map((s, i) => `${i + 1}. ${citationForCopy(s)}`).join("\n");
   return (
     <div>
       <PageHeader title="Saved References" sub="Synced to your MedResearch account. Citations use source metadata — verify before submission." />
