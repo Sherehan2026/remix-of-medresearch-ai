@@ -33,21 +33,24 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
   const [resultSignature, setResultSignature] = useState("");
   const [error, setError] = useState("");
   const [editorialVerification, setEditorialVerification] = useState<EditorialVerification | null>(null);
+  const studiesRef = useRef(studies);
+  studiesRef.current = studies;
   const selectionKey = studies.map((study) => study.pmid).sort().join("|");
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
-    const requestedIds = studies.map((study) => study.pmid).filter((id) => /^[1-9]\\d*$/.test(id));
+    const selectedStudies = studiesRef.current;
+    const requestedIds = selectedStudies.map((study) => study.pmid).filter((id) => /^[1-9]\\d*$/.test(id));
     setEditorialVerification({
       selectionKey,
       status: "loading",
-      studies: studies.map((study) => ({ ...study, editorialStatusChecked: false })),
+      studies: selectedStudies.map((study) => ({ ...study, editorialStatusChecked: false })),
     });
     if (!requestedIds.length) {
       setEditorialVerification({
         selectionKey,
         status: "complete",
-        studies: studies.map((study) => ({ ...study, editorialStatusChecked: false })),
+        studies: selectedStudies.map((study) => ({ ...study, editorialStatusChecked: false })),
       });
       return () => controller.abort();
     }
