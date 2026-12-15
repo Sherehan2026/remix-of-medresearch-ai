@@ -458,6 +458,29 @@ describe("Saved PubMed records", () => {
     expect(vancouver(restored)).not.toContain("2099");
   });
 
+  it("marks legacy and structured saved snapshots as requiring a fresh editorial-status check", () => {
+    const legacy = decodeStudy({
+      pmid: "123456", title: "Legacy saved reference", authors: "Smith AB", journal: "Journal",
+      publication_year: "2020", abstract: "Old abstract", notes: null,
+    });
+    expect(legacy.editorialStatusChecked).toBe(false);
+    const current = decodeStudy({
+      pmid: "123456", title: "Current saved reference", authors: "Smith AB", journal: "Journal",
+      publication_year: "2024", abstract: "Current abstract", url: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "123456", title: "Current saved reference", authors: ["Smith AB"],
+        journal: "Journal", journalFull: "Journal", year: "2024", volume: "", issue: "", pages: "", doi: "",
+        abstract: [{ label: "", text: "Current abstract" }], pubTypes: [], source: "PubMed",
+        editorialStatusChecked: true, editorialFlags: ["retracted"],
+        editorialRelations: [{ type: "RetractionIn", relatedPmid: "654321" }],
+        sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" }],
+      }),
+    });
+    expect(current.editorialStatusChecked).toBe(false);
+    expect(current.editorialFlags).toContain("retracted");
+    expect(current.editorialRelations).toEqual([{ type: "RetractionIn", relatedPmid: "654321" }]);
+  });
+
   it("preserves validated provider and abstract provenance in saved study JSON", () => {
     const sourceReferences = [
       { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
