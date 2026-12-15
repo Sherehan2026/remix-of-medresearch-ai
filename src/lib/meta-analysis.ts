@@ -214,12 +214,22 @@ export function canRefreshEditorialStatusFromPubMed(
   );
 }
 
-export function editorialStatusPoolingIssues(studies: readonly Pick<Study, "pmid" | "editorialStatusChecked" | "editorialFlags">[]): string[] {
+export function editorialStatusPoolingIssues(studies: readonly Pick<Study, "pmid" | "editorialStatusChecked" | "editorialFlags" | "editorialRelations">[]): string[] {
+  const reviewRequiredRelations = new Set([
+    "RetractionIn", "RetractionOf",
+    "ErratumIn", "ErratumFor",
+    "ExpressionOfConcernIn", "ExpressionOfConcernFor",
+    "CorrectedandRepublishedIn", "CorrectedandRepublishedFrom",
+    "RetractedandRepublishedIn", "RetractedandRepublishedFrom",
+  ]);
   return studies.flatMap((study) => {
     if (study.editorialStatusChecked !== true) {
       return [`Study ${study.pmid}: editorial status has not been verified against a current PubMed record; do not include it in numerical pooling.`];
     }
-    if (study.editorialFlags?.length) {
+    // Treat the directional source relations as an independent safety signal.
+    // This also protects legacy or partially normalized records whose relation
+    // list survived but whose derived editorialFlags are absent.
+    if (study.editorialFlags?.length || study.editorialRelations?.some((relation) => reviewRequiredRelations.has(relation.type))) {
       return [`Study ${study.pmid}: a PubMed editorial notice or linked correction/retraction concern requires review before numerical pooling.`];
     }
     return [];
