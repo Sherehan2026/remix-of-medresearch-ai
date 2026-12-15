@@ -26,6 +26,39 @@ describe("citation export", () => {
     expect(ris).toContain("ER  - ");
   });
 
+  it("maps only explicit recognized publication types to RIS and BibTeX item types", () => {
+    const cases: Array<{ type: string[]; ris: string; bib: string }> = [
+      { type: ["journal-article"], ris: "JOUR", bib: "@article{" },
+      { type: ["Review"], ris: "JOUR", bib: "@article{" },
+      { type: ["book"], ris: "BOOK", bib: "@book{" },
+      { type: ["book-chapter"], ris: "CHAP", bib: "@incollection{" },
+      { type: ["proceedings-article"], ris: "CPAPER", bib: "@inproceedings{" },
+      { type: ["report"], ris: "RPRT", bib: "@techreport{" },
+      { type: ["thesis"], ris: "THES", bib: "@misc{" },
+      { type: ["dataset"], ris: "DATA", bib: "@misc{" },
+      { type: ["preprint"], ris: "UNPB", bib: "@unpublished{" },
+    ];
+    for (const item of cases) {
+      const record = { ...study, pubTypes: item.type };
+      expect(toRis([record])).toContain(`TY  - ${item.ris}`);
+      expect(toBibTeX([record])).toContain(item.bib);
+    }
+  });
+
+  it("uses generic export types for absent, unknown, or conflicting publication type metadata", () => {
+    for (const record of [
+      { ...study, pubTypes: [] },
+      { ...study, pubTypes: ["provider-specific-unrecognized-type"] },
+      { ...study, pubTypes: ["book", "journal-article"] },
+      { ...study, pubTypes: ["book"], metadataConflicts: ["pubTypes"] as Study["metadataConflicts"] },
+    ]) {
+      expect(toRis([record])).toContain("TY  - GEN");
+      expect(toRis([record])).not.toContain("TY  - JOUR");
+      expect(toBibTeX([record])).toContain("@misc{");
+      expect(toBibTeX([record])).not.toContain("@article{");
+    }
+  });
+
   it("preserves family/given-name boundaries for PubMed, Europe PMC and Crossref authors", () => {
     const initials = toBibTeX([{ ...study, authors: ["Smith AB", "van der Waals J"] }]);
     expect(initials).toContain("author = {Smith, AB and van der Waals, J}");
