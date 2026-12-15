@@ -324,6 +324,22 @@ describe("Verified inverse-variance pooling", () => {
     expect(findImportConflicts({ "123": emptyVerifiedRow("123") }, [row("123", { outcome: "Imported outcome" })])).toEqual([]);
   });
 
+  it("collapses multiple empty canonical aliases when importing one publication", () => {
+    const existing = {
+      "doi-label": emptyVerifiedRow("DOI:10.1000/example"),
+      "doi-url": emptyVerifiedRow("https://doi.org/10.1000/Example"),
+    };
+    const prepared = prepareImportedRecords(existing, [
+      row("doi:10.1000/example", { outcome: "Imported outcome" }),
+    ]);
+    expect(prepared.ok).toBe(true);
+    if (prepared.ok) {
+      expect(Object.keys(prepared.records)).toEqual(["doi-label"]);
+      expect(Object.values(prepared.records)).toHaveLength(1);
+      expect(prepared.records["doi-label"]?.outcome).toBe("Imported outcome");
+    }
+  });
+
   it("does not miss non-empty legacy aliases after an empty canonical match", () => {
     const existing = {
       "DOI:10.1000/example": emptyVerifiedRow("DOI:10.1000/example"),
