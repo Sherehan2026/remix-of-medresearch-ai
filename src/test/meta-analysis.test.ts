@@ -359,6 +359,21 @@ describe("Verified inverse-variance pooling", () => {
     )).toEqual(["doi:10.1000/example"]);
   });
 
+  it("normalizes bare PMC identifiers to the same identity as PMCID labels", () => {
+    const bare = row("PMC123456", {});
+    const labeled = row("PMCID:PMC123456", {});
+    const lowerBare = row("pmc123456", {});
+    for (const rows of [[bare, labeled], [bare, lowerBare]]) {
+      expect(importSchema.safeParse({ version: 1, rows }).success).toBe(false);
+      expect(draftSchema.safeParse({ version: 1, rows }).success).toBe(false);
+      expect(poolingIssues(rows, "estimate", "MD", true)).toContain("Include 2–4 distinct selected studies.");
+    }
+    expect(findImportConflicts(
+      { "PMC123456": row("PMC123456", { outcome: "Existing data" }) },
+      [row("PMCID:PMC123456", { outcome: "Incoming data" })],
+    )).toEqual(["PMCID:PMC123456"]);
+  });
+
   it("treats DOI resolver URLs as the same publication identity as DOI labels", () => {
     const doiRows = [row("DOI:10.1000/Example", {}), row("https://doi.org/10.1000/example", {})];
     const dxRows = [row("doi:10.1000/example", {}), row("https://dx.doi.org/10.1000/Example", {})];
