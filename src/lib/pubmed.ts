@@ -46,7 +46,7 @@ export function normalizePubMedEditorialMetadata(
   ]);
   const normalizedTypes = publicationTypes.map((value) => value.trim().toLocaleLowerCase());
   if (normalizedTypes.includes("retracted publication")) flags.add("retracted");
-  if (normalizedTypes.includes("retraction notice")) flags.add("retraction_notice");
+  if (normalizedTypes.includes("retraction notice") || normalizedTypes.includes("retraction of publication")) flags.add("retraction_notice");
   if (normalizedTypes.includes("published erratum")) flags.add("correction_notice");
   if (normalizedTypes.includes("expression of concern")) flags.add("expression_of_concern_notice");
   const editorialRelations: PubMedEditorialRelation[] = [];
