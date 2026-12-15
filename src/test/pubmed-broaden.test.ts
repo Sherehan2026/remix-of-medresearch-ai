@@ -7,6 +7,9 @@ describe("broaderQueries", () => {
     expect(broaderQueries("diabetes NOT pregnancy[tiab]")).toEqual([]);
     expect(broaderQueries("asthma[tiab]")).toEqual([]);
     expect(broaderQueries("heart* failure")).toEqual([]);
+    expect(broaderQueries("gene:therapy")).toEqual([]);
+    expect(broaderQueries("C++ therapy")).toEqual([]);
+    expect(broaderQueries("HIV-1 infection")).toEqual(["HIV-1[tiab] OR infection[tiab]"]);
   });
   it("still broadens uncomplicated free-text queries", () => {
     const q = broaderQueries("metformin colorectal neoplasm");
