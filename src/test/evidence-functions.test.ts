@@ -56,7 +56,7 @@ const makeSource = (pmid: string, title: string, doi: string): Study => ({
   pmid, title, authors: [], journal: "J Test", journalFull: "Journal of Testing",
   year: "2024", volume: "", issue: "", pages: "", doi,
   abstract: [{ label: "BACKGROUND", text: "Background text." }, { label: "METHODS", text: "Methods text." }],
-  pubTypes: ["Clinical Trial"], source: "PubMed",
+  pubTypes: ["Clinical Trial"], source: "PubMed", editorialStatusChecked: true,
   sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` }],
   abstractSource: { provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` },
 });
