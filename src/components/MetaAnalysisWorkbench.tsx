@@ -4,7 +4,7 @@ import { Calculator, Download, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { ForestPlot } from "./ForestPlot";
-import { getStudyBibliographicValue, studyIdentifierLabel, type Study } from "@/lib/pubmed";
+import { fetchPubMedStudies, getStudyBibliographicValue, studyIdentifierLabel, type Study } from "@/lib/pubmed";
 import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, editorialStatusPoolingIssues, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, isRelevantDraftStorageEvent, isDraftRowCountSupported, MAX_IMPORT_FILE_BYTES, findImportConflicts, prepareImportedRecords, mergeImportedDraftRows, recordsFromDraftRows, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
 
 const numericLabels: Record<NumericField, string> = { nTreatment: "Intervention N", nControl: "Comparator N", eventsTreatment: "Intervention events", eventsControl: "Comparator events", meanTreatment: "Intervention mean", meanControl: "Comparator mean", sdTreatment: "Intervention SD", sdControl: "Comparator SD", estimate: "Effect estimate", se: "Effect SE", lower: "95% CI lower", upper: "95% CI upper" };
@@ -12,9 +12,10 @@ const contextFields = { outcome: "Outcome name", definition: "Outcome definition
 const numericLabel = (key: NumericField, measure: EffectMeasure) =>
   key === "se" && (measure === "RR" || measure === "OR") ? "Effect SE (log ratio scale)" : numericLabels[key];
 type Step = "data" | "eligibility" | "results";
+type EditorialVerification = { selectionKey: string; status: "loading" | "complete" | "error"; studies: Study[] };
 const storageKey = "medresearch.extraction.v1";
 
-export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Study[]; step: Step; onStep: (step: Step) => void }) {
+export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }: { studies: Study[]; step: Step; onStep: (step: Step) => void; active?: boolean }) {
   const [records, setRecords] = useState<Record<string, VerifiedRow>>({});
   const recordsRef = useRef<Record<string, VerifiedRow>>({});
   const [hydrated, setHydrated] = useState(false);
@@ -31,6 +32,55 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   const [result, setResult] = useState<MetaResult | null>(null);
   const [resultSignature, setResultSignature] = useState("");
   const [error, setError] = useState("");
+  const [editorialVerification, setEditorialVerification] = useState<EditorialVerification | null>(null);
+  const selectionKey = studies.map((study) => study.pmid).sort().join("|");
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    const requestedIds = studies.map((study) => study.pmid).filter((id) => /^[1-9]\\d*$/.test(id));
+    setEditorialVerification({
+      selectionKey,
+      status: "loading",
+      studies: studies.map((study) => ({ ...study, editorialStatusChecked: false })),
+    });
+    if (!requestedIds.length) {
+      setEditorialVerification({
+        selectionKey,
+        status: "complete",
+        studies: studies.map((study) => ({ ...study, editorialStatusChecked: false })),
+      });
+      return () => controller.abort();
+    }
+    fetchPubMedStudies(requestedIds, controller.signal).then((currentRecords) => {
+      if (controller.signal.aborted) return;
+      const byPmid = new Map(currentRecords.map((study) => [study.pmid, study]));
+      const refreshedStudies = studies.map((study) => {
+        const current = byPmid.get(study.pmid);
+        if (!current || current.editorialStatusChecked !== true) {
+          return { ...study, editorialStatusChecked: false };
+        }
+        // Only the freshly fetched PubMed record can establish current status.
+        return {
+          ...study,
+          editorialStatusChecked: true,
+          editorialFlags: current.editorialFlags ?? [],
+          editorialRelations: current.editorialRelations ?? [],
+        };
+      });
+      setEditorialVerification({ selectionKey, status: "complete", studies: refreshedStudies });
+    }).catch(() => {
+      if (controller.signal.aborted) return;
+      setEditorialVerification({
+        selectionKey,
+        status: "error",
+        studies: studies.map((study) => ({ ...study, editorialStatusChecked: false })),
+      });
+    });
+    return () => controller.abort();
+  }, [active, selectionKey]);
+  const editorialStudies = editorialVerification?.selectionKey === selectionKey
+    ? editorialVerification.studies
+    : studies.map((study) => ({ ...study, editorialStatusChecked: false }));
   const fileInput = useRef<HTMLInputElement | null>(null);
   const rows = studies.map((s) => records[s.pmid] ?? emptyVerifiedRow(s.pmid));
   const allDraftRows = mergeDraftRows(records, rows);
@@ -258,7 +308,13 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
   const visibleNumbers: NumericField[] = mode === "binary" ? ["nTreatment", "eventsTreatment", "nControl", "eventsControl"] : mode === "continuous" ? ["nTreatment", "meanTreatment", "sdTreatment", "nControl", "meanControl", "sdControl"] : ["nTreatment", "nControl", "estimate", "se", "lower", "upper"];
   const issues = [
     ...poolingIssues(rows, mode, measure, justification.trim().length >= 10),
-    ...editorialStatusPoolingIssues(studies),
+    ...editorialStatusPoolingIssues(editorialStudies),
+    ...(active && editorialVerification?.selectionKey === selectionKey && editorialVerification.status === "loading"
+      ? ["Checking current PubMed editorial status; numerical pooling remains blocked until verification finishes."]
+      : []),
+    ...(active && editorialVerification?.selectionKey === selectionKey && editorialVerification.status === "error"
+      ? ["Could not verify current PubMed editorial status. Retry by leaving and reopening the evidence-data step; numerical pooling remains blocked."]
+      : []),
   ];
   const setDataMode = (next: DataMode) => {
     const nextMeasure = next === "continuous" ? "MD" : "RR";
