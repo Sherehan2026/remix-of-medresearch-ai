@@ -510,7 +510,10 @@ function parsePubMedXml(xml: string): PubMedXmlNode {
     stack[stack.length - 1]!.children.push(node);
     stack.push(node);
   });
-  parser.on("text", (value) => { stack[stack.length - 1]!.children.push(value); });
+  parser.on("text", (value) => {
+    // XML permits formatting whitespace outside the single document element.
+    if (stack.length > 1) stack[stack.length - 1]!.children.push(value);
+  });
   parser.on("cdata", (value) => { stack[stack.length - 1]!.children.push(value); });
   parser.on("closetag", () => {
     if (stack.length > 1) stack.pop();
