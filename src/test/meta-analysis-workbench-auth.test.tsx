@@ -537,9 +537,9 @@ describe("Meta-analysis extraction account isolation", () => {
     const unloadWhileRecoveryPending = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(unloadWhileRecoveryPending);
     expect(unloadWhileRecoveryPending.defaultPrevented).toBe(true);
-    const blockerConfig = vi.mocked(useBlocker).mock.calls.at(-1)?.[0] as unknown as { shouldBlockFn: () => boolean };
+    const pendingBlockerConfig = vi.mocked(useBlocker).mock.calls.at(-1)?.[0] as unknown as { shouldBlockFn: () => boolean };
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
-    expect(blockerConfig.shouldBlockFn()).toBe(true);
+    expect(pendingBlockerConfig.shouldBlockFn()).toBe(true);
     expect(confirmSpy).toHaveBeenCalledWith("A protected outgoing account draft has not been exported. Leave this page and discard the in-memory recovery copy?");
     confirmSpy.mockRestore();
 
@@ -551,7 +551,8 @@ describe("Meta-analysis extraction account isolation", () => {
     const unloadAfterConfirmation = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(unloadAfterConfirmation);
     expect(unloadAfterConfirmation.defaultPrevented).toBe(false);
-    expect(blockerConfig.shouldBlockFn()).toBe(false);
+    const clearedBlockerConfig = vi.mocked(useBlocker).mock.calls.at(-1)?.[0] as unknown as { shouldBlockFn: () => boolean };
+    expect(clearedBlockerConfig.shouldBlockFn()).toBe(false);
     expect(confirmSavedSpy).toHaveBeenCalledTimes(2);
     confirmSavedSpy.mockRestore();
     expect(screen.getByLabelText("Outcome name — 123456")).not.toHaveValue("Protected outgoing draft");
