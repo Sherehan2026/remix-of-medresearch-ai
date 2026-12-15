@@ -11,6 +11,7 @@ export function isCurrentEvidenceRequest(requestSignature: string, currentSignat
 }
 
 export function hasOnlyPubMedEvidenceIdentifiers(studies: Pick<Study, "pmid" | "sourceReferences" | "identityStatus">[]): boolean {
+  if (studies.length < 2 || studies.length > 4) return false;
   return studies.every((study) => study.identityStatus !== "unresolved"
     && /^[1-9]\d*$/.test(study.pmid)
     && (study.sourceReferences ?? []).some((reference) =>
