@@ -72,7 +72,7 @@ function Compare() {
           {chosen.length === 4 && <p className="mt-2 text-xs text-muted-foreground">Four selected. Deselect one to include another study.</p>}
           <nav className="mt-6 flex flex-wrap gap-2 border-b pb-3" aria-label="Evidence workflow">{([["characteristics", "2. Characteristics"], ["data", "3. Evidence data"], ["eligibility", "4. Eligibility"], ["results", "5. Results"]] as const).map(([key, label]) => <Button key={key} variant={step === key ? "default" : "outline"} aria-pressed={step === key} onClick={() => setStep(key)}>{label}</Button>)}</nav>
           <div hidden={step !== "characteristics"}><EvidenceAnalysis studies={chosen} onAnalysis={setAnalysis} /><StudyComparison studies={chosen} analysis={analysis} /></div>
-          <div hidden={step === "characteristics"}><MetaAnalysisWorkbench studies={chosen} step={step === "characteristics" ? "data" : step} onStep={setStep} /></div>
+          <div hidden={step === "characteristics"}><MetaAnalysisWorkbench studies={chosen} step={step === "characteristics" ? "data" : step} onStep={setStep} active={step !== "characteristics"} /></div>
         </>
       )}
     </div>
