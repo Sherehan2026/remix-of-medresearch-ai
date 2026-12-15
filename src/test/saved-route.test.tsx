@@ -173,13 +173,24 @@ describe("Saved References page", () => {
     expect(bibtexBlob).toBeInstanceOf(Blob);
     expect(risBlob.type).toContain("application/x-research-info-systems");
     expect(bibtexBlob.type).toContain("application/x-bibtex");
-    const expectUtf8BomContent = async (blob: Blob, expectedContent: string) => {
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      // FileReader.readAsText / TextDecoder may consume the UTF-8 BOM while
-      // decoding. Inspect raw bytes so this verifies the downloaded file.
-      expect(Array.from(bytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
-      expect(new TextDecoder().decode(bytes.slice(3))).toBe(expectedContent);
-    };
+    const expectUtf8BomContent = (blob: Blob, expectedContent: string) =>
+      new Promise<void>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(reader.error);
+        reader.onload = () => {
+          const result = reader.result;
+          if (!(result instanceof ArrayBuffer)) {
+            reject(new Error("Could not read exported file bytes"));
+            return;
+          }
+          const bytes = new Uint8Array(result);
+          // Inspect raw bytes because text decoding may consume the UTF-8 BOM.
+          expect(Array.from(bytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+          expect(new TextDecoder().decode(bytes.slice(3))).toBe(expectedContent);
+          resolve();
+        };
+        reader.readAsArrayBuffer(blob);
+      });
     await expectUtf8BomContent(risBlob, "RIS-CONTENT");
     await expectUtf8BomContent(bibtexBlob, "BIB-CONTENT");
   });
