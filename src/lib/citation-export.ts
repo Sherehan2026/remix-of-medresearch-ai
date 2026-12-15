@@ -27,9 +27,54 @@ function exportAuthor(value: string): string {
   return initials ? `${initials[1]}, ${initials[2]}` : author;
 }
 
+type ExportPublicationType = { ris: string; bibtex: string };
+
+/**
+ * Map only explicit, recognized provider publication types to bibliographic
+ * item types. Missing, unknown, or conflicting types remain generic rather
+ * than being guessed as journal articles.
+ */
+function exportPublicationType(study: Study): ExportPublicationType {
+  if (hasMetadataConflict(study, "pubTypes")) return { ris: "GEN", bibtex: "misc" };
+
+  const categories = new Set<string>();
+  for (const raw of study.pubTypes) {
+    const type = clean(raw).toLowerCase().replace(/[_\\s]+/g, "-");
+    if (!type) continue;
+    if ([
+      "journal-article", "article", "review", "systematic-review", "meta-analysis",
+      "randomized-controlled-trial", "clinical-trial", "controlled-clinical-trial",
+      "editorial", "letter", "comment", "case-report", "case-reports",
+      "observational-study", "published-erratum", "correction", "retraction-of-publication",
+      "expression-of-concern",
+    ].includes(type)) categories.add("article");
+    else if (["book", "monograph", "edited-book", "reference-book"].includes(type)) categories.add("book");
+    else if (["book-chapter", "chapter", "reference-entry"].includes(type)) categories.add("chapter");
+    else if (["proceedings-article", "conference-paper", "conference-proceeding"].includes(type)) categories.add("conference");
+    else if (["dataset", "data-set"].includes(type)) categories.add("dataset");
+    else if (["preprint", "posted-content", "working-paper", "unpublished"].includes(type)) categories.add("unpublished");
+    else if (["report", "technical-report"].includes(type)) categories.add("report");
+    else if (["thesis", "dissertation"].includes(type)) categories.add("thesis");
+  }
+
+  if (categories.size !== 1) return { ris: "GEN", bibtex: "misc" };
+  switch ([...categories][0]) {
+    case "article": return { ris: "JOUR", bibtex: "article" };
+    case "book": return { ris: "BOOK", bibtex: "book" };
+    case "chapter": return { ris: "CHAP", bibtex: "incollection" };
+    case "conference": return { ris: "CPAPER", bibtex: "inproceedings" };
+    case "dataset": return { ris: "DATA", bibtex: "misc" };
+    case "unpublished": return { ris: "UNPB", bibtex: "unpublished" };
+    case "report": return { ris: "RPRT", bibtex: "techreport" };
+    case "thesis": return { ris: "THES", bibtex: "misc" };
+    default: return { ris: "GEN", bibtex: "misc" };
+  }
+}
+
 export function toRis(studies: Study[]): string {
   return studies.map((study) => {
-    const lines = ["TY  - JOUR"];
+    const publicationType = exportPublicationType(study);
+    const lines = [`TY  - ${publicationType.ris}`];
     if (!hasMetadataConflict(study, "authors")) {
       for (const author of study.authors) if (clean(author)) lines.push(`AU  - ${risValue(exportAuthor(author))}`);
     }
@@ -99,6 +144,7 @@ function bibtexKey(study: Study, index: number): string {
 
 export function toBibTeX(studies: Study[]): string {
   return studies.map((study, index) => {
+    const publicationType = exportPublicationType(study);
     const fields: Array<[string, string]> = [];
     if (study.title && !hasMetadataConflict(study, "title")) fields.push(["title", study.title]);
     if (study.authors.length && !hasMetadataConflict(study, "authors")) fields.push(["author", study.authors.map(exportAuthor).join(" and ")]);
