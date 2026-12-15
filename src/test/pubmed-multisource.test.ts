@@ -213,6 +213,45 @@ describe("supplementary provider query preservation", () => {
     vi.unstubAllGlobals();
   });
 
+  it("does not issue a broadened PubMed retry for a Boolean exclusion query", async () => {
+    const query = "diabetes NOT pregnancy[tiab]";
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = new URL(String(input));
+      if (url.hostname === "eutils.ncbi.nlm.nih.gov") {
+        return Promise.resolve(new Response(JSON.stringify({
+          esearchresult: { idlist: [], count: "0" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.hostname === "www.ebi.ac.uk") {
+        return Promise.resolve(new Response(JSON.stringify({
+          resultList: { result: [] }, hitCount: 0,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.hostname === "api.openalex.org") {
+        return Promise.resolve(new Response(JSON.stringify({
+          results: [], meta: { count: 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.hostname === "api.crossref.org") {
+        return Promise.resolve(new Response(JSON.stringify({
+          message: { items: [], "total-results": 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      throw new Error("Unexpected provider URL: " + url.toString());
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await searchStudies(query, 0, 10);
+    const pubmedSearches = fetchMock.mock.calls.filter(([input]) =>
+      new URL(String(input)).hostname === "eutils.ncbi.nlm.nih.gov"
+    );
+
+    expect(pubmedSearches).toHaveLength(1);
+    expect(new URL(String(pubmedSearches[0]?.[0])).searchParams.get("term")).toBe(query);
+    expect(result.usedTerm).toBe(query);
+    expect(result.broadened).toBe(false);
+  });
+
   it("does not strip NOT or PubMed field tags before sending the query to other providers", async () => {
     const fetchMock = vi.fn<typeof fetch>((input) => {
       const url = new URL(String(input));
