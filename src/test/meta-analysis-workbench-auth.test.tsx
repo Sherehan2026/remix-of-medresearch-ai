@@ -420,16 +420,16 @@ describe("Meta-analysis extraction account isolation", () => {
       pmid: String(100000 + index),
       title: `Study ${index + 1}`,
     }));
-    render(<MetaAnalysisWorkbench studies={manyStudies} step="data" onStep={vi.fn()} />);
+    const view = render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText("Outcome name — 123456"), { target: { value: "Oversized protected draft" } });
+    // Grow the draft after editing, then switch to a non-table step so this
+    // regression tests the 1000-row storage boundary without mounting 1001
+    // complete extraction forms in the test DOM.
+    view.rerender(<MetaAnalysisWorkbench studies={manyStudies} step="results" onStep={vi.fn()} />);
+    act(() => authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } }));
 
-    fireEvent.change(await screen.findByLabelText("Outcome name — 100000"), { target: { value: "Oversized protected draft" } });
-    act(() => {
-      authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } });
-    });
-
-    await waitFor(() => expect(screen.getByLabelText("Outcome name — 100000")).toHaveValue(""));
-    expect(screen.getByRole("alert").textContent).toContain("could not be stored in browser recovery");
-    expect(screen.getByRole("button", { name: "Export protected recovery 1" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
+    expect(screen.getAllByRole("alert").some((alert) => alert.textContent?.includes("could not be stored in browser recovery"))).toBe(true);
     expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).toBeNull();
     expect(localStorage.getItem("medresearch.extraction.v1.account-b")).toBeNull();
   });
@@ -443,7 +443,7 @@ describe("Meta-analysis extraction account isolation", () => {
       return originalSetItem.call(this, key, value);
     });
     act(() => authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Export protected recovery 1" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument());
 
     const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:protected-recovery");
     const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
@@ -492,7 +492,7 @@ describe("Meta-analysis extraction account isolation", () => {
 
     vi.spyOn(URL, "createObjectURL").mockImplementation(() => { throw new Error("Object URL unavailable"); });
     fireEvent.click(downloadButton);
-    expect(screen.getByRole("alert").textContent).toContain("recovery copy is still preserved");
+    expect(screen.getAllByRole("alert").some((alert) => alert.textContent?.includes("recovery copy is still preserved"))).toBe(true);
     expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
 
     vi.mocked(URL.createObjectURL).mockReturnValue("blob:protected-recovery-retry");
@@ -523,7 +523,7 @@ describe("Meta-analysis extraction account isolation", () => {
     });
 
     await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue(""));
-    expect(screen.getByRole("alert").textContent).toContain("could not be stored in browser recovery");
+    expect(screen.getAllByRole("alert").some((alert) => alert.textContent?.includes("could not be stored in browser recovery"))).toBe(true);
     const downloadRecovery = screen.getByRole("button", { name: "Download protected recovery 1" });
     expect(downloadRecovery).toBeInTheDocument();
     const confirmSaved = screen.getByRole("button", { name: "Confirm recovery file saved 1" });
@@ -531,10 +531,9 @@ describe("Meta-analysis extraction account isolation", () => {
     fireEvent.click(confirmSaved);
     expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
     expect(confirmSavedSpy).toHaveBeenCalledWith("Only confirm after you have located and safely saved the protected recovery file. Remove this in-memory recovery copy?");
-    confirmSavedSpy.mockReturnValue(true);
-    fireEvent.click(confirmSaved);
-    expect(screen.queryByRole("button", { name: "Download protected recovery 1" })).not.toBeInTheDocument();
-    confirmSavedSpy.mockRestore();
+
+    // While the recovery copy is pending, both browser unload and router
+    // navigation must be blocked unless the user explicitly confirms discard.
     const unloadWhileRecoveryPending = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(unloadWhileRecoveryPending);
     expect(unloadWhileRecoveryPending.defaultPrevented).toBe(true);
@@ -543,6 +542,18 @@ describe("Meta-analysis extraction account isolation", () => {
     expect(blockerConfig.shouldBlockFn()).toBe(true);
     expect(confirmSpy).toHaveBeenCalledWith("A protected outgoing account draft has not been exported. Leave this page and discard the in-memory recovery copy?");
     confirmSpy.mockRestore();
+
+    // Once the user confirms the recovery file was saved, the pending copy is
+    // removed and must no longer trigger a false unload/navigation warning.
+    confirmSavedSpy.mockReturnValue(true);
+    fireEvent.click(confirmSaved);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Download protected recovery 1" })).not.toBeInTheDocument());
+    const unloadAfterConfirmation = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unloadAfterConfirmation);
+    expect(unloadAfterConfirmation.defaultPrevented).toBe(false);
+    expect(blockerConfig.shouldBlockFn()).toBe(false);
+    expect(confirmSavedSpy).toHaveBeenCalledTimes(2);
+    confirmSavedSpy.mockRestore();
     expect(screen.getByLabelText("Outcome name — 123456")).not.toHaveValue("Protected outgoing draft");
     expect(localStorage.getItem("medresearch.extraction.v1.account-b")).toBeNull();
 
