@@ -134,6 +134,33 @@ describe("Meta-analysis current PubMed editorial verification", () => {
     expect(screen.getByRole("button", { name: "Run meta-analysis" })).toBeDisabled();
   });
 
+  it("does not apply PubMed editorial status when the selected title differs from the fetched record", async () => {
+    vi.mocked(fetchPubMedStudies).mockResolvedValue([{
+      ...study,
+      title: "A different publication",
+      editorialStatusChecked: true,
+      editorialFlags: [],
+      editorialRelations: [],
+    }]);
+    render(<MetaAnalysisWorkbench studies={[study]} step="eligibility" active onStep={vi.fn()} />);
+    await waitFor(() => expect(fetchPubMedStudies).toHaveBeenCalledWith(["123456"], expect.any(AbortSignal)));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("editorial status has not been verified against a current PubMed record"));
+    expect(screen.getByRole("button", { name: "Run meta-analysis" })).toBeDisabled();
+  });
+
+  it("does not apply PubMed editorial status to an unresolved publication identity", async () => {
+    vi.mocked(fetchPubMedStudies).mockResolvedValue([{
+      ...study,
+      editorialStatusChecked: true,
+      editorialFlags: [],
+      editorialRelations: [],
+    }]);
+    render(<MetaAnalysisWorkbench studies={[{ ...study, identityStatus: "unresolved" }]} step="eligibility" active onStep={vi.fn()} />);
+    await waitFor(() => expect(fetchPubMedStudies).toHaveBeenCalledWith(["123456"], expect.any(AbortSignal)));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("editorial status has not been verified against a current PubMed record"));
+    expect(screen.getByRole("button", { name: "Run meta-analysis" })).toBeDisabled();
+  });
+
   it("fails closed when PubMed cannot be reached", async () => {
     vi.mocked(fetchPubMedStudies).mockRejectedValue(new Error("network unavailable"));
     render(<MetaAnalysisWorkbench studies={[study]} step="eligibility" active onStep={vi.fn()} />);
