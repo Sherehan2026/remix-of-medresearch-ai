@@ -267,6 +267,14 @@ export function verifiedStudyPrimarySourceUrl(study: Study | undefined): string 
   return verifiedStudyDoiUrl(study) || abstractSourceUrl;
 }
 
+/** Return only bibliographic values that have no recorded cross-source conflict. */
+export function getStudyBibliographicValue(study: Study, field: StudyField): string {
+  if ((study.metadataConflicts ?? []).includes(field)) return "";
+  if (field === "authors") return study.authors.join(", ");
+  if (field === "pubTypes") return study.pubTypes.join(", ");
+  return study[field];
+}
+
 export function studyIdentifierLabel(study: Study): string {
   if (study.identityStatus === "unresolved") return `Unresolved source ID: ${study.pmid}`;
   return /^[1-9]\d*$/.test(study.pmid) ? `PMID ${study.pmid}` : study.pmid;
