@@ -458,6 +458,31 @@ describe("Saved PubMed records", () => {
     expect(vancouver(restored)).not.toContain("2099");
   });
 
+  it("preserves corrected and retracted republication review flags in saved snapshots", () => {
+    const decoded = decodeStudy({
+      pmid: "123456",
+      study: {
+        pmid: "123456",
+        title: "Republished study",
+        authors: [],
+        journal: "Journal",
+        year: "2024",
+        abstract: [],
+        pubTypes: [],
+        source: "PubMed",
+        sourceUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+        editorialStatusChecked: true,
+        editorialFlags: ["republished_version_requires_review"],
+        editorialRelations: [{ type: "RetractedandRepublishedIn", relatedPmid: "654321" }],
+      },
+    });
+    expect(decoded.editorialStatusChecked).toBe(false);
+    expect(decoded.editorialFlags).toContain("republished_version_requires_review");
+    expect(decoded.editorialRelations).toEqual([
+      { type: "RetractedandRepublishedIn", relatedPmid: "654321" },
+    ]);
+  });
+
   it("marks legacy and structured saved snapshots as requiring a fresh editorial-status check", () => {
     const legacy = decodeStudy({
       pmid: "123456", title: "Legacy saved reference", authors: "Smith AB", journal: "Journal",
