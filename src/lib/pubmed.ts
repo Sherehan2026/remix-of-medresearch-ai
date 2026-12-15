@@ -84,6 +84,7 @@ export type Study = {
   abstract: { label: string; text: string }[];
   pubTypes: string[];
   /** PubMed editorial notices and directional correction/retraction relationships. */
+  editorialStatusChecked?: boolean;
   editorialFlags?: PubMedEditorialFlag[];
   editorialRelations?: PubMedEditorialRelation[];
   source?: "PubMed" | "Europe PMC" | "OpenAlex" | "Crossref";
@@ -516,6 +517,7 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
       sourceText: txt(entry, "RefSource"),
     }));
     const editorialMetadata = normalizePubMedEditorialMetadata(pubTypes, editorialRelations);
+    const editorialStatusChecked = Boolean(a.querySelector("PubmedData"));
     const abstract = Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((e) => ({ label: e.getAttribute("Label") ?? "", text: e.textContent?.trim() ?? "" }));
     const sourceReferences: SourceReference[] = [
       { provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` },
@@ -524,7 +526,7 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
     const fieldSources = buildPopulatedFieldSources(sourceReferences, "PubMed", { title, authors, journal, journalFull, year, volume, issue, pages, doi, pubTypes });
     return {
       pmid, title, authors, journal, journalFull, year, volume, issue, pages, doi,
-      abstract, pubTypes, ...editorialMetadata,
+      abstract, pubTypes, editorialStatusChecked, ...editorialMetadata,
       source: "PubMed" as const, sourceUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, metadataSources: ["PubMed"],
       sourceReferences, fieldSources,
       ...(Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).some((e) => Boolean(e.textContent?.trim()))
@@ -1405,6 +1407,7 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
     target.abstract = incoming.abstract.map((part) => ({ ...part }));
     delete target.abstractSource;
   }
+  target.editorialStatusChecked = target.editorialStatusChecked === true || incoming.editorialStatusChecked === true;
   target.editorialFlags = [...new Set([...(target.editorialFlags ?? []), ...(incoming.editorialFlags ?? [])])];
   const relationKeys = new Set((target.editorialRelations ?? []).map((relation) => JSON.stringify(relation)));
   target.editorialRelations = [
@@ -1578,6 +1581,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       authors: [...record.authors],
       abstract: [...record.abstract],
       pubTypes: [...record.pubTypes],
+      ...(record.editorialStatusChecked === true ? { editorialStatusChecked: true } : {}),
       ...(record.editorialFlags ? { editorialFlags: [...record.editorialFlags] } : {}),
       ...(record.editorialRelations ? { editorialRelations: record.editorialRelations.map((relation) => ({ ...relation })) } : {}),
       ...(record.metadataSources ? { metadataSources: [...record.metadataSources] } : {}),
