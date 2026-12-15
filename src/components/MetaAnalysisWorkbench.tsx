@@ -126,27 +126,36 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     const applyAccount = async (userId: string | null) => {
       const previousKey = activeStorageKey.current;
       const currentDraft = currentDraftRef.current;
-      if (previousKey && currentDraft.dirty && isDraftRowCountSupported(currentDraft.rows.length)) {
-        try {
-          const recoveryKey = previousKey + ".recovery";
-          // Preserve the first unreviewed recovery copy; never replace it with a
-          // later draft that could silently erase the only recoverable version.
-          if (localStorage.getItem(recoveryKey) === null) {
-            const currentValue = localStorage.getItem(previousKey);
-            const recovery = JSON.stringify({
-            version: 1,
-            baseSnapshot: currentValue,
-            draft: { version: 1, analysis: currentDraft.analysis, rows: currentDraft.rows },
-          });
-            localStorage.setItem(recoveryKey, recovery);
-          }
-        } catch {
-          // Browser storage can be unavailable or full. Preserve the outgoing draft
-          // in an isolated export queue; never expose it as the newly active account's data.
+      if (previousKey && currentDraft.dirty) {
+        const queueProtectedRecovery = () => {
+          // Keep oversized or unpersistable drafts isolated and exportable in memory.
+          // The 1000-row browser-storage limit must never become a data-loss limit.
           setPendingRecoveryExports((pending) => [...pending, {
             rows: currentDraft.rows.map((row) => ({ ...row })),
             analysis: { ...currentDraft.analysis },
           }]);
+        };
+        if (!isDraftRowCountSupported(currentDraft.rows.length)) {
+          queueProtectedRecovery();
+        } else {
+          try {
+            const recoveryKey = previousKey + ".recovery";
+            // Preserve the first unreviewed recovery copy; never replace it with a
+            // later draft that could silently erase the only recoverable version.
+            if (localStorage.getItem(recoveryKey) === null) {
+              const currentValue = localStorage.getItem(previousKey);
+              const recovery = JSON.stringify({
+                version: 1,
+                baseSnapshot: currentValue,
+                draft: { version: 1, analysis: currentDraft.analysis, rows: currentDraft.rows },
+              });
+              localStorage.setItem(recoveryKey, recovery);
+            }
+          } catch {
+            // Browser storage can be unavailable or full. Preserve the outgoing draft
+            // in an isolated export queue; never expose it as the newly active account's data.
+            queueProtectedRecovery();
+          }
         }
       }
       // Keep the authoritative ref aligned with the account reset immediately;
