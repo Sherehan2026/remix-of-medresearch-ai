@@ -395,7 +395,10 @@ function providerSearchTerm(term: string): string {
 const STOP = new Set(["the", "a", "an", "of", "in", "on", "for", "and", "or", "not", "with", "to", "by", "vs", "versus", "is", "are", "does", "do", "what", "how", "effect", "effects", "patients"]);
 
 export function broaderQueries(term: string): string[] {
-  const plain = term.replace(/\[[^\]]*\]/g, " ").replace(/["()*]/g, " ").replace(/\b(AND|OR|NOT)\b/g, " ").replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
+  // Never broaden a query whose Boolean, field, phrase, or wildcard syntax
+  // carries search semantics that cannot be preserved by the fallback builder.
+  if (/(?:\[[^\]]+\]|["'()*]|\b(?:AND|OR|NOT)\b)/i.test(term)) return [];
+  const plain = term.replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
   const words = plain.split(" ").filter((w) => w.length > 1 && !STOP.has(w.toLowerCase()));
   const out: string[] = [];
   const add = (q: string) => { if (q && q !== term.trim() && !out.includes(q)) out.push(q); };
