@@ -895,6 +895,32 @@ describe("PubMed detail completeness", () => {
 });
 
 describe("publication identity merging", () => {
+  it("preserves and deduplicates editorial flags and directional links across merged records", () => {
+    const first = {
+      ...record("123", "", "PubMed"),
+      editorialStatusChecked: true,
+      editorialFlags: ["retracted"] as const,
+      editorialRelations: [{ type: "RetractionIn" as const, relatedPmid: "200", sourceText: "Retraction notice." }],
+    };
+    const second = {
+      ...record("123", "", "PubMed"),
+      editorialFlags: ["has_correction"] as const,
+      editorialRelations: [
+        { type: "RetractionIn" as const, relatedPmid: "200", sourceText: "Retraction notice." },
+        { type: "ErratumIn" as const, relatedPmid: "201", sourceText: "Correction notice." },
+      ],
+    };
+    const merged = mergeStudiesByIdentity([first, second]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.editorialStatusChecked).toBe(true);
+    expect(merged[0]?.editorialFlags).toEqual(expect.arrayContaining(["retracted", "has_correction"]));
+    expect(merged[0]?.editorialRelations).toHaveLength(2);
+    expect(merged[0]?.editorialRelations).toEqual(expect.arrayContaining([
+      { type: "RetractionIn", relatedPmid: "200", sourceText: "Retraction notice." },
+      { type: "ErratumIn", relatedPmid: "201", sourceText: "Correction notice." },
+    ]));
+  });
+
   it("merges a PMID record and DOI record when a later record bridges both identifiers", () => {
     const merged = mergeStudiesByIdentity([
       record("123", "", "PubMed"),
