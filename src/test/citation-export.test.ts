@@ -7,7 +7,7 @@ import { decodeStudy } from "@/lib/library";
 const study: Study = {
   pmid: "123456", title: "A study on {evidence} & outcomes", authors: ["Smith AB", "Jones CD"],
   journal: "J Test", journalFull: "Journal of Tests", year: "2024", volume: "12", issue: "3",
-  pages: "45-52", doi: "10.1000/example", abstract: [], pubTypes: [],
+  pages: "45-52", doi: "10.1000/example", abstract: [], pubTypes: ["Journal Article"],
   sourceUrl: "https://doi.org/10.1000/example",
   sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: "10.1000/example", recordUrl: "https://api.crossref.org/works/10.1000%2Fexample" }],
 };
