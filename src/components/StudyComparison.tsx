@@ -1,4 +1,4 @@
-import { studyIdentifierLabel, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
+import { getStudyBibliographicValue, studyIdentifierLabel, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
 import { evidenceLabels, studyFields, type EvidenceAnalysis } from "@/lib/evidence";
 
 export function getComparisonAbstractSourceUrl(study: Study): string {
