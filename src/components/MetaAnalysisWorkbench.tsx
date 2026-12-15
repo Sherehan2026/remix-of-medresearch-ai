@@ -150,6 +150,10 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
                 draft: { version: 1, analysis: currentDraft.analysis, rows: currentDraft.rows },
               });
               localStorage.setItem(recoveryKey, recovery);
+            } else {
+              // Keep the first recovery snapshot intact, but never discard newer
+              // unsaved work when an earlier recovery copy is still awaiting review.
+              queueProtectedRecovery();
             }
           } catch {
             // Browser storage can be unavailable or full. Preserve the outgoing draft
