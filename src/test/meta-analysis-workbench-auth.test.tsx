@@ -459,6 +459,35 @@ describe("Meta-analysis extraction account isolation", () => {
     setItemSpy.mockRestore();
   });
 
+  it("preserves protected recovery and reports failures when the download cannot start", async () => {
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText("Outcome name — 123456"), { target: { value: "Protected recovery failure fixture" } });
+    const originalSetItem = Storage.prototype.setItem;
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key.endsWith(".account-a.recovery")) throw new Error("QuotaExceededError");
+      return originalSetItem.call(this, key, value);
+    });
+    act(() => authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } }));
+    const downloadButton = await screen.findByRole("button", { name: "Download protected recovery 1" });
+
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => { throw new Error("Object URL unavailable"); });
+    fireEvent.click(downloadButton);
+    expect(screen.getByRole("alert").textContent).toContain("recovery copy is still preserved");
+    expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
+
+    vi.mocked(URL.createObjectURL).mockReturnValue("blob:protected-recovery-retry");
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => { throw new Error("Download blocked"); });
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    fireEvent.click(downloadButton);
+    expect(screen.getByRole("alert").textContent).toContain("recovery copy is still preserved");
+    expect(revokeSpy).toHaveBeenCalledWith("blob:protected-recovery-retry");
+    expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
+
+    setItemSpy.mockRestore();
+    clickSpy.mockRestore();
+    vi.restoreAllMocks();
+  });
+
   it("keeps an outgoing draft exportable when browser recovery storage fails during an account switch", async () => {
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
 
