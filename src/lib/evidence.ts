@@ -225,6 +225,9 @@ function studyFieldHasRelevantSignal(field: keyof typeof studyFields, quote: str
       const operator = match[1]!;
       const value = Number(match[2]!.replace(",", ".").replace("−", "-"));
       // Validate every reported p-value, not just the first one in a multi-result sentence.
+      // Every p-value threshold must itself remain within [0, 1], including
+      // inequalities such as p<1.5 or p≥1.2; checking only the bound direction
+      // would otherwise admit mathematically impossible probability thresholds.
       if (!Number.isFinite(value) || value < 0 || value > 1) return false;
       if ((operator === "<" && value <= 0) || (operator === ">" && value >= 1)) return false;
     }
