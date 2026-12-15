@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { ForestPlot } from "./ForestPlot";
 import { fetchPubMedStudies, getStudyBibliographicValue, studyIdentifierLabel, type Study } from "@/lib/pubmed";
-import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, editorialStatusPoolingIssues, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, isRelevantDraftStorageEvent, isDraftRowCountSupported, MAX_IMPORT_FILE_BYTES, findImportConflicts, prepareImportedRecords, mergeImportedDraftRows, recordsFromDraftRows, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
+import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, editorialStatusPoolingIssues, canRefreshEditorialStatusFromPubMed, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, isRelevantDraftStorageEvent, isDraftRowCountSupported, MAX_IMPORT_FILE_BYTES, findImportConflicts, prepareImportedRecords, mergeImportedDraftRows, recordsFromDraftRows, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
 
 const numericLabels: Record<NumericField, string> = { nTreatment: "Intervention N", nControl: "Comparator N", eventsTreatment: "Intervention events", eventsControl: "Comparator events", meanTreatment: "Intervention mean", meanControl: "Comparator mean", sdTreatment: "Intervention SD", sdControl: "Comparator SD", estimate: "Effect estimate", se: "Effect SE", lower: "95% CI lower", upper: "95% CI upper" };
 const contextFields = { outcome: "Outcome name", definition: "Outcome definition / measurement", units: "Measurement units", population: "Population", intervention: "Intervention / exposure", comparator: "Comparator", followUp: "Follow-up / outcome time point", design: "Study design" } as const;
@@ -43,6 +43,9 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     doi: study.doi,
     identityStatus: study.identityStatus ?? null,
     metadataConflicts: [...(study.metadataConflicts ?? [])].sort(),
+    sourceReferences: (study.sourceReferences ?? []).map(({ provider, identifierType, identifier }) => ({
+      provider, identifierType, identifier,
+    })).sort((a, b) => [a.provider, a.identifierType, a.identifier].join(":").localeCompare([b.provider, b.identifierType, b.identifier].join(":"))),
   })).sort((a, b) => a.pmid.localeCompare(b.pmid)));
   useEffect(() => {
     if (!active) return;
@@ -71,7 +74,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
         const titleMatches = Boolean(current && normalizeIdentityValue(study.title) === normalizeIdentityValue(current.title));
         const doiMatches = Boolean(current && (!study.doi || !current.doi || normalizeIdentityValue(study.doi) === normalizeIdentityValue(current.doi)));
         if (
-          study.identityStatus === "unresolved"
+          !canRefreshEditorialStatusFromPubMed(study)
           || study.metadataConflicts?.includes("title")
           || !current
           || current.editorialStatusChecked !== true
@@ -100,14 +103,14 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     });
     return () => controller.abort();
   }, [active, selectionKey]);
-  const editorialStudies = editorialVerification?.selectionKey === selectionKey
+  const editorialStudies = active && editorialVerification?.selectionKey === selectionKey
     ? editorialVerification.studies
     : studies.map((study) => ({ ...study, editorialStatusChecked: false }));
   const fileInput = useRef<HTMLInputElement | null>(null);
   const rows = studies.map((s) => records[s.pmid] ?? emptyVerifiedRow(s.pmid));
   const allDraftRows = mergeDraftRows(records, rows);
   const signature = JSON.stringify(rows);
-  const calculationSignature = JSON.stringify([signature, mode, measure, model, justification]);
+  const calculationSignature = JSON.stringify([signature, selectionKey, mode, measure, model, justification]);
   const currentDraftRef = useRef({ dirty: false, rows: allDraftRows, analysis: { mode, measure, model, justification } });
   currentDraftRef.current = { dirty: draftDirty, rows: allDraftRows, analysis: { mode, measure, model, justification } };
   function markDraftDirty(next: Partial<typeof currentDraftRef.current> = {}) {
@@ -225,7 +228,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     });
     return () => { alive = false; storageGeneration.current += 1; activeStorageKey.current = null; window.removeEventListener("storage", handleStorage); data.subscription.unsubscribe(); };
   }, []);
-  useEffect(() => { setResult(null); }, [signature, mode, measure, model, justification]);
+  useEffect(() => { setResult(null); setResultSignature(""); }, [signature, selectionKey, mode, measure, model, justification]);
   useBlocker({
     shouldBlockFn: () => {
       if (!draftDirty && !draftConflict) return false;
