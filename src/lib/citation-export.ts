@@ -189,6 +189,6 @@ export function toBibTeX(studies: Study[]): string {
       fields.push(["note", prefix + study.pmid]);
     }
     const body = fields.map(([key, value]) => `  ${key} = {${bibtexEscape(value)}}`).join(",\n");
-    return `@article{${bibtexKey(study, index)},\n${body}\n}`;
+    return `@${publicationType.bibtex}{${bibtexKey(study, index)},\n${body}\n}`;
   }).join("\n\n");
 }
