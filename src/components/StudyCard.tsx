@@ -62,9 +62,10 @@ export function StudyCard({ s }: { s: Study }) {
           {s.metadataConflicts.some((field) => field !== "doi") ? <p>{s.metadataConflicts.some((field) => field !== "doi") ? `Source metadata disagreement: ${s.metadataConflicts.filter((field) => field !== "doi").map((field) => ({ title: "title", authors: "authors", journal: "journal", journalFull: "full journal name", year: "publication year", volume: "volume", issue: "issue", pages: "pages", pubTypes: "publication type" })[field]).join(", ")} differ between records sharing this identifier. Conflicting fields are withheld from display and citation exports until the original records are verified.` : ""}</p> : null}
         </div>
       ) : null}
-      {s.editorialFlags?.length ? (
+      {s.editorialStatusChecked !== true || s.editorialFlags?.length ? (
         <div role="alert" className="mt-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm">
-          <strong>PubMed editorial notice — review required:</strong>{" "}
+          <strong>{s.editorialStatusChecked === true ? "PubMed editorial notice — review required:" : "Editorial status not verified against PubMed:"}</strong>{" "}
+          {s.editorialStatusChecked !== true ? <span> This record has not been checked against a current PubMed record; absence of a notice has not been established.</span> : null}
           {s.editorialFlags.map((flag) => ({
             retracted: "This publication is marked as retracted.",
             retraction_notice: "This record is a retraction notice, not the original study.",
