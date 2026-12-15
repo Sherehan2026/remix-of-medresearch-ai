@@ -335,6 +335,49 @@ describe("Meta-analysis extraction account isolation", () => {
   });
 
 
+  it("queues newer unsaved work when an earlier recovery snapshot must remain preserved", async () => {
+    const first = render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText("Outcome name — 123456"), { target: { value: "Saved baseline" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save extraction draft" }));
+    const saved = await waitFor(() => {
+      const value = localStorage.getItem("medresearch.extraction.v1.account-a");
+      if (value === null) throw new Error("Expected the baseline draft to be saved");
+      return value;
+    });
+    first.unmount();
+
+    const parsed = JSON.parse(saved) as { version: 1; rows: Array<Record<string, unknown>>; analysis?: unknown };
+    const existingRecovery = JSON.stringify({
+      version: 1,
+      baseSnapshot: saved,
+      draft: {
+        ...parsed,
+        rows: parsed.rows.map((row) => ({ ...row, outcome: "Earlier recovery snapshot" })),
+      },
+    });
+    localStorage.setItem("medresearch.extraction.v1.account-a.recovery", existingRecovery);
+
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+    const outcome = await screen.findByLabelText("Outcome name — 123456");
+    await waitFor(() => expect(outcome).toHaveValue("Earlier recovery snapshot"));
+    fireEvent.change(outcome, { target: { value: "Latest unsaved work" } });
+
+    act(() => authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } }));
+
+    const download = await screen.findByRole("button", { name: "Download protected recovery 1" });
+    expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).toBe(existingRecovery);
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockImplementation((blob: Blob) => {
+      void blob.text().then((contents) => {
+        expect(JSON.parse(contents).rows[0].outcome).toBe("Latest unsaved work");
+      });
+      return "blob:latest-protected-recovery";
+    });
+    fireEvent.click(download);
+    await waitFor(() => expect(createUrl).toHaveBeenCalledOnce());
+    expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
+    createUrl.mockRestore();
+  });
+
   it("recovers unsaved extraction work when switching away and back to the same account", async () => {
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
 
