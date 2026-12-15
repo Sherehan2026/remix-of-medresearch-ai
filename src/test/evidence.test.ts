@@ -450,7 +450,12 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(bad, studies)).toThrow();
   });
   it("rejects impossible p-values outside the probability range", () => {
-    for (const sentence of ["The p-value was -0.03.", "The p-value was 1.2."]) {
+    for (const sentence of [
+      "The p-value was -0.03.",
+      "The p-value was 1.2.",
+      "The p-value was <1.5.",
+      "The p-value was ≥1.2.",
+    ]) {
       const pStudy = { ...studies[1], abstract: [{ label: "Results", text: sentence }] };
       const pStudies: [EvidenceStudy, EvidenceStudy] = [studies[0], pStudy];
       const candidate = output();
