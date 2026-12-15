@@ -145,7 +145,12 @@ function sanitizeSavedProvenance(study: Study): Study {
     ? study.editorialFlags.filter((flag): flag is NonNullable<Study["editorialFlags"]>[number] => typeof flag === "string" && knownFlags.has(flag))
     : [];
   const normalizedEditorial = normalizePubMedEditorialMetadata([], Array.isArray(study.editorialRelations)
-    ? study.editorialRelations.filter((relation) => relation && typeof relation === "object" && typeof relation.type === "string")
+    ? study.editorialRelations.filter((relation) =>
+      relation && typeof relation === "object"
+      && typeof relation.type === "string"
+      && (relation.relatedPmid === undefined || typeof relation.relatedPmid === "string")
+      && (relation.sourceText === undefined || typeof relation.sourceText === "string")
+    )
     : []);
   const editorialFlags = [...new Set([...explicitFlags, ...normalizedEditorial.editorialFlags])];
   const hasVerifiedDoi = Boolean(verifiedStudyDoiUrl(study));
