@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyCrossrefWorkMetadata, interleaveStudiesBySource, mapEuropePmcRecord, normalizeCrossrefSearchResponse, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizePubMedSearchResponse, searchStudies, studyIdentifierLabel, verifiedSourceRecordUrl, verifiedStudyFieldSourceUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, interleaveStudiesBySource, mapEuropePmcRecord, normalizeCrossrefSearchResponse, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizePubMedSearchResponse, fetchPubMedStudies, searchStudies, studyIdentifierLabel, verifiedSourceRecordUrl, verifiedStudyFieldSourceUrl, type Study } from "@/lib/pubmed";
 
 function study(id: string, source: NonNullable<Study["source"]>): Study {
   return {
@@ -7,6 +7,37 @@ function study(id: string, source: NonNullable<Study["source"]>): Study {
     volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [], source,
   };
 }
+
+describe("PubMed EFetch editorial metadata parsing", () => {
+  it("reads directional correction and retraction links from the returned PubmedData XML", async () => {
+    const xml = `<?xml version="1.0"?>
+      <PubmedArticleSet>
+        <PubmedArticle>
+          <MedlineCitation><PMID Version="1">123</PMID><Article>
+            <Journal><JournalIssue><PubDate><Year>2024</Year></PubDate></JournalIssue><Title>Test Journal</Title></Journal>
+            <ArticleTitle>Original research article</ArticleTitle>
+            <AuthorList><Author><LastName>Smith</LastName><Initials>AB</Initials></Author></AuthorList>
+            <PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList>
+            <Abstract><AbstractText Label="RESULTS">Test abstract.</AbstractText></Abstract>
+          </Article></MedlineCitation>
+          <PubmedData><PublicationStatus>entrez</PublicationStatus><ArticleIdList>
+            <ArticleId IdType="pubmed">123</ArticleId>
+          </ArticleIdList><CommentsCorrectionsList>
+            <CommentsCorrections RefType="RetractionIn"><RefSource>Retraction notice.</RefSource><PMID Version="1">200</PMID></CommentsCorrections>
+            <CommentsCorrections RefType="ErratumIn"><RefSource>Correction notice.</RefSource><PMID Version="1">201</PMID></CommentsCorrections>
+          </CommentsCorrectionsList></PubmedData>
+        </PubmedArticle>
+      </PubmedArticleSet>`;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(xml, { status: 200, headers: { "Content-Type": "text/xml" } })));
+    const [study] = await fetchPubMedStudies(["123"]);
+    expect(study?.editorialStatusChecked).toBe(true);
+    expect(study?.editorialFlags).toEqual(expect.arrayContaining(["retracted", "has_correction"]));
+    expect(study?.editorialRelations).toEqual(expect.arrayContaining([
+      { type: "RetractionIn", relatedPmid: "200", sourceText: "Retraction notice." },
+      { type: "ErratumIn", relatedPmid: "201", sourceText: "Correction notice." },
+    ]));
+  });
+});
 
 describe("study identifier display labels", () => {
   it("does not present an unresolved numeric source identifier as a verified PMID", () => {
