@@ -499,7 +499,7 @@ describe("Meta-analysis extraction account isolation", () => {
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => { throw new Error("Download blocked"); });
     const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
     fireEvent.click(downloadButton);
-    expect(screen.getByRole("alert").textContent).toContain("recovery copy is still preserved");
+    expect(screen.getAllByRole("alert").some((alert) => alert.textContent?.includes("recovery copy is still preserved"))).toBe(true);
     expect(revokeSpy).toHaveBeenCalledWith("blob:protected-recovery-retry");
     expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
 
@@ -538,10 +538,8 @@ describe("Meta-analysis extraction account isolation", () => {
     window.dispatchEvent(unloadWhileRecoveryPending);
     expect(unloadWhileRecoveryPending.defaultPrevented).toBe(true);
     const pendingBlockerConfig = vi.mocked(useBlocker).mock.calls.at(-1)?.[0] as unknown as { shouldBlockFn: () => boolean };
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     expect(pendingBlockerConfig.shouldBlockFn()).toBe(true);
-    expect(confirmSpy).toHaveBeenCalledWith("A protected outgoing account draft has not been exported. Leave this page and discard the in-memory recovery copy?");
-    confirmSpy.mockRestore();
+    expect(confirmSavedSpy).toHaveBeenLastCalledWith("A protected outgoing account draft has not been exported. Leave this page and discard the in-memory recovery copy?");
 
     // Once the user confirms the recovery file was saved, the pending copy is
     // removed and must no longer trigger a false unload/navigation warning.
