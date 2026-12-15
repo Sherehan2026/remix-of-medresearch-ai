@@ -175,19 +175,20 @@ export function toBibTeX(studies: Study[]): string {
       ...(provenance ? ["Source records: " + provenance] : []),
       ...(recordUrls ? ["Source record URLs: " + recordUrls] : []),
     ];
-    if (notes.length) fields.push(["note", notes.join("; ")]);
     if (study.identityStatus !== "unresolved" && /^\d+$/.test(study.pmid)) {
       fields.push(["pmid", study.pmid]);
     } else if (/^PMCID:/i.test(study.pmid)) {
       const rawPmcid = study.pmid.slice("PMCID:".length).trim();
       const pmcid = rawPmcid.match(/(?:^|[/:])(PMC\d+)(?:\/|$)/i)?.[1]?.toUpperCase();
       if (pmcid) fields.push(["pmcid", pmcid]);
-      else if (rawPmcid) fields.push(["note", "MedResearch source ID: " + study.pmid]);
+      else if (rawPmcid) notes.push("MedResearch source ID: " + study.pmid);
     } else if (study.pmid && (!/^DOI:/i.test(study.pmid) || study.identityStatus === "unresolved")) {
       // Preserve unresolved provider identity as provenance, not as a verified DOI.
       const prefix = study.identityStatus === "unresolved" ? "Unresolved source ID: " : "MedResearch source ID: ";
-      fields.push(["note", prefix + study.pmid]);
+      notes.push(prefix + study.pmid);
     }
+    // BibTeX permits one note field per entry; aggregate all provenance into it.
+    if (notes.length) fields.push(["note", notes.join("; ")]);
     const body = fields.map(([key, value]) => `  ${key} = {${bibtexEscape(value)}}`).join(",\n");
     return `@${publicationType.bibtex}{${bibtexKey(study, index)},\n${body}\n}`;
   }).join("\n\n");
