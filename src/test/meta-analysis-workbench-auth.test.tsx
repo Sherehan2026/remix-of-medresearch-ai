@@ -65,7 +65,6 @@ describe("PubMed editorial provenance guard", () => {
   it("accepts an exact positive numeric PMID reference from PubMed", () => {
     expect(canRefreshEditorialStatusFromPubMed({
       pmid: "123456",
-      identityStatus: "verified",
       sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" }],
     })).toBe(true);
   });
@@ -73,7 +72,6 @@ describe("PubMed editorial provenance guard", () => {
   it.each(["0", "0123", "abc123", "123 456", ""])("rejects invalid PMID value %j", (pmid) => {
     expect(canRefreshEditorialStatusFromPubMed({
       pmid,
-      identityStatus: "verified",
       sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" }],
     })).toBe(false);
   });
@@ -81,7 +79,6 @@ describe("PubMed editorial provenance guard", () => {
   it("rejects a matching PMID supplied by a non-PubMed provider", () => {
     expect(canRefreshEditorialStatusFromPubMed({
       pmid: "123456",
-      identityStatus: "verified",
       sourceReferences: [{ provider: "Crossref", identifierType: "pmid", identifier: "123456", recordUrl: "https://example.org/record" }],
     })).toBe(false);
   });
