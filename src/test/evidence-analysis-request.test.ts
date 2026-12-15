@@ -17,6 +17,8 @@ describe("evidence analysis request identity", () => {
 
 describe("evidence analysis source eligibility notice", () => {
   it("allows only selected records with numeric PubMed identifiers", () => {
+    expect(hasOnlyPubMedEvidenceIdentifiers([])).toBe(false);
+    expect(hasOnlyPubMedEvidenceIdentifiers([{ pmid: "123", sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123" }] }])).toBe(false);
     expect(hasOnlyPubMedEvidenceIdentifiers([
       { pmid: "123", sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123" }] },
       { pmid: "456", sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "456" }] },
