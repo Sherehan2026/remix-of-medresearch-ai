@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useSaved } from "@/lib/library";
 import { supabase } from "@/integrations/supabase/client";
-import { studyIdentifierLabel } from "@/lib/pubmed";
+import { getStudyBibliographicValue, studyIdentifierLabel } from "@/lib/pubmed";
 import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { EvidenceAnalysis } from "@/components/EvidenceAnalysis";
@@ -65,7 +65,7 @@ function Compare() {
             {saved.map((s) => (
               <label key={s.pmid} className="flex cursor-pointer gap-3 rounded-md border p-3 text-sm has-[:checked]:border-accent">
                 <input type="checkbox" checked={sel.includes(s.pmid)} disabled={s.identityStatus === "unresolved" || (!sel.includes(s.pmid) && chosen.length >= 4)} onChange={() => toggle(s.pmid)} className="mt-1 shrink-0 accent-accent" />
-                <span className="min-w-0 break-words"><span className="font-medium">{s.title}</span> <span className="text-muted-foreground">({s.year || "Year unavailable"}) · {studyIdentifierLabel(s)}</span>{s.identityStatus === "unresolved" && <span className="mt-1 block text-xs text-amber-700 dark:text-amber-300">Unresolved publication identity · excluded from evidence analysis and statistical pooling</span>}</span>
+                <span className="min-w-0 break-words"><span className="font-medium">{getStudyBibliographicValue(s, "title") || "Title withheld — source records disagree"}</span> <span className="text-muted-foreground">({getStudyBibliographicValue(s, "year") || "Year unavailable"}) · {studyIdentifierLabel(s)}</span>{s.identityStatus === "unresolved" && <span className="mt-1 block text-xs text-amber-700 dark:text-amber-300">Unresolved publication identity · excluded from evidence analysis and statistical pooling</span>}</span>
               </label>
             ))}
           </div>
