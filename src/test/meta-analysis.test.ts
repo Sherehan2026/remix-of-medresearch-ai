@@ -324,6 +324,19 @@ describe("Verified inverse-variance pooling", () => {
     expect(findImportConflicts({ "123": emptyVerifiedRow("123") }, [row("123", { outcome: "Imported outcome" })])).toEqual([]);
   });
 
+  it("does not miss non-empty legacy aliases after an empty canonical match", () => {
+    const existing = {
+      "DOI:10.1000/example": emptyVerifiedRow("DOI:10.1000/example"),
+      "legacy-doi-alias": row("https://doi.org/10.1000/Example", { outcome: "Protected existing outcome" }),
+    };
+    expect(findImportConflicts(existing, [
+      row("doi:10.1000/example", { outcome: "Incoming replacement" }),
+    ])).toEqual(["doi:10.1000/example"]);
+    expect(prepareImportedRecords(existing, [
+      row("doi:10.1000/example", { outcome: "Incoming replacement" }),
+    ])).toMatchObject({ ok: false });
+  });
+
   it("fills an empty existing record by canonical identity without creating a DOI alias duplicate", () => {
     const existing = { "DOI:10.1000/Example": emptyVerifiedRow("DOI:10.1000/Example") };
     const prepared = prepareImportedRecords(existing, [
