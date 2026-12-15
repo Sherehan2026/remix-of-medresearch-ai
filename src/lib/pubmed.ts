@@ -387,8 +387,9 @@ function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}, time
   return fetch(input, { ...init, signal });
 }
 
-function plainSearchTerm(term: string): string {
-  return term.replace(/\[[^\]]*\]/g, " ").replace(/["(){}]/g, " ").replace(/\b(AND|OR|NOT)\b/gi, " ").replace(/\s+/g, " ").trim();
+/** Preserve the user's query verbatim for supplementary providers; flattening Boolean syntax can reverse exclusions. */
+function providerSearchTerm(term: string): string {
+  return term.trim();
 }
 
 const STOP = new Set(["the", "a", "an", "of", "in", "on", "for", "and", "or", "not", "with", "to", "by", "vs", "versus", "is", "are", "does", "do", "what", "how", "effect", "effects", "patients"]);
@@ -846,7 +847,7 @@ export function normalizeCrossrefSearchResponse(payload: unknown): { records: Cr
 }
 
 async function searchEuropePmc(term: string, start: number, max: number, signal?: AbortSignal) {
-  const q = new URLSearchParams({ query: plainSearchTerm(term), format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
+  const q = new URLSearchParams({ query: providerSearchTerm(term), format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
   const res = await fetchEuropePmcWithRetry(`${EUROPE_PMC}/search?${q}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
   const { records: rawRecords, total } = normalizeEuropePmcSearchResponse(await res.json());
@@ -857,7 +858,7 @@ async function searchEuropePmc(term: string, start: number, max: number, signal?
 
 async function searchCrossref(term: string, start: number, max: number, signal?: AbortSignal) {
   const q = new URLSearchParams({
-    "query.bibliographic": plainSearchTerm(term),
+    "query.bibliographic": providerSearchTerm(term),
     rows: String(Math.min(max, 50)),
     offset: String(start),
     select: "DOI,title,author,container-title,published,published-print,published-online,volume,issue,page,article-number,abstract,type,URL",
@@ -997,7 +998,7 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
 }
 
 async function searchOpenAlex(term: string, start: number, max: number, signal?: AbortSignal) {
-  const q = new URLSearchParams({ search: plainSearchTerm(term), per_page: String(Math.min(max, 25)), page: String(Math.floor(start / Math.min(max, 25)) + 1),
+  const q = new URLSearchParams({ search: providerSearchTerm(term), per_page: String(Math.min(max, 25)), page: String(Math.floor(start / Math.min(max, 25)) + 1),
     select: "id,doi,title,publication_year,authorships,primary_location,ids,biblio,abstract_inverted_index,type" });
   const res = await fetchOpenAlexWithRetry(`${OPENALEX}?${q}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`OpenAlex search failed (HTTP ${res.status}).`);
