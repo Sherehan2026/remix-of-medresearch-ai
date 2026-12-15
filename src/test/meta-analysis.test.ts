@@ -352,7 +352,7 @@ describe("Verified inverse-variance pooling", () => {
       [row("https://doi.org/10.1000/example", { outcome: "Incoming data" })],
     )).toEqual(["https://doi.org/10.1000/example"]);
   });
-  it("sets an import file limit large enough for retained draft exports", () => {
+  it("treats bare DOI values as the same identity as DOI labels and resolver URLs", () => {\n    const aliases = [\n      row("10.1000/Example", {}),\n      row("DOI:10.1000/example", {}),\n      row("https://doi.org/10.1000/example", {}),\n      row("https://dx.doi.org/10.1000/Example", {}),\n    ];\n    for (const [left, right] of [[0, 1], [0, 2], [0, 3], [1, 2]] as const) {\n      const rows = [aliases[left]!, aliases[right]!];\n      expect(importSchema.safeParse({ version: 1, rows }).success).toBe(false);\n      expect(draftSchema.safeParse({ version: 1, rows }).success).toBe(false);\n      expect(poolingIssues(rows, "estimate", "MD", true)).toContain("Include 2–4 distinct selected studies.");\n    }\n    expect(findImportConflicts(\n      { "10.1000/Example": row("10.1000/Example", { outcome: "Existing data" }) },\n      [row("DOI:10.1000/example", { outcome: "Incoming data" })],\n    )).toEqual(["DOI:10.1000/example"]);\n  });\n  it("sets an import file limit large enough for retained draft exports", () => {
     expect(MAX_IMPORT_FILE_BYTES).toBe(2_000_000);
   });
   it("enforces the local draft row limit without silently truncating saved data", () => {
