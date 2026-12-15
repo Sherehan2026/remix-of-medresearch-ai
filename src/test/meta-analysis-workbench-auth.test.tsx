@@ -43,6 +43,12 @@ const study: Study = {
   doi: "",
   abstract: [],
   pubTypes: [],
+  sourceReferences: [{
+    provider: "PubMed",
+    identifierType: "pmid",
+    identifier: "123456",
+    recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+  }],
 };
 
 afterEach(() => {
@@ -85,6 +91,41 @@ describe("Meta-analysis current PubMed editorial verification", () => {
       expect(screen.getByRole("status").textContent).not.toContain("editorial notice or linked correction/retraction concern");
       expect(screen.getByRole("status").textContent).not.toContain("editorial status has not been verified against a current PubMed record");
     });
+  });
+
+  it("fails closed when the selected record lacks a PubMed PMID provenance reference", async () => {
+    vi.mocked(fetchPubMedStudies).mockResolvedValue([{
+      ...study,
+      editorialStatusChecked: true,
+      editorialFlags: [],
+      editorialRelations: [],
+    }]);
+    render(<MetaAnalysisWorkbench studies={[{ ...study, sourceReferences: [] }]} step="eligibility" active onStep={vi.fn()} />);
+    await waitFor(() => expect(fetchPubMedStudies).toHaveBeenCalledWith(["123456"], expect.any(AbortSignal)));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("editorial status has not been verified against a current PubMed record"));
+    expect(screen.getByRole("button", { name: "Run meta-analysis" })).toBeDisabled();
+  });
+
+  it("re-verifies editorial status after restoring an extraction draft instead of trusting historical flags", async () => {
+    vi.mocked(fetchPubMedStudies).mockResolvedValue([{
+      ...study,
+      editorialStatusChecked: true,
+      editorialFlags: ["retracted"],
+      editorialRelations: [{ type: "RetractionIn", relatedPmid: "200" }],
+    }]);
+    const first = render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText("Outcome name — 123456"), { target: { value: "Pain score" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save extraction draft" }));
+    await waitFor(() => expect(localStorage.getItem("medresearch.extraction.v1.account-a")).not.toBeNull());
+    const savedDraft = localStorage.getItem("medresearch.extraction.v1.account-a")!;
+    expect(savedDraft).not.toContain("editorialStatusChecked");
+    expect(savedDraft).not.toContain("editorialFlags");
+    first.unmount();
+
+    render(<MetaAnalysisWorkbench studies={[{ ...study, editorialStatusChecked: true, editorialFlags: [] }]} step="eligibility" active onStep={vi.fn()} />);
+    await waitFor(() => expect(fetchPubMedStudies).toHaveBeenCalledWith(["123456"], expect.any(AbortSignal)));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("editorial notice or linked correction/retraction concern"));
+    expect(screen.getByRole("button", { name: "Run meta-analysis" })).toBeDisabled();
   });
 
   it("keeps pooling blocked if PubMed returns a record without a completed editorial check", async () => {
