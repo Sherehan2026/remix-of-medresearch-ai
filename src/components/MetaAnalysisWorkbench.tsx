@@ -40,7 +40,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     if (!active) return;
     const controller = new AbortController();
     const selectedStudies = studiesRef.current;
-    const requestedIds = selectedStudies.map((study) => study.pmid).filter((id) => /^[1-9]\\d*$/.test(id));
+    const requestedIds = selectedStudies.map((study) => study.pmid).filter((id) => /^[1-9]\d*$/.test(id));
     setEditorialVerification({
       selectionKey,
       status: "loading",
@@ -57,7 +57,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     fetchPubMedStudies(requestedIds, controller.signal).then((currentRecords) => {
       if (controller.signal.aborted) return;
       const byPmid = new Map(currentRecords.map((study) => [study.pmid, study]));
-      const refreshedStudies = studies.map((study) => {
+      const refreshedStudies = selectedStudies.map((study) => {
         const current = byPmid.get(study.pmid);
         if (!current || current.editorialStatusChecked !== true) {
           return { ...study, editorialStatusChecked: false };
@@ -76,7 +76,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
       setEditorialVerification({
         selectionKey,
         status: "error",
-        studies: studies.map((study) => ({ ...study, editorialStatusChecked: false })),
+        studies: selectedStudies.map((study) => ({ ...study, editorialStatusChecked: false })),
       });
     });
     return () => controller.abort();
