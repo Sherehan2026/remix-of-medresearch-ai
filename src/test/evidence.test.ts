@@ -36,7 +36,7 @@ describe("authoritative PubMed matching", () => {
     pmid: "123", title: "A Clinical Study", authors: [], journal: "J Test", journalFull: "Journal of Testing",
     year: "2024", volume: "", issue: "", pages: "", doi: "10.1000/test",
     abstract: [{ label: "BACKGROUND", text: "Background text." }, { label: "METHODS", text: "Methods text." }],
-    pubTypes: ["Clinical Trial"], source: "PubMed",
+    pubTypes: ["Clinical Trial"], source: "PubMed", editorialStatusChecked: true,
     sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" }],
     abstractSource: { provider: "PubMed", identifierType: "pmid", identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" },
   };
@@ -109,6 +109,11 @@ describe("authoritative PubMed matching", () => {
 
   it("fails closed when the selected title or abstract does not match PubMed", () => {
     expect(verifiedEvidenceStudiesFromPubMed([{ ...candidate, title: "Altered title" }], [source])).toBeNull();
+  });
+
+  it("fails closed when PubMed editorial status was not verifiably parsed", () => {
+    const { editorialStatusChecked: _checked, ...unchecked } = source;
+    expect(verifiedEvidenceStudiesFromPubMed([candidate], [unchecked])).toBeNull();
   });
 
   it("fails closed when the independently retrieved PubMed record has an editorial alert", () => {
