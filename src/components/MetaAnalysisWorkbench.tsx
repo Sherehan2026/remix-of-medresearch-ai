@@ -256,7 +256,13 @@ export function MetaAnalysisWorkbench({ studies, step, onStep }: { studies: Stud
     if (fileInput.current) fileInput.current.value = "";
   }
   const visibleNumbers: NumericField[] = mode === "binary" ? ["nTreatment", "eventsTreatment", "nControl", "eventsControl"] : mode === "continuous" ? ["nTreatment", "meanTreatment", "sdTreatment", "nControl", "meanControl", "sdControl"] : ["nTreatment", "nControl", "estimate", "se", "lower", "upper"];
-  const issues = poolingIssues(rows, mode, measure, justification.trim().length >= 10);
+  const editoriallyFlaggedStudies = studies.filter((study) => (study.editorialFlags?.length ?? 0) > 0);
+  const issues = [
+    ...poolingIssues(rows, mode, measure, justification.trim().length >= 10),
+    ...editoriallyFlaggedStudies.map((study) =>
+      `${studyIdentifierLabel(study)} has a PubMed editorial notice or linked correction/retraction concern. Resolve and document the notice before including this record in numerical pooling.`,
+    ),
+  ];
   const setDataMode = (next: DataMode) => {
     const nextMeasure = next === "continuous" ? "MD" : "RR";
     markDraftDirty({ analysis: { mode: next, measure: nextMeasure, model, justification } });
