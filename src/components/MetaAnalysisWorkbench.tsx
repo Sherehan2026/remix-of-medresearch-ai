@@ -287,11 +287,28 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
   function exportPendingRecovery(index: number) {
     const pending = pendingRecoveryExports[index];
     if (!pending) return;
-    const blob = new Blob([JSON.stringify({ version: 1, analysis: pending.analysis, rows: pending.rows }, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob), a = document.createElement("a");
-    a.href = url; a.download = `medresearch-protected-recovery-${index + 1}.json`; a.click();
-    // Do not revoke the URL synchronously; the browser may not have consumed it yet.
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    let url: string | null = null;
+    let downloadTriggered = false;
+    try {
+      const blob = new Blob([JSON.stringify({ version: 1, analysis: pending.analysis, rows: pending.rows }, null, 2)], { type: "application/json" });
+      url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `medresearch-protected-recovery-${index + 1}.json`;
+      a.click();
+      downloadTriggered = true;
+      // Do not revoke the URL synchronously; the browser may not have consumed it yet.
+      window.setTimeout(() => URL.revokeObjectURL(url!), 1000);
+      setError("");
+    } catch {
+      // A failed download must never clear the only in-memory recovery copy.
+      // Revoke only when the click itself did not complete; after that, let the
+      // browser consume the URL even if scheduling its cleanup fails.
+      if (url && !downloadTriggered) {
+        try { URL.revokeObjectURL(url); } catch { /* Preserve the original export error. */ }
+      }
+      setError("Could not complete the protected recovery download. The recovery copy is still preserved; try again.");
+    }
   }
   function confirmPendingRecoverySaved(index: number) {
     if (!pendingRecoveryExports[index]) return;
