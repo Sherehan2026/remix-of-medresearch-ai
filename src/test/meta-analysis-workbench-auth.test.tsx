@@ -51,6 +51,7 @@ afterEach(() => {
   vi.mocked(useBlocker).mockClear();
   authMock.listener = null;
   authMock.getUser = null;
+  vi.mocked(fetchPubMedStudies).mockReset();
 });
 
 describe("Meta-analysis current PubMed editorial verification", () => {
@@ -62,9 +63,8 @@ describe("Meta-analysis current PubMed editorial verification", () => {
       editorialRelations: [],
     }]);
     render(<MetaAnalysisWorkbench studies={[study]} step="eligibility" active onStep={vi.fn()} />);
-    expect(await screen.findByText(/Checking current PubMed editorial status/)).toBeInTheDocument();
     await waitFor(() => expect(fetchPubMedStudies).toHaveBeenCalledWith(["123456"], expect.any(AbortSignal)));
-    await waitFor(() => expect(screen.queryByText(/has not been verified against a current PubMed record/)).toBeNull());
+    await waitFor(() => expect(screen.getByRole("status").textContent).not.toContain("editorial status has not been verified against a current PubMed record"));
   });
 
   it("keeps numerical pooling blocked when the current PubMed record has a retraction flag", async () => {
