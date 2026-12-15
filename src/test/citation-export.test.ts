@@ -59,6 +59,22 @@ describe("citation export", () => {
     }
   });
 
+  it("does not label books, chapters, conference papers or generic records as journal containers", () => {
+    const nonArticles: Study[] = [
+      { ...study, pubTypes: ["book"] },
+      { ...study, pubTypes: ["book-chapter"] },
+      { ...study, pubTypes: ["proceedings-article"] },
+      { ...study, pubTypes: [] },
+    ];
+    for (const record of nonArticles) {
+      expect(toRis([record])).not.toContain("JO  -");
+      expect(toBibTeX([record])).not.toContain("journal =");
+    }
+    const article = { ...study, pubTypes: ["journal-article"] };
+    expect(toRis([article])).toContain("JO  - Journal of Tests");
+    expect(toBibTeX([article])).toContain("journal = {Journal of Tests}");
+  });
+
   it("preserves family/given-name boundaries for PubMed, Europe PMC and Crossref authors", () => {
     const initials = toBibTeX([{ ...study, authors: ["Smith AB", "van der Waals J"] }]);
     expect(initials).toContain("author = {Smith, AB and van der Waals, J}");
