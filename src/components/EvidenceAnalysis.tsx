@@ -10,6 +10,21 @@ export function isCurrentEvidenceRequest(requestSignature: string, currentSignat
   return !aborted && requestSignature === currentSignature;
 }
 
+/** Include editorial and identity-conflict state so an old interpretation is
+ * hidden immediately when a selected record's publication status changes.
+ */
+export function evidenceSelectionSignature(studies: Study[]): string {
+  return JSON.stringify(studies.map((study) => ({
+    evidence: toEvidenceStudy(study),
+    editorialStatusChecked: study.editorialStatusChecked === true,
+    editorialFlags: [...(study.editorialFlags ?? [])].sort(),
+    editorialRelations: [...(study.editorialRelations ?? [])]
+      .map((relation) => ({ type: relation.type, relatedPmid: relation.relatedPmid ?? "", sourceText: relation.sourceText ?? "" }))
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    metadataConflicts: [...(study.metadataConflicts ?? [])].sort(),
+  })));
+}
+
 export function hasOnlyPubMedEvidenceIdentifiers(studies: Pick<Study, "pmid" | "sourceReferences" | "identityStatus">[]): boolean {
   if (studies.length < 2 || studies.length > 4) return false;
   return studies.every((study) => study.identityStatus !== "unresolved"
@@ -44,7 +59,7 @@ export function EvidenceAnalysis({ studies, onAnalysis }: { studies: Study[]; on
   const analyze = useServerFn(analyzeEvidence);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [analysisSignature, setAnalysisSignature] = useState("");
-  const signature = JSON.stringify(studies.map(toEvidenceStudy));
+  const signature = evidenceSelectionSignature(studies);
   const visibleAnalysis = analysisSignature === signature ? analysis : null;
   const eligiblePubMedSelection = hasOnlyPubMedEvidenceIdentifiers(studies);
   const [error, setError] = useState("");
