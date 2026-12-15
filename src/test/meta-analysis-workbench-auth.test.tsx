@@ -134,6 +134,41 @@ describe("Meta-analysis current PubMed editorial verification", () => {
     expect(screen.getByRole("button", { name: "Run meta-analysis" })).toBeDisabled();
   });
 
+  it("restarts editorial verification when publication identity changes under the same PMID and ignores the stale response", async () => {
+    let resolveFirst!: (value: Study[]) => void;
+    let resolveSecond!: (value: Study[]) => void;
+    vi.mocked(fetchPubMedStudies)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
+
+    const onStep = vi.fn();
+    const view = render(<MetaAnalysisWorkbench studies={[study]} step="eligibility" active onStep={onStep} />);
+    await waitFor(() => expect(fetchPubMedStudies).toHaveBeenCalledTimes(1));
+
+    const changedStudy = { ...study, title: "Updated publication title" };
+    view.rerender(<MetaAnalysisWorkbench studies={[changedStudy]} step="eligibility" active onStep={onStep} />);
+    await waitFor(() => expect(fetchPubMedStudies).toHaveBeenCalledTimes(2));
+
+    resolveFirst([{
+      ...study,
+      editorialStatusChecked: true,
+      editorialFlags: ["retracted"],
+      editorialRelations: [{ type: "RetractionIn", relatedPmid: "200" }],
+    }]);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Checking current PubMed editorial status"));
+
+    resolveSecond([{
+      ...changedStudy,
+      editorialStatusChecked: true,
+      editorialFlags: [],
+      editorialRelations: [],
+    }]);
+    await waitFor(() => {
+      expect(screen.getByRole("status").textContent).not.toContain("editorial status has not been verified against a current PubMed record");
+      expect(screen.getByRole("status").textContent).not.toContain("editorial notice or linked correction/retraction concern");
+    });
+  });
+
   it("does not apply PubMed editorial status when the selected title differs from the fetched record", async () => {
     vi.mocked(fetchPubMedStudies).mockResolvedValue([{
       ...study,
