@@ -1,3 +1,4 @@
+import { SaxesParser } from "saxes";
 import { getCrossrefEnrichmentStatus, getProviderResponseStatus, providerHasMoreResults } from "./search-status";
 import { MAX_UNIFIED_SEARCH_WINDOW, paginateUnifiedStudyWindow } from "./unified-pagination";
 
@@ -487,45 +488,107 @@ export function assertValidRequestedPubMedIds(ids: readonly string[]): string[] 
   return [...ids];
 }
 
+type PubMedXmlNode = {
+  name: string;
+  attributes: Record<string, string>;
+  children: Array<PubMedXmlNode | string>;
+};
+
+/** Parse PubMed XML without browser-only DOM APIs; this also runs in Cloudflare Workers. */
+function parsePubMedXml(xml: string): PubMedXmlNode {
+  const document: PubMedXmlNode = { name: "#document", attributes: {}, children: [] };
+  const stack: PubMedXmlNode[] = [document];
+  let parseError: Error | null = null;
+  const parser = new SaxesParser({ xmlns: false });
+  parser.on("error", (error) => { parseError ??= error; });
+  parser.on("opentag", (tag) => {
+    const node: PubMedXmlNode = {
+      name: tag.name,
+      attributes: tag.attributes as Record<string, string>,
+      children: [],
+    };
+    stack[stack.length - 1]!.children.push(node);
+    stack.push(node);
+  });
+  parser.on("text", (value) => { stack[stack.length - 1]!.children.push(value); });
+  parser.on("cdata", (value) => { stack[stack.length - 1]!.children.push(value); });
+  parser.on("closetag", () => {
+    if (stack.length > 1) stack.pop();
+  });
+  parser.write(xml).close();
+  if (parseError) throw new Error("PubMed returned malformed study details.");
+  if (stack.length !== 1 || document.children.length !== 1 || typeof document.children[0] === "string") {
+    throw new Error("PubMed returned malformed study details.");
+  }
+  return document;
+}
+
+function xmlDescendants(node: PubMedXmlNode, name: string): PubMedXmlNode[] {
+  const matches: PubMedXmlNode[] = [];
+  for (const child of node.children) {
+    if (typeof child === "string") continue;
+    if (child.name === name) matches.push(child);
+    matches.push(...xmlDescendants(child, name));
+  }
+  return matches;
+}
+
+function selectPubMedXml(node: PubMedXmlNode | null | undefined, selector: string): PubMedXmlNode[] {
+  if (!node) return [];
+  const names = selector.trim().split(/\\s+/).filter(Boolean);
+  let current = [node];
+  for (const name of names) {
+    current = current.flatMap((parent) => xmlDescendants(parent, name));
+  }
+  return current;
+}
+
+function pubMedXmlText(node: PubMedXmlNode | undefined): string {
+  if (!node) return "";
+  return node.children.map((child) => typeof child === "string" ? child : pubMedXmlText(child)).join("");
+}
+
 export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): Promise<Study[]> {
   if (!ids.length) return [];
   assertValidRequestedPubMedIds(ids);
   const res = await fetchWithTimeout(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`Could not load PubMed study details (HTTP ${res.status}).`);
-  const doc = new DOMParser().parseFromString(await res.text(), "text/xml");
-  // DOMParser may recover a partial document while also reporting malformed XML.
-  // Never treat recovered fragments as authoritative PubMed records.
-  if (doc.querySelector("parsererror")) {
-    throw new Error("PubMed returned malformed study details.");
-  }
-  const txt = (el: Element | null | undefined, sel: string) => el?.querySelector(sel)?.textContent?.trim() ?? "";
-  const requestedIds = new Set(ids.filter((id) => /^[1-9]\d*$/.test(id)));
-  const parsedStudies = Array.from(doc.querySelectorAll("PubmedArticle")).map((a) => {
-    const art = a.querySelector("Article");
-    const pd = art?.querySelector("JournalIssue PubDate");
+  const doc = parsePubMedXml(await res.text());
+  const txt = (el: PubMedXmlNode | null | undefined, sel: string) => pubMedXmlText(selectPubMedXml(el, sel)[0]).trim();
+  const requestedIds = new Set(ids);
+  const parsedStudies = selectPubMedXml(doc, "PubmedArticle").map((a) => {
+    const art = selectPubMedXml(a, "Article")[0];
+    const pd = selectPubMedXml(art, "JournalIssue PubDate")[0];
     const year = normalizePubMedPublicationYear(txt(pd, "Year"), txt(pd, "MedlineDate"));
-    const authors = Array.from(art?.querySelectorAll("AuthorList Author") ?? []).map((au) => {
+    const authors = selectPubMedXml(art, "AuthorList Author").map((au) => {
       const coll = txt(au, "CollectiveName");
       return coll || `${txt(au, "LastName")} ${txt(au, "Initials")}`.trim();
     }).filter(Boolean);
-    const doi = Array.from(a.querySelectorAll("PubmedData ArticleIdList ArticleId")).find((e) => e.getAttribute("IdType") === "doi")?.textContent?.trim()
-      ?? Array.from(art?.querySelectorAll("ELocationID") ?? []).find((e) => e.getAttribute("EIdType") === "doi")?.textContent?.trim() ?? "";
-    const pmid = txt(a, "MedlineCitation > PMID");
-    const title = art?.querySelector("ArticleTitle")?.textContent?.trim() ?? "";
+    const doi = selectPubMedXml(a, "PubmedData ArticleIdList ArticleId").find((entry) => entry.attributes["IdType"] === "doi")
+      ? pubMedXmlText(selectPubMedXml(a, "PubmedData ArticleIdList ArticleId").find((entry) => entry.attributes["IdType"] === "doi")).trim()
+      : selectPubMedXml(art, "ELocationID").find((entry) => entry.attributes["EIdType"] === "doi")
+        ? pubMedXmlText(selectPubMedXml(art, "ELocationID").find((entry) => entry.attributes["EIdType"] === "doi")).trim()
+        : "";
+    const pmid = txt(selectPubMedXml(a, "MedlineCitation")[0], "PMID");
+    const title = pubMedXmlText(selectPubMedXml(art, "ArticleTitle")[0]).trim();
     const journal = txt(art, "Journal ISOAbbreviation") || txt(art, "Journal Title");
     const journalFull = txt(art, "Journal Title");
     const volume = txt(art, "JournalIssue Volume");
     const issue = txt(art, "JournalIssue Issue");
     const pages = txt(art, "Pagination MedlinePgn");
-    const pubTypes = Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).map((e) => e.textContent ?? "").filter(Boolean);
-    const editorialRelations = Array.from(a.querySelectorAll("PubmedData CommentsCorrectionsList CommentsCorrections")).map((entry) => ({
-      type: entry.getAttribute("RefType") ?? "",
+    const pubTypes = selectPubMedXml(art, "PublicationTypeList PublicationType").map((entry) => pubMedXmlText(entry)).filter(Boolean);
+    const editorialRelations = selectPubMedXml(a, "PubmedData CommentsCorrectionsList CommentsCorrections").map((entry) => ({
+      type: entry.attributes["RefType"] ?? "",
       relatedPmid: txt(entry, "PMID"),
       sourceText: txt(entry, "RefSource"),
     }));
     const editorialMetadata = normalizePubMedEditorialMetadata(pubTypes, editorialRelations);
-    const editorialStatusChecked = Boolean(a.querySelector("PubmedData"));
-    const abstract = Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((e) => ({ label: e.getAttribute("Label") ?? "", text: e.textContent?.trim() ?? "" }));
+    const editorialStatusChecked = Boolean(selectPubMedXml(a, "PubmedData")[0]);
+    const abstractParagraphs = selectPubMedXml(art, "Abstract AbstractText");
+    const abstract = abstractParagraphs.map((entry) => ({
+      label: entry.attributes["Label"] ?? "",
+      text: pubMedXmlText(entry).trim(),
+    }));
     const sourceReferences: SourceReference[] = [
       { provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` },
       ...(doi ? [{ provider: "PubMed" as const, identifierType: "doi" as const, identifier: doi, recordUrl: buildDoiResolverUrl(doi) }] : []),
@@ -536,14 +599,14 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
       abstract, pubTypes, editorialStatusChecked, ...editorialMetadata,
       source: "PubMed" as const, sourceUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, metadataSources: ["PubMed"],
       sourceReferences, fieldSources,
-      ...(Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).some((e) => Boolean(e.textContent?.trim()))
+      ...(abstractParagraphs.some((entry) => Boolean(pubMedXmlText(entry).trim()))
         ? { abstractSource: { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` } }
         : {}),
     };
   });
   // EFetch should return only requested PMIDs. Treat any unrelated response
   // record as out-of-scope rather than allowing it into cross-provider dedup.
-  const requestedStudies = parsedStudies.filter((study) => /^[1-9]\d*$/.test(study.pmid) && requestedIds.has(study.pmid));
+  const requestedStudies = parsedStudies.filter((study) => /^[1-9]\\d*$/.test(study.pmid) && requestedIds.has(study.pmid));
   return assertUniquePubMedDetailRecords(requestedStudies);
 }
 
