@@ -1410,10 +1410,13 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   target.editorialStatusChecked = target.editorialStatusChecked === true || incoming.editorialStatusChecked === true;
   target.editorialFlags = [...new Set([...(target.editorialFlags ?? []), ...(incoming.editorialFlags ?? [])])];
   const relationKeys = new Set((target.editorialRelations ?? []).map((relation) => JSON.stringify(relation)));
-  target.editorialRelations = [
-    ...(target.editorialRelations ?? []),
-    ...(incoming.editorialRelations ?? []).filter((relation) => !relationKeys.has(JSON.stringify(relation))),
-  ];
+  for (const relation of incoming.editorialRelations ?? []) {
+    const key = JSON.stringify(relation);
+    if (!relationKeys.has(key)) {
+      relationKeys.add(key);
+      (target.editorialRelations ??= []).push(relation);
+    }
+  }
   target.sourceReferences = mergeSourceReferences(target.sourceReferences, incoming.sourceReferences);
   if (conflicts.has("doi")) {
     // A conflicted DOI must not re-enter through generic provenance or URL
