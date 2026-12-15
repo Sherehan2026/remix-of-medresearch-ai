@@ -551,7 +551,8 @@ describe("Meta-analysis extraction account isolation", () => {
     expect(unloadAfterConfirmation.defaultPrevented).toBe(false);
     const clearedBlockerConfig = vi.mocked(useBlocker).mock.calls.at(-1)?.[0] as unknown as { shouldBlockFn: () => boolean };
     expect(clearedBlockerConfig.shouldBlockFn()).toBe(false);
-    expect(confirmSavedSpy).toHaveBeenCalledTimes(2);
+    // Cancelled confirmation, navigation-guard confirmation, then saved-file confirmation.
+    expect(confirmSavedSpy).toHaveBeenCalledTimes(3);
     confirmSavedSpy.mockRestore();
     expect(screen.getByLabelText("Outcome name — 123456")).not.toHaveValue("Protected outgoing draft");
     expect(localStorage.getItem("medresearch.extraction.v1.account-b")).toBeNull();
