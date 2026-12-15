@@ -520,7 +520,12 @@ function parsePubMedXml(xml: string): PubMedXmlNode {
   });
   parser.write(xml).close();
   if (parseError) throw new Error("PubMed returned malformed study details.");
-  if (stack.length !== 1 || document.children.length !== 1 || typeof document.children[0] === "string") {
+  if (
+    stack.length !== 1 ||
+    document.children.length !== 1 ||
+    typeof document.children[0] === "string" ||
+    document.children[0].name !== "PubmedArticleSet"
+  ) {
     throw new Error("PubMed returned malformed study details.");
   }
   return document;
@@ -560,7 +565,13 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
   const txt = (el: PubMedXmlNode | null | undefined, sel: string) => pubMedXmlText(selectPubMedXml(el, sel)[0]).trim();
   const requestedIds = new Set(ids);
   const parsedStudies = selectPubMedXml(doc, "PubmedArticle").map((a) => {
+    const citation = selectPubMedXml(a, "MedlineCitation")[0];
+    const pmid = txt(citation, "PMID");
     const art = selectPubMedXml(a, "Article")[0];
+    const titleNode = selectPubMedXml(art, "ArticleTitle")[0];
+    if (!/^[1-9]\\d*$/.test(pmid) || !art || !titleNode || !pubMedXmlText(titleNode).trim()) {
+      throw new Error("PubMed returned malformed study details.");
+    }
     const pd = selectPubMedXml(art, "JournalIssue PubDate")[0];
     const year = normalizePubMedPublicationYear(txt(pd, "Year"), txt(pd, "MedlineDate"));
     const authors = selectPubMedXml(art, "AuthorList Author").map((au) => {
@@ -572,8 +583,7 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
       : selectPubMedXml(art, "ELocationID").find((entry) => entry.attributes["EIdType"] === "doi")
         ? pubMedXmlText(selectPubMedXml(art, "ELocationID").find((entry) => entry.attributes["EIdType"] === "doi")).trim()
         : "";
-    const pmid = txt(selectPubMedXml(a, "MedlineCitation")[0], "PMID");
-    const title = pubMedXmlText(selectPubMedXml(art, "ArticleTitle")[0]).trim();
+    const title = pubMedXmlText(titleNode).trim();
     const journal = txt(art, "Journal ISOAbbreviation") || txt(art, "Journal Title");
     const journalFull = txt(art, "Journal Title");
     const volume = txt(art, "JournalIssue Volume");
