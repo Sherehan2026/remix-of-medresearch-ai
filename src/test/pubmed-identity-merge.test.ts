@@ -1,5 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { getStudyBibliographicValue, interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, assertUniquePubMedDetailRecords, assertValidRequestedPubMedIds, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyFieldSourceUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
+import { getStudyBibliographicValue, interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, assertUniquePubMedDetailRecords, assertValidRequestedPubMedIds, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, normalizePubMedEditorialMetadata, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyFieldSourceUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
+
+describe("PubMed editorial relationship direction", () => {
+  it("marks the original publication as retracted for RetractionIn, not RetractionOf", () => {
+    expect(normalizePubMedEditorialMetadata([], [{ type: "RetractionIn", relatedPmid: "200" }]).editorialFlags).toContain("retracted");
+    expect(normalizePubMedEditorialMetadata([], [{ type: "RetractionOf", relatedPmid: "100" }]).editorialFlags).toContain("retraction_notice");
+    expect(normalizePubMedEditorialMetadata([], [{ type: "RetractionOf", relatedPmid: "100" }]).editorialFlags).not.toContain("retracted");
+  });
+  it("distinguishes the original article from correction and concern notices", () => {
+    expect(normalizePubMedEditorialMetadata([], [{ type: "ErratumIn", relatedPmid: "201" }]).editorialFlags).toContain("has_correction");
+    expect(normalizePubMedEditorialMetadata([], [{ type: "ErratumFor", relatedPmid: "101" }]).editorialFlags).toContain("correction_notice");
+    expect(normalizePubMedEditorialMetadata([], [{ type: "ExpressionOfConcernIn", relatedPmid: "202" }]).editorialFlags).toContain("has_expression_of_concern");
+    expect(normalizePubMedEditorialMetadata([], [{ type: "ExpressionOfConcernFor", relatedPmid: "102" }]).editorialFlags).toContain("expression_of_concern_notice");
+  });
+  it("retains only valid numeric related PMIDs and known relation types", () => {
+    const parsed = normalizePubMedEditorialMetadata(["Retracted Publication"], [
+      { type: "RetractionIn", relatedPmid: "not-a-pmid", sourceText: "Notice record" },
+      { type: "UnknownType", relatedPmid: "303" },
+    ]);
+    expect(parsed.editorialFlags).toContain("retracted");
+    expect(parsed.editorialRelations).toEqual([{ type: "RetractionIn", sourceText: "Notice record" }]);
+  });
+});
 
 describe("PubMed publication year validation", () => {
   it("accepts valid four-digit years from Year and MedlineDate fields", () => {
