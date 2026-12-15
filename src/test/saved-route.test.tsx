@@ -173,7 +173,13 @@ describe("Saved References page", () => {
     expect(bibtexBlob).toBeInstanceOf(Blob);
     expect(risBlob.type).toContain("application/x-research-info-systems");
     expect(bibtexBlob.type).toContain("application/x-bibtex");
-    await expect(risBlob.text()).resolves.toBe("\uFEFFRIS-CONTENT");
-    await expect(bibtexBlob.text()).resolves.toBe("\uFEFFBIB-CONTENT");
+    const readBlob = (blob: Blob) => new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(reader.error);
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(blob);
+    });
+    await expect(readBlob(risBlob)).resolves.toBe("\uFEFFRIS-CONTENT");
+    await expect(readBlob(bibtexBlob)).resolves.toBe("\uFEFFBIB-CONTENT");
   });
 });
