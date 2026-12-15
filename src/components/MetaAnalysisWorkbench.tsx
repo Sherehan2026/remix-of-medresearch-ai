@@ -280,14 +280,18 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
   function exportRows() {
     if (!hydrated || !scopedStorageKey || activeStorageKey.current !== scopedStorageKey) return;
     const blob = new Blob([JSON.stringify({ version: 1, analysis: { mode, measure, model, justification }, rows: allDraftRows }, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = "medresearch-evidence-data.json"; a.click(); URL.revokeObjectURL(url);
+    const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = "medresearch-evidence-data.json"; a.click();
+    // Keep the object URL alive briefly so browsers can start the download before revocation.
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   function exportPendingRecovery(index: number) {
     const pending = pendingRecoveryExports[index];
     if (!pending) return;
     const blob = new Blob([JSON.stringify({ version: 1, analysis: pending.analysis, rows: pending.rows }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob), a = document.createElement("a");
-    a.href = url; a.download = `medresearch-protected-recovery-${index + 1}.json`; a.click(); URL.revokeObjectURL(url);
+    a.href = url; a.download = `medresearch-protected-recovery-${index + 1}.json`; a.click();
+    // Do not revoke the URL synchronously; the browser may not have consumed it yet.
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   function confirmPendingRecoverySaved(index: number) {
     if (!pendingRecoveryExports[index]) return;
