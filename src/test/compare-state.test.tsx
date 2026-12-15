@@ -5,7 +5,7 @@ import { Route } from "@/routes/compare";
 import type { Study } from "@/lib/pubmed";
 
 const state = vi.hoisted(() => ({
-  saved: [] as Array<{ pmid: string; title: string; year: string; identityStatus?: "unresolved"; metadataConflicts?: ("title" | "year")[] }>,
+  saved: [] as Study[],
   authListener: null as null | ((event: string) => void),
   unsubscribed: false,
 }));
@@ -137,7 +137,7 @@ describe("Compare page account-scoped state", () => {
 
 describe("Compare page conflict-safe study labels", () => {
   it("withholds conflicted title and year in the selection list", () => {
-    state.saved = [{ pmid: "909", title: "Conflicted title", year: "2099", metadataConflicts: ["title", "year"] }];
+    state.saved = [{ pmid: "909", title: "Conflicted title", year: "2099", metadataConflicts: ["title", "year"] } as unknown as Study];
     render(<CompareComponent />);
     expect(screen.getByText("Title withheld — source records disagree")).toBeInTheDocument();
     expect(screen.getByText(/Year unavailable/)).toBeInTheDocument();
