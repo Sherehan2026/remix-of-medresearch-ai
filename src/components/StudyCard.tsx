@@ -66,7 +66,7 @@ export function StudyCard({ s }: { s: Study }) {
         <div role="alert" className="mt-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm">
           <strong>{s.editorialStatusChecked === true ? "PubMed editorial notice — review required:" : "Editorial status not verified against PubMed:"}</strong>{" "}
           {s.editorialStatusChecked !== true ? <span> This record has not been checked against a current PubMed record; absence of a notice has not been established.</span> : null}
-          (s.editorialFlags ?? []).map((flag) => ({
+          {(s.editorialFlags ?? []).map((flag) => ({
             retracted: "This publication is marked as retracted.",
             retraction_notice: "This record is a retraction notice, not the original study.",
             has_expression_of_concern: "An expression of concern is linked to this publication.",
