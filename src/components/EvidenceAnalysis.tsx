@@ -10,8 +10,9 @@ export function isCurrentEvidenceRequest(requestSignature: string, currentSignat
   return !aborted && requestSignature === currentSignature;
 }
 
-export function hasOnlyPubMedEvidenceIdentifiers(studies: Pick<Study, "pmid" | "sourceReferences">[]): boolean {
-  return studies.every((study) => /^[1-9]\d*$/.test(study.pmid)
+export function hasOnlyPubMedEvidenceIdentifiers(studies: Pick<Study, "pmid" | "sourceReferences" | "identityStatus">[]): boolean {
+  return studies.every((study) => study.identityStatus !== "unresolved"
+    && /^[1-9]\d*$/.test(study.pmid)
     && (study.sourceReferences ?? []).some((reference) =>
       reference.provider === "PubMed"
       && reference.identifierType === "pmid"
