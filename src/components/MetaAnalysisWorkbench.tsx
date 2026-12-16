@@ -4,6 +4,7 @@ import { Calculator, Download, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { ForestPlot } from "./ForestPlot";
+import { withDraftStorageLock } from "@/lib/draft-storage-lock";
 import { fetchPubMedStudies, getStudyBibliographicValue, studyIdentifierLabel, type Study } from "@/lib/pubmed";
 import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, editorialStatusPoolingIssues, canRefreshEditorialStatusFromPubMed, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, isRelevantDraftStorageEvent, isDraftRowCountSupported, MAX_IMPORT_FILE_BYTES, findImportConflicts, prepareImportedRecords, mergeImportedDraftRows, recordsFromDraftRows, studyExtractionIdentity, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
 
@@ -320,12 +321,13 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     markDraftDirty({ rows: mergeDraftRows(updated, rows) });
     setRecords(updated);
   }
-  function startFreshExtraction(row: VerifiedRow) {
-    if (!hydrated || !scopedStorageKey || activeStorageKey.current !== scopedStorageKey) {
+  async function startFreshExtraction(row: VerifiedRow) {
+    const lockKey = scopedStorageKey;
+    if (!hydrated || !lockKey || activeStorageKey.current !== lockKey) {
       setError("Wait for the active account extraction draft to load before starting a new extraction.");
       return;
     }
-    const currentStudy = studies.find((study) => study.pmid === row.pmid);
+    const currentStudy = studiesRef.current.find((study) => study.pmid === row.pmid);
     if (!currentStudy) {
       setError("The current publication record is no longer selected. The previous extraction has not been changed.");
       return;
@@ -335,49 +337,61 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
       setError("This extraction already matches the selected publication identity; no reset is needed.");
       return;
     }
-    // Persist the protected copy before changing the active extraction. If browser
-    // storage is unavailable or the existing recovery queue is malformed, leave the
-    // old row untouched so a page reload cannot destroy the only copy.
-    const recoveryStorageKey = scopedStorageKey + ".identity-recovery";
+    const recoveryStorageKey = lockKey + ".identity-recovery";
     const recoveryId = typeof crypto.randomUUID === "function"
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const analysis = { mode, measure, model, justification };
     const recoveryEntry = {
       id: recoveryId,
-      draft: {
-        version: 1 as const,
-        rows: [{ ...row }],
-        analysis: { mode, measure, model, justification },
-      },
+      draft: { version: 1 as const, rows: [{ ...row }], analysis },
     };
     try {
-      const existingRaw = localStorage.getItem(recoveryStorageKey);
-      let existingExports: Array<{ id: string; draft: { version: 1; rows: VerifiedRow[]; analysis: { mode: DataMode; measure: EffectMeasure; model: PoolModel; justification: string } } }> = [];
-      if (existingRaw !== null) {
-        const stored = JSON.parse(existingRaw) as { version?: unknown; exports?: unknown };
-        if (stored.version !== 2 || !Array.isArray(stored.exports)) throw new Error("Invalid protected recovery format");
-        const seenRecoveryIds = new Set<string>();
-        existingExports = stored.exports.map((item) => {
-          if (!item || typeof item !== "object" || !("id" in item) || !("draft" in item)) throw new Error("Invalid protected recovery entry");
-          const entry = item as { id: unknown; draft: unknown };
-          if (typeof entry.id !== "string" || !entry.id || seenRecoveryIds.has(entry.id)) throw new Error("Invalid or duplicate protected recovery identifier");
-          seenRecoveryIds.add(entry.id);
-          const parsed = draftSchema.parse(entry.draft);
-          if (!parsed.analysis) throw new Error("Protected recovery analysis settings are missing");
-          return { id: entry.id, draft: { version: 1, rows: parsed.rows as VerifiedRow[], analysis: parsed.analysis } };
-        });
+      await withDraftStorageLock(lockKey, () => {
+        // Re-check after waiting: auth or selection may have changed while queued.
+        if (activeStorageKey.current !== lockKey || !hydrated) throw new Error("The active account changed while waiting for the recovery lock. The previous extraction remains unchanged.");
+        const latestStudy = studiesRef.current.find((study) => study.pmid === row.pmid);
+        if (!latestStudy || studyExtractionIdentity(latestStudy) !== currentIdentity) {
+          throw new Error("The publication identity changed while waiting for the recovery lock. The previous extraction remains unchanged.");
+        }
+        const existingRaw = localStorage.getItem(recoveryStorageKey);
+        let existingExports: Array<{ id: string; draft: { version: 1; rows: VerifiedRow[]; analysis: typeof analysis } }> = [];
+        if (existingRaw !== null) {
+          const stored = JSON.parse(existingRaw) as { version?: unknown; exports?: unknown };
+          if (stored.version !== 2 || !Array.isArray(stored.exports)) throw new Error("Invalid protected recovery format");
+          const seenRecoveryIds = new Set<string>();
+          existingExports = stored.exports.map((item) => {
+            if (!item || typeof item !== "object" || !("id" in item) || !("draft" in item)) throw new Error("Invalid protected recovery entry");
+            const entry = item as { id: unknown; draft: unknown };
+            if (typeof entry.id !== "string" || !entry.id || seenRecoveryIds.has(entry.id)) throw new Error("Invalid or duplicate protected recovery identifier");
+            seenRecoveryIds.add(entry.id);
+            const parsed = draftSchema.parse(entry.draft);
+            if (!parsed.analysis) throw new Error("Protected recovery analysis settings are missing");
+            return { id: entry.id, draft: { version: 1, rows: parsed.rows as VerifiedRow[], analysis: parsed.analysis } };
+          });
+        }
+        if (existingExports.some((entry) => entry.id === recoveryId)) throw new Error("Recovery identifier collision");
+        localStorage.setItem(recoveryStorageKey, JSON.stringify({ version: 2, exports: [...existingExports, recoveryEntry] }));
+      });
+      if (activeStorageKey.current !== lockKey) {
+        setError("The protected extraction was preserved, but the account changed before the fresh extraction could begin. Reload the active account before continuing.");
+        return;
       }
-      if (existingExports.some((entry) => entry.id === recoveryId)) throw new Error("Recovery identifier collision");
-      const nextExports = [...existingExports, recoveryEntry];
-      localStorage.setItem(recoveryStorageKey, JSON.stringify({ version: 2, exports: nextExports }));
       setPendingRecoveryExports((pending) => [...pending, {
         recoveryId,
         rows: [{ ...row }],
-        analysis: { mode, measure, model, justification },
+        analysis,
         storageKey: recoveryStorageKey,
       }]);
-    } catch {
-      setError("Could not safely preserve this older extraction in browser storage. The original extraction remains unchanged; export your data before trying again.");
+    } catch (cause) {
+      setError(cause instanceof Error
+        ? cause.message
+        : "Could not safely preserve this older extraction. The original extraction remains unchanged; export your data before trying again.");
+      return;
+    }
+    const latestStudy = studiesRef.current.find((study) => study.pmid === row.pmid);
+    if (!latestStudy || studyExtractionIdentity(latestStudy) !== currentIdentity || activeStorageKey.current !== lockKey) {
+      setError("The previous extraction is preserved in the recovery queue. The active extraction was not reset because the account or publication changed.");
       return;
     }
     const freshRow = emptyVerifiedRow(row.pmid, currentIdentity);
@@ -438,76 +452,96 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
       setError("Could not complete the protected recovery download. The recovery copy is still preserved; try again.");
     }
   }
-  function confirmPendingRecoverySaved(index: number) {
+  async function confirmPendingRecoverySaved(index: number) {
     const selected = pendingRecoveryExports[index];
     if (!selected) return;
     if (!window.confirm("Only confirm after you have located and safely saved the protected recovery file. Remove this recovery copy from browser storage?")) return;
     if (selected.storageKey) {
+      const lockKey = selected.storageKey.endsWith(".identity-recovery")
+        ? selected.storageKey.slice(0, -".identity-recovery".length)
+        : selected.storageKey.endsWith(".recovery")
+          ? selected.storageKey.slice(0, -".recovery".length)
+          : selected.storageKey;
       try {
-        const raw = localStorage.getItem(selected.storageKey);
-        if (raw === null) {
-          setError("The protected recovery copy is no longer present in browser storage. Keep the downloaded file and review the recovery list before continuing.");
-          return;
-        }
-        const stored = JSON.parse(raw) as { version?: unknown; exports?: unknown };
-        if (stored.version !== 2 || !Array.isArray(stored.exports)) throw new Error("Invalid protected recovery format");
-        const remaining = stored.exports.filter((item) => {
-          if (!item || typeof item !== "object" || !("id" in item)) throw new Error("Invalid protected recovery entry");
-          return (item as { id: unknown }).id !== selected.recoveryId;
+        await withDraftStorageLock(lockKey, () => {
+          const raw = localStorage.getItem(selected.storageKey!);
+          if (raw === null) throw new Error("The protected recovery copy is no longer present in browser storage. Keep the downloaded file and review the recovery list before continuing.");
+          const stored = JSON.parse(raw) as { version?: unknown; exports?: unknown };
+          if (stored.version !== 2 || !Array.isArray(stored.exports)) throw new Error("Invalid protected recovery format");
+          const remaining = stored.exports.filter((item) => {
+            if (!item || typeof item !== "object" || !("id" in item)) throw new Error("Invalid protected recovery entry");
+            return (item as { id: unknown }).id !== selected.recoveryId;
+          });
+          if (remaining.length === stored.exports.length) throw new Error("The selected protected recovery copy could not be found");
+          if (remaining.length) localStorage.setItem(selected.storageKey!, JSON.stringify({ version: 2, exports: remaining }));
+          else localStorage.removeItem(selected.storageKey!);
         });
-        if (remaining.length === stored.exports.length) throw new Error("The selected protected recovery copy could not be found");
-        if (remaining.length) localStorage.setItem(selected.storageKey, JSON.stringify({ version: 2, exports: remaining }));
-        else localStorage.removeItem(selected.storageKey);
-      } catch {
-        setError("Could not remove the confirmed recovery copy from browser storage. It remains preserved; try again after checking the downloaded file.");
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Could not remove the confirmed recovery copy. It remains preserved; try again after checking the downloaded file.");
         return;
       }
     }
-    setPendingRecoveryExports((items) => items.filter((_, itemIndex) => itemIndex !== index));
+    setPendingRecoveryExports((items) => items.filter((item) => item.recoveryId !== selected.recoveryId));
   }
-  function saveDraft() {
-    if (!scopedStorageKey || !hydrated || activeStorageKey.current !== scopedStorageKey) { setError("Wait for the active account's extraction draft to load before saving."); return; }
+  async function saveDraft() {
+    const lockKey = scopedStorageKey;
+    if (!lockKey || !hydrated || activeStorageKey.current !== lockKey) {
+      setError("Wait for the active account's extraction draft to load before saving.");
+      return;
+    }
+    const rowsToSave = allDraftRows.map((row) => ({ ...row }));
+    const analysisToSave = { mode, measure, model, justification };
+    const baselineSnapshot = savedDraftSnapshot.current;
+    if (!isDraftRowCountSupported(rowsToSave.length)) {
+      setError(`This browser draft supports up to 1000 study rows. Your ${rowsToSave.length} rows were not saved; export your data to preserve it before reducing the draft size.`);
+      return;
+    }
     try {
-      if (!isDraftRowCountSupported(allDraftRows.length)) {
-        setError(`This browser draft supports up to 1000 study rows. Your ${allDraftRows.length} rows were not saved; export your data to preserve it before reducing the draft size.`);
-        return;
-      }
-      const currentValue = localStorage.getItem(scopedStorageKey);
-      if (!draftSnapshotMatches(currentValue, savedDraftSnapshot.current)) {
-        setDraftConflict(true);
-        setError("This extraction draft has changed since it was loaded. Export your current work if needed, then reload before saving so newer changes are not overwritten.");
-        return;
-      }
-      const nextValue = JSON.stringify({ version: 1, analysis: { mode, measure, model, justification }, rows: allDraftRows });
-      localStorage.setItem(scopedStorageKey, nextValue);
-      const recoveryKey = scopedStorageKey + ".recovery";
-      const recoveryRaw = localStorage.getItem(recoveryKey);
-      let recoveryPreserved = false;
-      if (recoveryRaw) {
-        try {
-          const recovery = JSON.parse(recoveryRaw) as { version?: unknown; baseSnapshot?: unknown; draft?: unknown };
-          // A recovery copy is cleared only when it is the exact, validated copy
-          // offered to the user for review. Stale or malformed copies are kept.
-          if (recovery.version === 1
-            && recovery.baseSnapshot === savedDraftSnapshot.current
-            && draftSchema.safeParse(recovery.draft).success) {
-            localStorage.removeItem(recoveryKey);
-          } else {
+      await withDraftStorageLock(lockKey, () => {
+        // Never persist a stale React render that waited behind another tab.
+        if (activeStorageKey.current !== lockKey || !hydrated || scopedStorageKey !== lockKey) {
+          throw new Error("The active account changed while waiting for the save lock. The draft was not saved.");
+        }
+        const currentDraft = currentDraftRef.current;
+        if (JSON.stringify(currentDraft.rows) !== JSON.stringify(rowsToSave)
+          || JSON.stringify(currentDraft.analysis) !== JSON.stringify(analysisToSave)) {
+          throw new Error("The extraction changed while waiting for the save lock. Save again to include the latest edits.");
+        }
+        const currentValue = localStorage.getItem(lockKey);
+        if (!draftSnapshotMatches(currentValue, baselineSnapshot) || savedDraftSnapshot.current !== baselineSnapshot) {
+          setDraftConflict(true);
+          throw new Error("This extraction draft has changed since it was loaded. Export your current work if needed, then reload before saving so newer data are not overwritten.");
+        }
+        const nextValue = JSON.stringify({ version: 1, analysis: analysisToSave, rows: rowsToSave });
+        localStorage.setItem(lockKey, nextValue);
+        const recoveryKey = lockKey + ".recovery";
+        const recoveryRaw = localStorage.getItem(recoveryKey);
+        let recoveryPreserved = false;
+        if (recoveryRaw) {
+          try {
+            const recovery = JSON.parse(recoveryRaw) as { version?: unknown; baseSnapshot?: unknown; draft?: unknown };
+            if (recovery.version === 1
+              && recovery.baseSnapshot === baselineSnapshot
+              && draftSchema.safeParse(recovery.draft).success) {
+              localStorage.removeItem(recoveryKey);
+            } else {
+              recoveryPreserved = true;
+            }
+          } catch {
             recoveryPreserved = true;
           }
-        } catch {
-          // Preserve unreadable recovery data rather than deleting the only copy.
-          recoveryPreserved = true;
         }
-      }
-      savedDraftSnapshot.current = nextValue;
-      currentDraftRef.current = { dirty: false, rows: allDraftRows, analysis: { mode, measure, model, justification } };
-      setDraftConflict(false);
-      setDraftDirty(false);
-      setError(recoveryPreserved
-        ? "The current draft was saved. An older or unverified recovery copy remains preserved; export and review it before clearing browser data."
-        : "");
-    } catch { setError("Could not save extraction data in this browser. Export the data instead."); }
+        savedDraftSnapshot.current = nextValue;
+        currentDraftRef.current = { dirty: false, rows: rowsToSave, analysis: analysisToSave };
+        setDraftConflict(false);
+        setDraftDirty(false);
+        setError(recoveryPreserved
+          ? "The current draft was saved. An older or unverified recovery copy remains preserved; export and review it before clearing browser data."
+          : "");
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save extraction data safely in this browser. Export the data instead.");
+    }
   }
   async function importRows(file: File | undefined) {
     if (!file) return;
