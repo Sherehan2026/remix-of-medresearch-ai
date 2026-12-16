@@ -251,6 +251,21 @@ describe("Saved PubMed records", () => {
     expect(mockState.rows).toHaveLength(0);
   });
 
+  it("normalizes stable identifiers consistently for save, lookup, locking, and removal", async () => {
+    await toggleSaved({ ...study, pmid: " 123456 " });
+    expect(mockState.rows).toHaveLength(1);
+    expect(mockState.rows[0]).toMatchObject({ pmid: "123456", user_id: "test-user" });
+
+    // The canonical form must address the same database row, not create a second save.
+    await toggleSaved({ ...study, pmid: "123456" });
+    expect(mockState.rows).toHaveLength(0);
+
+    await toggleSaved({ ...study, pmid: " 123456 " });
+    await removeSaved(" 123456 ");
+    expect(mockState.rows).toHaveLength(0);
+    expect(mockState.deleteCallCount).toBe(2);
+  });
+
   it("preserves unresolved identity status when decoding legacy saved rows and strips verified provenance", () => {
     const unresolved: Study = {
       ...study,
