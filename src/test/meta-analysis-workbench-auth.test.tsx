@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MetaAnalysisWorkbench } from "@/components/MetaAnalysisWorkbench";
 import { useBlocker } from "@tanstack/react-router";
 import { fetchPubMedStudies, type Study } from "@/lib/pubmed";
@@ -52,10 +52,36 @@ const study: Study = {
   }],
 };
 
+const originalLocksDescriptor = Object.getOwnPropertyDescriptor(navigator, "locks");
+const lockQueues = new Map<string, Promise<void>>();
+const mockLockRequest = async (name: string, _options: LockOptions, callback: () => unknown) => {
+  const previous = lockQueues.get(name) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => { release = resolve; });
+  lockQueues.set(name, current);
+  await previous;
+  try {
+    return await callback();
+  } finally {
+    release();
+    if (lockQueues.get(name) === current) lockQueues.delete(name);
+  }
+};
+
+beforeEach(() => {
+  lockQueues.clear();
+  Object.defineProperty(navigator, "locks", {
+    configurable: true,
+    value: { request: mockLockRequest },
+  });
+});
+
 afterEach(() => {
   // A failed assertion must not leak fake timers or URL/storage spies into later tests.
   vi.useRealTimers();
   vi.restoreAllMocks();
+  if (originalLocksDescriptor) Object.defineProperty(navigator, "locks", originalLocksDescriptor);
+  else Reflect.deleteProperty(navigator, "locks");
   cleanup();
   localStorage.clear();
   vi.mocked(useBlocker).mockClear();
