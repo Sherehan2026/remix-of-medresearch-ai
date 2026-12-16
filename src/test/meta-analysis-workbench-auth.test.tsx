@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MetaAnalysisWorkbench } from "@/components/MetaAnalysisWorkbench";
 import { useBlocker } from "@tanstack/react-router";
 import { fetchPubMedStudies, type Study } from "@/lib/pubmed";
-import { canRefreshEditorialStatusFromPubMed } from "@/lib/meta-analysis";
+import { canRefreshEditorialStatusFromPubMed, emptyVerifiedRow } from "@/lib/meta-analysis";
 
 const authMock = vi.hoisted(() => ({
   listener: null as null | ((event: string, session: { user?: { id: string } } | null) => void),
@@ -235,6 +235,38 @@ describe("Meta-analysis current PubMed editorial verification", () => {
       expect(screen.getByRole("status").textContent).not.toContain("editorial status has not been verified against a current PubMed record");
       expect(screen.getByRole("status").textContent).not.toContain("editorial notice or linked correction/retraction concern");
     });
+  });
+
+  it("preserves but blocks saved extraction values when publication identity changes under the same PMID", async () => {
+    const oldRow = {
+      ...emptyVerifiedRow("123456"),
+      outcome: "Old outcome",
+      estimate: "0.75",
+      se: "0.12",
+      sourceUrl: "https://example.org/old",
+      sourceLocation: "Table 4",
+      sourceQuote: "Old publication excerpt",
+      verified: true,
+      independent: true,
+      compatible: true,
+    };
+    localStorage.setItem("medresearch.extraction.v1.account-a", JSON.stringify({
+      version: 1,
+      rows: [oldRow],
+      analysis: { mode: "estimate", measure: "RR", model: "fixed", justification: "Preserved legacy draft for regression test" },
+    }));
+
+    const changedStudy = { ...study, title: "A new publication identity" };
+    render(<MetaAnalysisWorkbench studies={[changedStudy]} step="data" onStep={vi.fn()} />);
+    const outcome = await screen.findByLabelText("Outcome name — 123456");
+    expect(outcome).toHaveValue("Old outcome");
+    expect(screen.getByLabelText("Effect estimate — 123456")).toHaveValue(0.75);
+    expect(screen.getByRole("alert").textContent).toContain("earlier or unverified publication identity");
+
+    fireEvent.change(outcome, { target: { value: "Freshly reviewed outcome" } });
+    expect(outcome).toHaveValue("Freshly reviewed outcome");
+    expect(screen.getByLabelText("Effect estimate — 123456")).toHaveValue(null);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("does not apply PubMed editorial status when the selected title differs from the fetched record", async () => {
