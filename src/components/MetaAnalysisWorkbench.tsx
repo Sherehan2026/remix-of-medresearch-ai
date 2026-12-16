@@ -13,7 +13,7 @@ const numericLabel = (key: NumericField, measure: EffectMeasure) =>
   key === "se" && (measure === "RR" || measure === "OR") ? "Effect SE (log ratio scale)" : numericLabels[key];
 type Step = "data" | "eligibility" | "results";
 type EditorialVerification = { selectionKey: string; status: "loading" | "complete" | "error"; studies: Study[] };
-type PendingRecoveryExport = { rows: VerifiedRow[]; analysis: { mode: DataMode; measure: EffectMeasure; model: PoolModel; justification: string }; storageKey?: string };
+type PendingRecoveryExport = { recoveryId: string; rows: VerifiedRow[]; analysis: { mode: DataMode; measure: EffectMeasure; model: PoolModel; justification: string }; storageKey?: string };
 const storageKey = "medresearch.extraction.v1";
 
 export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }: { studies: Study[]; step: Step; onStep: (step: Step) => void; active?: boolean }) {
@@ -195,11 +195,16 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
           const identityRecoveryRaw = localStorage.getItem(identityRecoveryKey);
           if (identityRecoveryRaw) {
             const stored = JSON.parse(identityRecoveryRaw) as { version?: unknown; exports?: unknown };
-            if (stored.version !== 1 || !Array.isArray(stored.exports)) throw new Error("Invalid protected recovery format");
+            if (stored.version !== 2 || !Array.isArray(stored.exports)) throw new Error("Invalid protected recovery format");
+            const seenRecoveryIds = new Set<string>();
             const restoredExports = stored.exports.map((item) => {
-              const parsed = draftSchema.parse(item);
+              if (!item || typeof item !== "object" || !("id" in item) || !("draft" in item)) throw new Error("Invalid protected recovery entry");
+              const entry = item as { id: unknown; draft: unknown };
+              if (typeof entry.id !== "string" || !entry.id || seenRecoveryIds.has(entry.id)) throw new Error("Invalid or duplicate protected recovery identifier");
+              seenRecoveryIds.add(entry.id);
+              const parsed = draftSchema.parse(entry.draft);
               if (!parsed.analysis) throw new Error("Protected recovery analysis settings are missing");
-              return { rows: parsed.rows as VerifiedRow[], analysis: parsed.analysis, storageKey: identityRecoveryKey };
+              return { recoveryId: entry.id, rows: parsed.rows as VerifiedRow[], analysis: parsed.analysis, storageKey: identityRecoveryKey };
             });
             setPendingRecoveryExports((pending) => [
               ...pending.filter((item) => item.storageKey !== identityRecoveryKey),
@@ -330,26 +335,39 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     // storage is unavailable or the existing recovery queue is malformed, leave the
     // old row untouched so a page reload cannot destroy the only copy.
     const recoveryStorageKey = scopedStorageKey + ".identity-recovery";
+    const recoveryId = typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const recoveryEntry = {
-      version: 1 as const,
-      rows: [{ ...row }],
-      analysis: { mode, measure, model, justification },
+      id: recoveryId,
+      draft: {
+        version: 1 as const,
+        rows: [{ ...row }],
+        analysis: { mode, measure, model, justification },
+      },
     };
     try {
       const existingRaw = localStorage.getItem(recoveryStorageKey);
-      let existingExports: Array<{ version: 1; rows: VerifiedRow[]; analysis: { mode: DataMode; measure: EffectMeasure; model: PoolModel; justification: string } }> = [];
+      let existingExports: Array<{ id: string; draft: { version: 1; rows: VerifiedRow[]; analysis: { mode: DataMode; measure: EffectMeasure; model: PoolModel; justification: string } } }> = [];
       if (existingRaw !== null) {
         const stored = JSON.parse(existingRaw) as { version?: unknown; exports?: unknown };
-        if (stored.version !== 1 || !Array.isArray(stored.exports)) throw new Error("Invalid protected recovery format");
+        if (stored.version !== 2 || !Array.isArray(stored.exports)) throw new Error("Invalid protected recovery format");
+        const seenRecoveryIds = new Set<string>();
         existingExports = stored.exports.map((item) => {
-          const parsed = draftSchema.parse(item);
+          if (!item || typeof item !== "object" || !("id" in item) || !("draft" in item)) throw new Error("Invalid protected recovery entry");
+          const entry = item as { id: unknown; draft: unknown };
+          if (typeof entry.id !== "string" || !entry.id || seenRecoveryIds.has(entry.id)) throw new Error("Invalid or duplicate protected recovery identifier");
+          seenRecoveryIds.add(entry.id);
+          const parsed = draftSchema.parse(entry.draft);
           if (!parsed.analysis) throw new Error("Protected recovery analysis settings are missing");
-          return { version: 1, rows: parsed.rows as VerifiedRow[], analysis: parsed.analysis };
+          return { id: entry.id, draft: { version: 1, rows: parsed.rows as VerifiedRow[], analysis: parsed.analysis } };
         });
       }
+      if (existingExports.some((entry) => entry.id === recoveryId)) throw new Error("Recovery identifier collision");
       const nextExports = [...existingExports, recoveryEntry];
-      localStorage.setItem(recoveryStorageKey, JSON.stringify({ version: 1, exports: nextExports }));
+      localStorage.setItem(recoveryStorageKey, JSON.stringify({ version: 2, exports: nextExports }));
       setPendingRecoveryExports((pending) => [...pending, {
+        recoveryId,
         rows: [{ ...row }],
         analysis: { mode, measure, model, justification },
         storageKey: recoveryStorageKey,
@@ -428,17 +446,13 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
           return;
         }
         const stored = JSON.parse(raw) as { version?: unknown; exports?: unknown };
-        if (stored.version !== 1 || !Array.isArray(stored.exports)) throw new Error("Invalid protected recovery format");
+        if (stored.version !== 2 || !Array.isArray(stored.exports)) throw new Error("Invalid protected recovery format");
         const remaining = stored.exports.filter((item) => {
-          try {
-            const parsed = draftSchema.parse(item);
-            return JSON.stringify(parsed.rows) !== JSON.stringify(selected.rows) ||
-              JSON.stringify(parsed.analysis) !== JSON.stringify(selected.analysis);
-          } catch {
-            return true;
-          }
+          if (!item || typeof item !== "object" || !("id" in item)) throw new Error("Invalid protected recovery entry");
+          return (item as { id: unknown }).id !== selected.recoveryId;
         });
-        if (remaining.length) localStorage.setItem(selected.storageKey, JSON.stringify({ version: 1, exports: remaining }));
+        if (remaining.length === stored.exports.length) throw new Error("The selected protected recovery copy could not be found");
+        if (remaining.length) localStorage.setItem(selected.storageKey, JSON.stringify({ version: 2, exports: remaining }));
         else localStorage.removeItem(selected.storageKey);
       } catch {
         setError("Could not remove the confirmed recovery copy from browser storage. It remains preserved; try again after checking the downloaded file.");
