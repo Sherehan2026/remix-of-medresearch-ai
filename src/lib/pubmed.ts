@@ -393,7 +393,7 @@ function providerSearchTerm(term: string): string {
   return term.trim();
 }
 
-const STOP = new Set(["the", "a", "an", "of", "in", "on", "for", "and", "or", "not", "with", "to", "by", "vs", "versus", "is", "are", "does", "do", "what", "how", "effect", "effects", "patients"]);
+const STOP = new Set(["the", "a", "an", "of", "in", "on", "for", "and", "or", "not", "with", "to", "by", "vs", "versus", "is", "are", "does", "do", "what", "how"]);
 
 export function broaderQueries(term: string): string[] {
   // Never broaden a query whose Boolean, field, phrase, or wildcard syntax
