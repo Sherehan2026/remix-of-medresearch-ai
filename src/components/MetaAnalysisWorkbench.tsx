@@ -209,7 +209,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
         if (draftValue) {
           const parsed = draftSchema.parse(JSON.parse(draftValue));
           if (generation !== storageGeneration.current || !alive) return;
-          const restored = recordsFromDraftRows(parsed.rows);
+          const restored = recordsFromDraftRows(parsed.rows as VerifiedRow[]);
            recordsRef.current = restored;
            setRecords(restored);
           if (parsed.analysis) { setMode(parsed.analysis.mode); setMeasure(parsed.analysis.measure); setModel(parsed.analysis.model); setJustification(parsed.analysis.justification); }
@@ -398,7 +398,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
       const parsed = importSchema.parse(JSON.parse(await file.text()));
       if (activeStorageKey.current !== importStorageKey) throw new Error("The active account changed while the file was being read. Please import it again.");
       if (new Set(parsed.rows.map((r) => r.pmid)).size !== parsed.rows.length) throw new Error("Imported rows must have unique source identifiers.");
-      const prepared = prepareImportedRecords(recordsRef.current, parsed.rows);
+      const prepared = prepareImportedRecords(recordsRef.current, parsed.rows as VerifiedRow[]);
       if (!prepared.ok) throw new Error(`Import stopped to protect existing extraction data. These study IDs already contain saved values: ${prepared.conflicts.join(", ")}. Export your current work before replacing or clearing those records.`);
       // Imported identity claims are untrusted. Keep rows unbound until the user
       // reviews the current source and edits the extraction for that publication.
