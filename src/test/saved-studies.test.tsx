@@ -72,6 +72,44 @@ describe("Saved PubMed records", () => {
     expect(screen.getByTestId("saved-pmids")).not.toHaveTextContent("11111111");
   });
 
+  it("does not let a stale in-flight read overwrite a newly saved reference", async () => {
+    let resolveOrder!: (value: { data: Array<Record<string, unknown>>; error: null }) => void;
+    render(<SavedReadback />);
+    await waitFor(() => expect(mockState.authListener).toBeTypeOf("function"));
+    mockState.nextOrderPromise = new Promise((resolve) => { resolveOrder = resolve; mockState.pendingOrderResolve = resolve; });
+    act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "test-user" } }); });
+    await waitFor(() => expect(mockState.orderCallCount).toBeGreaterThan(0));
+
+    await act(async () => { await toggleSaved({ ...study, pmid: "55555555" }); });
+    expect(screen.getByTestId("saved-pmids")).toHaveTextContent("55555555");
+
+    await act(async () => {
+      resolveOrder({ data: [], error: null });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("saved-pmids")).toHaveTextContent("55555555");
+  });
+
+  it("does not let a stale in-flight read restore a deleted reference", async () => {
+    let resolveOrder!: (value: { data: Array<Record<string, unknown>>; error: null }) => void;
+    const deletedRow = { pmid: "66666666", title: "Deleted reference", authors: "A", journal: "J", publication_year: "2020", abstract: null, notes: null, user_id: "test-user" };
+    mockState.rows = [deletedRow];
+    render(<SavedReadback />);
+    await waitFor(() => expect(mockState.authListener).toBeTypeOf("function"));
+    mockState.nextOrderPromise = new Promise((resolve) => { resolveOrder = resolve; mockState.pendingOrderResolve = resolve; });
+    act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "test-user" } }); });
+    await waitFor(() => expect(mockState.orderCallCount).toBeGreaterThan(0));
+
+    await act(async () => { await removeSaved("66666666"); });
+    expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
+
+    await act(async () => {
+      resolveOrder({ data: [deletedRow], error: null });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
+  });
+
   it("ignores a pending library response after sign-out", async () => {
     let resolveOrder!: (value: { data: Array<Record<string, unknown>>; error: null }) => void;
     mockState.nextOrderPromise = new Promise((resolve) => { resolveOrder = resolve; mockState.pendingOrderResolve = resolve; });
