@@ -402,7 +402,8 @@ export function broaderQueries(term: string): string[] {
   const plain = term.replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
   const words = plain.split(" ").filter((w) => w.length > 1 && !STOP.has(w.toLowerCase()));
   const out: string[] = [];
-  const add = (q: string) => { if (q && q !== term.trim() && !out.includes(q)) out.push(q); };
+  const normalizedOriginal = term.trim().replace(/\s+/g, " ");
+  const add = (q: string) => { if (q && q !== normalizedOriginal && !out.includes(q)) out.push(q); };
   // Removing trailing terms can make a fallback narrower, not broader.
   // Keep only candidates that relax the original free-text query.
   add(words.join(" "));
