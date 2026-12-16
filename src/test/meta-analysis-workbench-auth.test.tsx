@@ -649,7 +649,7 @@ describe("Meta-analysis extraction account isolation", () => {
     const confirmSavedSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     fireEvent.click(confirmSaved);
     expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
-    expect(confirmSavedSpy).toHaveBeenCalledWith("Only confirm after you have located and safely saved the protected recovery file. Remove this in-memory recovery copy?");
+    expect(confirmSavedSpy).toHaveBeenCalledWith("Only confirm after you have located and safely saved the protected recovery file. Remove this recovery copy from browser storage?");
 
     // While the recovery copy is pending, both browser unload and router
     // navigation must be blocked unless the user explicitly confirms discard.
