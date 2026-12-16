@@ -459,7 +459,7 @@ describe("Meta-analysis extraction account isolation", () => {
     });
 
     await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue("Pain score"));
-    expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
+    expect(await screen.findByRole("status")).toHaveTextContent("unsaved extraction changes");
     expect(localStorage.getItem("medresearch.extraction.v1.account-a")).toBeNull();
   });
 
@@ -569,6 +569,7 @@ describe("Meta-analysis extraction account isolation", () => {
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
     await screen.findByLabelText("Outcome name — 123456");
     const exportButton = screen.getByRole("button", { name: "Export data / template" });
+    await waitFor(() => expect(exportButton).toBeEnabled());
 
     vi.spyOn(URL, "createObjectURL").mockImplementation(() => { throw new Error("Object URL unavailable"); });
     fireEvent.click(exportButton);
