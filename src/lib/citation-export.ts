@@ -177,7 +177,7 @@ export function toBibTeX(studies: Study[]): string {
     ];
     if (study.identityStatus !== "unresolved" && /^\d+$/.test(study.pmid)) {
       fields.push(["pmid", study.pmid]);
-    } else if (/^PMCID:/i.test(study.pmid)) {
+    } else if (study.identityStatus !== "unresolved" && /^PMCID:/i.test(study.pmid)) {
       const rawPmcid = study.pmid.slice("PMCID:".length).trim();
       const pmcid = rawPmcid.match(/(?:^|[/:])(PMC\d+)(?:\/|$)/i)?.[1]?.toUpperCase();
       if (pmcid) fields.push(["pmcid", pmcid]);
