@@ -323,6 +323,43 @@ describe("Saved PubMed records", () => {
     expect(toBibTeX([decoded])).toContain("Identity unresolved; verify before citation.");
   });
 
+  it("retains unresolved DOI source identity without promoting it to a verified DOI", () => {
+    const unresolved: Study = {
+      ...study,
+      pmid: "DOI:10.1000/conflicted",
+      doi: "10.1000/conflicted",
+      identityStatus: "unresolved",
+      source: "Crossref",
+      sourceUrl: "https://api.crossref.org/works/10.1000%2Fconflicted",
+      sourceReferences: [{
+        provider: "Crossref",
+        identifierType: "doi",
+        identifier: "10.1000/conflicted",
+        recordUrl: "https://api.crossref.org/works/10.1000%2Fconflicted",
+      }],
+    };
+    const decoded = decodeStudy({
+      pmid: unresolved.pmid,
+      title: unresolved.title,
+      authors: "Smith AB",
+      journal: "Journal",
+      publication_year: "2020",
+      abstract: "Unresolved abstract",
+      url: unresolved.sourceUrl,
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(unresolved),
+    });
+
+    expect(decoded.pmid).toBe("DOI:10.1000/conflicted");
+    expect(decoded.identityStatus).toBe("unresolved");
+    expect(decoded.doi).toBe("");
+    expect(decoded.sourceUrl).toBe("");
+    expect(decoded.sourceReferences).toBeUndefined();
+    expect(toRis([decoded])).toContain("Identity unresolved; verify before citation.");
+    expect(toRis([decoded])).not.toContain("DO  - 10.1000/conflicted");
+    expect(toBibTeX([decoded])).toContain("Unresolved source ID: DOI:10.1000/conflicted");
+    expect(toBibTeX([decoded])).not.toContain("doi = {10.1000/conflicted}");
+  });
+
   it("rejects unresolved identity records at the persistence boundary", async () => {
     await expect(toggleSaved({ ...study, pmid: "OPENALEX:W123456789", identityStatus: "unresolved" }))
       .rejects.toThrow("cannot be saved as a verified study");
