@@ -1,6 +1,16 @@
 name: Supabase RLS isolation
 
 on:
+  push:
+    branches:
+      - audit/evidence-interpretation-guard
+    paths:
+      - ".github/workflows/supabase-rls.yml"
+      - "scripts/supabase-rls-isolation.mjs"
+      - "supabase/config.toml"
+      - "supabase/migrations/**"
+      - "package.json"
+      - "bun.lock"
   pull_request:
     branches:
       - integration/verified-search-fallback-with-identity-guards
