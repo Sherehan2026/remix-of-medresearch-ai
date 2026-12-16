@@ -209,6 +209,38 @@ describe("Saved PubMed records", () => {
     expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
   });
 
+
+  it("orders a removal after an in-flight save for the same account and identifier", async () => {
+    let resolveInsert!: (value: { error: null }) => void;
+    mockState.nextInsertPromise = new Promise((resolve) => { resolveInsert = resolve; });
+    render(<SavedReadback />);
+    await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));
+
+    let savePromise!: Promise<void>;
+    let removePromise!: Promise<void>;
+    await act(async () => {
+      savePromise = toggleSaved({ ...study, pmid: "77777777" });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(mockState.insertCallCount).toBe(1));
+
+    await act(async () => {
+      removePromise = removeSaved("77777777");
+      await Promise.resolve();
+    });
+    expect(mockState.deleteCallCount).toBe(0);
+
+    await act(async () => {
+      resolveInsert({ error: null });
+      await savePromise;
+      await removePromise;
+    });
+    expect(mockState.rows).not.toContainEqual(expect.objectContaining({ pmid: "77777777", user_id: "test-user" }));
+    expect(screen.getByTestId("saved-pmids")).not.toHaveTextContent("77777777");
+    expect(mockState.deleteCallCount).toBe(1);
+  });
+
   it("rejects malformed or missing stable identifiers before persistence", async () => {
     await expect(toggleSaved({ ...study, pmid: "" })).rejects.toThrow("valid stable source identifier");
     await expect(toggleSaved({ ...study, pmid: "https://untrusted.example/fake" })).rejects.toThrow("valid stable source identifier");
