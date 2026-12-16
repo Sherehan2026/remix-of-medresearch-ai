@@ -10,6 +10,10 @@ const authMock = vi.hoisted(() => ({
   getUser: null as null | (() => Promise<{ data: { user: { id: string } | null }; error: null }>),
 }));
 
+vi.mock("@/lib/draft-storage-lock", () => ({
+  withDraftStorageLock: async (_storageKey: string, operation: () => unknown) => operation(),
+}));
+
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: {
