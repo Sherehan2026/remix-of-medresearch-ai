@@ -4,6 +4,7 @@ import { MetaAnalysisWorkbench } from "@/components/MetaAnalysisWorkbench";
 import { useBlocker } from "@tanstack/react-router";
 import { fetchPubMedStudies, type Study } from "@/lib/pubmed";
 import { canRefreshEditorialStatusFromPubMed, emptyVerifiedRow } from "@/lib/meta-analysis";
+import { withDraftStorageLock } from "@/lib/draft-storage-lock";
 
 const authMock = vi.hoisted(() => ({
   listener: null as null | ((event: string, session: { user?: { id: string } } | null) => void),
@@ -11,7 +12,7 @@ const authMock = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/draft-storage-lock", () => ({
-  withDraftStorageLock: async (_storageKey: string, operation: () => unknown) => operation(),
+  withDraftStorageLock: vi.fn(async (_storageKey: string, operation: () => unknown) => operation()),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -92,6 +93,19 @@ afterEach(() => {
   authMock.listener = null;
   authMock.getUser = null;
   vi.mocked(fetchPubMedStudies).mockReset();
+});
+
+describe("account-scoped draft hydration", () => {
+  it("reads saved drafts and recovery snapshots through the account storage lock", async () => {
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    await screen.findByLabelText("Outcome name — 123456");
+
+    expect(withDraftStorageLock).toHaveBeenCalledWith(
+      "medresearch.extraction.v1.account-a",
+      expect.any(Function),
+    );
+  });
 });
 
 describe("PubMed editorial provenance guard", () => {
