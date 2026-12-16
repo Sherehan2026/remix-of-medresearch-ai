@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+import { verifySupabaseRequest } from "../src/integrations/supabase/auth-middleware.custom.ts";
+
+const url = process.env.SUPABASE_URL;
+const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+assert.ok(url && publishableKey && serviceRoleKey, "Only ephemeral local Supabase credentials are accepted by this isolated CI job");
+
+const admin = createClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+const client = createClient(url, publishableKey, { auth: { autoRefreshToken: false, persistSession: false } });
+const email = `middleware-${randomUUID()}@example.test`;
+const password = `Local-Test-${randomUUID()}-aA1!`;
+let userId: string | undefined;
+
+try {
+  const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  assert.ifError(created.error);
+  userId = created.data.user?.id;
+  assert.ok(userId);
+
+  const login = await client.auth.signInWithPassword({ email, password });
+  assert.ifError(login.error);
+  const token = login.data.session?.access_token;
+  assert.ok(token);
+
+  const verified = await verifySupabaseRequest(new Request("http://localhost/protected", {
+    headers: { Authorization: `Bearer ${token}` },
+  }));
+  assert.equal(verified.userId, userId);
+  assert.equal(verified.claims.role, "authenticated");
+
+  await assert.rejects(verifySupabaseRequest(new Request("http://localhost/protected")),
+    (error: unknown) => (error as { statusCode?: number }).statusCode === 401);
+  await assert.rejects(verifySupabaseRequest(new Request("http://localhost/protected", {
+    headers: { Authorization: "Bearer forged.not.valid" },
+  })), (error: unknown) => (error as { statusCode?: number }).statusCode === 401);
+
+  console.log("PASS: production verifier accepted a real local authenticated JWT and rejected missing/forged credentials.");
+} finally {
+  if (userId) {
+    const removed = await admin.auth.admin.deleteUser(userId);
+    if (removed.error) {
+      console.error("Failed to clean up temporary local Auth user:", removed.error.message);
+      process.exitCode = 1;
+    }
+  }
+}

@@ -7,6 +7,8 @@ on:
     paths:
       - ".github/workflows/supabase-rls.yml"
       - "scripts/supabase-rls-isolation.mjs"
+      - "scripts/supabase-auth-integration.ts"
+      - "src/integrations/supabase/auth-middleware.custom.ts"
       - "supabase/config.toml"
       - "supabase/migrations/**"
       - "package.json"
@@ -17,6 +19,8 @@ on:
     paths:
       - ".github/workflows/supabase-rls.yml"
       - "scripts/supabase-rls-isolation.mjs"
+      - "scripts/supabase-auth-integration.ts"
+      - "src/integrations/supabase/auth-middleware.custom.ts"
       - "supabase/config.toml"
       - "supabase/migrations/**"
       - "package.json"
@@ -32,21 +36,16 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
-
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
-
       - name: Set up Supabase CLI
         uses: supabase/setup-cli@v3
         with:
           version: 3.6.0
-
       - name: Start isolated local Supabase stack and apply migrations
         run: supabase start -x studio,mailpit,edge-runtime,logflare,vector,postgres-meta,realtime,storage-api,imgproxy,supavisor
-
       - name: Export ephemeral local API credentials
         shell: bash
         run: |
@@ -59,14 +58,18 @@ jobs:
             printf 'ANON_KEY=%s\n' "$ANON_KEY"
             printf 'SERVICE_ROLE_KEY=%s\n' "$SERVICE_ROLE_KEY"
           } >> "$GITHUB_ENV"
-
       - name: Verify two-user RLS isolation using real Auth JWTs
         run: |
           SUPABASE_URL="$API_URL" \
           SUPABASE_ANON_KEY="$ANON_KEY" \
           SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
           node scripts/supabase-rls-isolation.mjs
-
+      - name: Verify production authentication middleware with a real local JWT
+        run: |
+          SUPABASE_URL="$API_URL" \
+          SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
+          SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+          bun run scripts/supabase-auth-integration.ts
       - name: Stop isolated local Supabase stack
         if: always()
         run: supabase stop --no-backup
