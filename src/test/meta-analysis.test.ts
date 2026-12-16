@@ -605,3 +605,29 @@ describe("extraction publication identity binding", () => {
     expect(imported.compatible).toBe(false);
   });
 });
+
+
+describe("publication identity persistence in extraction drafts", () => {
+  const identity = studyExtractionIdentity({
+    pmid: "654321",
+    title: "Persisted publication",
+    doi: "10.1000/persisted",
+    metadataConflicts: [],
+    sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "654321" }],
+  });
+
+  it("preserves the publication identity through draft validation and restoration", () => {
+    const row = { ...emptyVerifiedRow("654321", identity), outcome: "Persisted outcome", estimate: "1.2" };
+    const parsed = draftSchema.parse({ version: 1, rows: [row] });
+    const restored = recordsFromDraftRows(parsed.rows as VerifiedRow[]);
+    expect(restored["654321"]?.publicationIdentity).toBe(identity);
+    expect(restored["654321"]?.outcome).toBe("Persisted outcome");
+    expect(restored["654321"]?.estimate).toBe("1.2");
+  });
+
+  it("marks legacy drafts without a publication identity as unbound", () => {
+    const { publicationIdentity: _removed, ...legacyRow } = emptyVerifiedRow("654321", identity);
+    const parsed = draftSchema.parse({ version: 1, rows: [legacyRow] });
+    expect(parsed.rows[0]?.publicationIdentity).toBe("");
+  });
+});
