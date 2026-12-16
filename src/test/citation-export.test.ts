@@ -244,6 +244,18 @@ describe("citation export", () => {
     expect(bib).toContain("Identity unresolved; verify before citation.");
   });
 
+  it("does not export an unresolved PMCID as a verified BibTeX PMCID", () => {
+    const unresolved: Study = {
+      ...study,
+      pmid: "PMCID:PMC7654321",
+      identityStatus: "unresolved",
+    };
+    const bib = toBibTeX([unresolved]);
+    expect(bib).not.toContain("pmcid = {PMC7654321}");
+    expect(bib).toContain("Unresolved source ID: PMCID:PMC7654321");
+    expect(bib).toContain("Identity unresolved; verify before citation.");
+  });
+
   it("does not label an unresolved numeric identifier as a verified PMID in Vancouver citations", () => {
     const unresolved: Study = {
       ...study,
