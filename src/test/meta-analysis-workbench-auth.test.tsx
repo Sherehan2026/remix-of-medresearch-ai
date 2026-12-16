@@ -274,10 +274,11 @@ describe("Meta-analysis current PubMed editorial verification", () => {
     expect(screen.queryByRole("button", { name: "Preserve old extraction and start fresh" })).not.toBeInTheDocument();
 
     const recoveryKey = "medresearch.extraction.v1.account-a.identity-recovery";
-    const storedRecovery = JSON.parse(localStorage.getItem(recoveryKey) ?? "null") as { version: number; exports: Array<{ rows: Array<{ outcome: string; estimate: string }> }> } | null;
-    expect(storedRecovery?.version).toBe(1);
+    const storedRecovery = JSON.parse(localStorage.getItem(recoveryKey) ?? "null") as { version: number; exports: Array<{ id: string; draft: { rows: Array<{ outcome: string; estimate: string }> } }> } | null;
+    expect(storedRecovery?.version).toBe(2);
     expect(storedRecovery?.exports).toHaveLength(1);
-    expect(storedRecovery?.exports[0]?.rows[0]).toMatchObject({ outcome: "Old outcome", estimate: "0.75" });
+    expect(storedRecovery?.exports[0]?.id).toBeTruthy();
+    expect(storedRecovery?.exports[0]?.draft.rows[0]).toMatchObject({ outcome: "Old outcome", estimate: "0.75" });
 
     // The protected copy must survive a full component remount, not just remain
     // in React memory while the current page stays open.
@@ -301,6 +302,37 @@ describe("Meta-analysis current PubMed editorial verification", () => {
     const exported = JSON.parse(exportedText) as { rows: Array<{ outcome: string; estimate: string }> };
     expect(exported.rows).toHaveLength(1);
     expect(exported.rows[0]).toMatchObject({ outcome: "Old outcome", estimate: "0.75" });
+  });
+
+  it("removes only the selected protected recovery snapshot when two snapshots contain identical data", async () => {
+    const recoveryKey = "medresearch.extraction.v1.account-a.identity-recovery";
+    const duplicateDraft = {
+      version: 1 as const,
+      rows: [{ ...emptyVerifiedRow("123456"), outcome: "Repeated outcome", estimate: "0.8" }],
+      analysis: { mode: "estimate" as const, measure: "RR" as const, model: "fixed" as const, justification: "Duplicate recovery regression" },
+    };
+    localStorage.setItem(recoveryKey, JSON.stringify({
+      version: 2,
+      exports: [
+        { id: "recovery-first", draft: duplicateDraft },
+        { id: "recovery-second", draft: duplicateDraft },
+      ],
+    }));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
+
+    expect(await screen.findByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download protected recovery 2" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm recovery file saved 1" }));
+
+    await waitFor(() => {
+      const stored = JSON.parse(localStorage.getItem(recoveryKey) ?? "null") as { version: number; exports: Array<{ id: string }> } | null;
+      expect(stored?.version).toBe(2);
+      expect(stored?.exports).toEqual([{ id: "recovery-second", draft: duplicateDraft }]);
+    });
+    expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download protected recovery 2" })).not.toBeInTheDocument();
   });
 
   it("does not apply PubMed editorial status when the selected title differs from the fetched record", async () => {
