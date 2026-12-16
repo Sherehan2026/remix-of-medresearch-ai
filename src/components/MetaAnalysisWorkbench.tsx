@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { ForestPlot } from "./ForestPlot";
 import { fetchPubMedStudies, getStudyBibliographicValue, studyIdentifierLabel, type Study } from "@/lib/pubmed";
-import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, editorialStatusPoolingIssues, canRefreshEditorialStatusFromPubMed, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, isRelevantDraftStorageEvent, isDraftRowCountSupported, MAX_IMPORT_FILE_BYTES, findImportConflicts, prepareImportedRecords, mergeImportedDraftRows, recordsFromDraftRows, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
+import { emptyVerifiedRow, draftSchema, importSchema, mergeDraftRows, numericFields, poolStudies, poolingIssues, editorialStatusPoolingIssues, canRefreshEditorialStatusFromPubMed, safeSourceUrl, sanitizeImportedRow, draftSnapshotMatches, isRelevantDraftStorageEvent, isDraftRowCountSupported, MAX_IMPORT_FILE_BYTES, findImportConflicts, prepareImportedRecords, mergeImportedDraftRows, recordsFromDraftRows, studyExtractionIdentity, updateVerifiedRow, type DataMode, type EffectMeasure, type MetaResult, type NumericField, type PoolModel, type VerifiedRow } from "@/lib/meta-analysis";
 
 const numericLabels: Record<NumericField, string> = { nTreatment: "Intervention N", nControl: "Comparator N", eventsTreatment: "Intervention events", eventsControl: "Comparator events", meanTreatment: "Intervention mean", meanControl: "Comparator mean", sdTreatment: "Intervention SD", sdControl: "Comparator SD", estimate: "Effect estimate", se: "Effect SE", lower: "95% CI lower", upper: "95% CI upper" };
 const contextFields = { outcome: "Outcome name", definition: "Outcome definition / measurement", units: "Measurement units", population: "Population", intervention: "Intervention / exposure", comparator: "Comparator", followUp: "Follow-up / outcome time point", design: "Study design" } as const;
@@ -110,7 +110,11 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     ? editorialVerification.studies
     : studies.map((study) => ({ ...study, editorialStatusChecked: false }));
   const fileInput = useRef<HTMLInputElement | null>(null);
-  const rows = studies.map((s) => records[s.pmid] ?? emptyVerifiedRow(s.pmid));
+  const rows = studies.map((s) => records[s.pmid] ?? emptyVerifiedRow(s.pmid, studyExtractionIdentity(s)));
+  const identityMismatches = rows.filter((row) => {
+    const study = studies.find((candidate) => candidate.pmid === row.pmid);
+    return !study || row.publicationIdentity !== studyExtractionIdentity(study);
+  });
   const allDraftRows = mergeDraftRows(records, rows);
   const signature = JSON.stringify(rows);
   const calculationSignature = JSON.stringify([signature, selectionKey, mode, measure, model, justification]);
@@ -275,7 +279,10 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
       return;
     }
     setError(""); setResult(null);
-    const next = updateVerifiedRow(row, key as Exclude<keyof VerifiedRow, "provenance">, value);
+    const currentStudy = studies.find((study) => study.pmid === row.pmid);
+    const currentIdentity = currentStudy ? studyExtractionIdentity(currentStudy) : "";
+    const baseRow = row.publicationIdentity === currentIdentity ? row : emptyVerifiedRow(row.pmid, currentIdentity);
+    const next = updateVerifiedRow(baseRow, key as Exclude<keyof VerifiedRow, "provenance">, value);
     const updated = { ...recordsRef.current, [row.pmid]: next };
     recordsRef.current = updated;
     markDraftDirty({ rows: mergeDraftRows(updated, rows) });
@@ -393,11 +400,16 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
       if (new Set(parsed.rows.map((r) => r.pmid)).size !== parsed.rows.length) throw new Error("Imported rows must have unique source identifiers.");
       const prepared = prepareImportedRecords(recordsRef.current, parsed.rows);
       if (!prepared.ok) throw new Error(`Import stopped to protect existing extraction data. These study IDs already contain saved values: ${prepared.conflicts.join(", ")}. Export your current work before replacing or clearing those records.`);
-      recordsRef.current = prepared.records;
-      const importedRows = mergeImportedDraftRows(prepared.records, rows);
+      const boundImportedRecords = { ...prepared.records };
+      for (const [key, imported] of Object.entries(boundImportedRecords)) {
+        const selectedStudy = studies.find((study) => study.pmid === imported.pmid);
+        if (selectedStudy) boundImportedRecords[key] = { ...imported, publicationIdentity: studyExtractionIdentity(selectedStudy) };
+      }
+      recordsRef.current = boundImportedRecords;
+      const importedRows = mergeImportedDraftRows(boundImportedRecords, rows);
       const importedAnalysis = parsed.analysis ?? { mode, measure, model, justification };
       markDraftDirty({ rows: importedRows, analysis: importedAnalysis });
-      setRecords(prepared.records);
+      setRecords(boundImportedRecords);
       if (parsed.analysis) { setMode(parsed.analysis.mode); setMeasure(parsed.analysis.measure); setModel(parsed.analysis.model); setJustification(parsed.analysis.justification); }
       setResult(null); setError(""); onStep("data");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not import the evidence data."); }
@@ -406,6 +418,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
   const visibleNumbers: NumericField[] = mode === "binary" ? ["nTreatment", "eventsTreatment", "nControl", "eventsControl"] : mode === "continuous" ? ["nTreatment", "meanTreatment", "sdTreatment", "nControl", "meanControl", "sdControl"] : ["nTreatment", "nControl", "estimate", "se", "lower", "upper"];
   const issues = [
     ...poolingIssues(rows, mode, measure, justification.trim().length >= 10),
+    ...identityMismatches.map((row) => `Study ${row.pmid}: saved extraction data are not bound to the current publication identity. Review the current source and edit this row to start a fresh extraction; previous data are preserved in the draft but cannot be pooled.`),
     ...editorialStatusPoolingIssues(editorialStudies),
     ...(active && editorialVerification?.selectionKey === selectionKey && editorialVerification.status === "loading"
       ? ["Checking current PubMed editorial status; numerical pooling remains blocked until verification finishes."]
