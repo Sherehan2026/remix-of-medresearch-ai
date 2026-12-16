@@ -400,16 +400,13 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
       if (new Set(parsed.rows.map((r) => r.pmid)).size !== parsed.rows.length) throw new Error("Imported rows must have unique source identifiers.");
       const prepared = prepareImportedRecords(recordsRef.current, parsed.rows);
       if (!prepared.ok) throw new Error(`Import stopped to protect existing extraction data. These study IDs already contain saved values: ${prepared.conflicts.join(", ")}. Export your current work before replacing or clearing those records.`);
-      const boundImportedRecords = { ...prepared.records };
-      for (const [key, imported] of Object.entries(boundImportedRecords)) {
-        const selectedStudy = studies.find((study) => study.pmid === imported.pmid);
-        if (selectedStudy) boundImportedRecords[key] = { ...imported, publicationIdentity: studyExtractionIdentity(selectedStudy) };
-      }
-      recordsRef.current = boundImportedRecords;
-      const importedRows = mergeImportedDraftRows(boundImportedRecords, rows);
+      // Imported identity claims are untrusted. Keep rows unbound until the user
+      // reviews the current source and edits the extraction for that publication.
+      recordsRef.current = prepared.records;
+      const importedRows = mergeImportedDraftRows(prepared.records, rows);
       const importedAnalysis = parsed.analysis ?? { mode, measure, model, justification };
       markDraftDirty({ rows: importedRows, analysis: importedAnalysis });
-      setRecords(boundImportedRecords);
+      setRecords(prepared.records);
       if (parsed.analysis) { setMode(parsed.analysis.mode); setMeasure(parsed.analysis.measure); setModel(parsed.analysis.model); setJustification(parsed.analysis.justification); }
       setResult(null); setError(""); onStep("data");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not import the evidence data."); }
