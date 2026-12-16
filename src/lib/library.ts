@@ -10,6 +10,27 @@ let loading: Promise<void> | null = null;
 let loadVersion = 0;
 const EMPTY: Study[] = [];
 
+const savedMutationQueues = new Map<string, Promise<void>>();
+
+async function withSavedMutationLock<T>(key: string, operation: () => Promise<T>): Promise<T> {
+  const lockName = `medresearch:saved-reference:${key}`;
+  if (typeof navigator !== "undefined" && navigator.locks?.request) {
+    return navigator.locks.request(lockName, { mode: "exclusive" }, operation);
+  }
+  const previous = savedMutationQueues.get(lockName) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const tail = previous.catch(() => undefined).then(() => gate);
+  savedMutationQueues.set(lockName, tail);
+  await previous.catch(() => undefined);
+  try {
+    return await operation();
+  } finally {
+    release();
+    if (savedMutationQueues.get(lockName) === tail) savedMutationQueues.delete(lockName);
+  }
+}
+
 function emit() { listeners.forEach((listener) => listener()); }
 let authSubscription: { unsubscribe: () => void } | null = null;
 function handleAuthStateChange(event: string, session: { user?: { id: string } } | null) {
@@ -337,7 +358,7 @@ export function useSaved() {
     () => EMPTY,
   );
 }
-export async function toggleSaved(study: Study) {
+async function toggleSavedUnlocked(study: Study, expectedUserId: string) {
   if (!isStableStudyIdentifier(study.pmid)) {
     throw new Error("This study does not have a valid stable source identifier and cannot be saved.");
   }
@@ -347,6 +368,7 @@ export async function toggleSaved(study: Study) {
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (!auth.user) throw new Error("Sign in to save references to your account.");
+  if (auth.user.id !== expectedUserId) throw new Error("Your account changed before this save completed. Please retry.");
   const { data: existing, error: findError } = await supabase.from("saved_studies").select("id").eq("user_id", auth.user.id).eq("pmid", study.pmid).maybeSingle();
   if (findError) throw findError;
   if (existing) {
@@ -390,10 +412,11 @@ export async function toggleSaved(study: Study) {
   loaded = true;
   emit();
 }
-export async function removeSaved(pmid: string) {
+async function removeSavedUnlocked(pmid: string, expectedUserId: string) {
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (!auth.user) throw new Error("Sign in to manage saved references.");
+  if (auth.user.id !== expectedUserId) throw new Error("Your account changed before this removal completed. Please retry.");
   const { error } = await supabase.from("saved_studies").delete().eq("user_id", auth.user.id).eq("pmid", pmid);
   if (error) throw error;
   const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
@@ -404,4 +427,34 @@ export async function removeSaved(pmid: string) {
   cache = cache.filter((item) => item.pmid !== pmid);
   loaded = true;
   emit();
+}
+
+export async function toggleSaved(study: Study) {
+  if (!isStableStudyIdentifier(study.pmid)) {
+    throw new Error("This study does not have a valid stable source identifier and cannot be saved.");
+  }
+  if (study.identityStatus === "unresolved") {
+    throw new Error("This source record has an unresolved identity conflict and cannot be saved as a verified study.");
+  }
+  const { data: auth, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  if (!auth.user) throw new Error("Sign in to save references to your account.");
+  return withSavedMutationLock(`${auth.user.id}:${study.pmid}`, async () => {
+    const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
+    if (currentAuthError) throw currentAuthError;
+    if (currentAuth.user?.id !== auth.user.id) throw new Error("Your account changed before this save completed. Please retry.");
+    return toggleSavedUnlocked(study, auth.user.id);
+  });
+}
+
+export async function removeSaved(pmid: string) {
+  const { data: auth, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  if (!auth.user) throw new Error("Sign in to manage saved references.");
+  return withSavedMutationLock(`${auth.user.id}:${pmid}`, async () => {
+    const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
+    if (currentAuthError) throw currentAuthError;
+    if (currentAuth.user?.id !== auth.user.id) throw new Error("Your account changed before this removal completed. Please retry.");
+    return removeSavedUnlocked(pmid, auth.user.id);
+  });
 }
