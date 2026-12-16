@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftSchema, emptyVerifiedRow, importSchema, MAX_IMPORT_FILE_BYTES, sanitizeImportedRow, draftSnapshotMatches, isRelevantDraftStorageEvent, isDraftRowCountSupported, findImportConflicts, prepareImportedRecords, recordsFromDraftRows, mergeDraftRows, safeSourceUrl, updateVerifiedRow, poolStudies, poolingIssues, editorialStatusPoolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
+import { draftSchema, emptyVerifiedRow, importSchema, MAX_IMPORT_FILE_BYTES, sanitizeImportedRow, draftSnapshotMatches, isRelevantDraftStorageEvent, isDraftRowCountSupported, findImportConflicts, prepareImportedRecords, recordsFromDraftRows, mergeDraftRows, safeSourceUrl, studyExtractionIdentity, updateVerifiedRow, poolStudies, poolingIssues, editorialStatusPoolingIssues, studyEffect, type VerifiedRow} from "@/lib/meta-analysis";
 function row(pmid: string, values: Partial<VerifiedRow>): VerifiedRow {
   return { ...emptyVerifiedRow(pmid), outcome: "Outcome", definition: "Same definition", units: "points", population: "Adults", intervention: "Treatment", comparator: "Control", followUp: "12 weeks", design: "Parallel randomized trial", sourceUrl: "https://example.org/publication", sourceLocation: "Table 2", sourceQuote: "Verified unit-test fixture, not a clinical record", verified: true, independent: true, compatible: true, ...values };
 }
@@ -565,3 +565,44 @@ it("pools Hedges g across three continuous studies", () => {
 });
 });
                                                                                                              
+
+
+describe("extraction publication identity binding", () => {
+  const publication = {
+    pmid: "123456",
+    title: "Original title",
+    doi: "10.1000/original",
+    identityStatus: undefined,
+    metadataConflicts: [],
+    sourceReferences: [{ provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123456" }],
+  };
+
+  it("produces a stable identity for the same source record", () => {
+    expect(studyExtractionIdentity(publication)).toBe(studyExtractionIdentity({ ...publication }));
+  });
+
+  it("changes identity when title or DOI changes under the same PMID", () => {
+    const original = studyExtractionIdentity(publication);
+    expect(studyExtractionIdentity({ ...publication, title: "Different title" })).not.toBe(original);
+    expect(studyExtractionIdentity({ ...publication, doi: "10.1000/different" })).not.toBe(original);
+  });
+
+  it("changes identity when provenance or conflict status changes", () => {
+    const original = studyExtractionIdentity(publication);
+    expect(studyExtractionIdentity({ ...publication, sourceReferences: [{ provider: "Crossref" as const, identifierType: "doi" as const, identifier: "10.1000/original" }] })).not.toBe(original);
+    expect(studyExtractionIdentity({ ...publication, metadataConflicts: ["title"] })).not.toBe(original);
+  });
+
+  it("creates new empty extraction rows bound to the supplied publication identity", () => {
+    const identity = studyExtractionIdentity(publication);
+    expect(emptyVerifiedRow(publication.pmid, identity)).toMatchObject({ pmid: publication.pmid, publicationIdentity: identity });
+  });
+
+  it("sanitizes imported rows so imported identity cannot attest current publication provenance", () => {
+    const imported = sanitizeImportedRow({ ...emptyVerifiedRow("123456"), publicationIdentity: "old-identity", verified: true, independent: true, compatible: true });
+    expect(imported.publicationIdentity).toBe("");
+    expect(imported.verified).toBe(false);
+    expect(imported.independent).toBe(false);
+    expect(imported.compatible).toBe(false);
+  });
+});
