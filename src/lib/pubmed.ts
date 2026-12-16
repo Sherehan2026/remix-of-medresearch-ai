@@ -403,8 +403,9 @@ export function broaderQueries(term: string): string[] {
   const words = plain.split(" ").filter((w) => w.length > 1 && !STOP.has(w.toLowerCase()));
   const out: string[] = [];
   const add = (q: string) => { if (q && q !== term.trim() && !out.includes(q)) out.push(q); };
+  // Removing trailing terms can make a fallback narrower, not broader.
+  // Keep only candidates that relax the original free-text query.
   add(words.join(" "));
-  if (words.length > 2) add(words.slice(0, Math.ceil(words.length / 2) + 1).join(" "));
   if (words.length > 1) add(words.map((w) => `${w}[tiab]`).join(" OR "));
   return out;
 }
