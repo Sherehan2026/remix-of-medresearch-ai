@@ -9,11 +9,11 @@ export const numericFields = ["nTreatment", "nControl", "eventsTreatment", "even
 export type NumericField = typeof numericFields[number];
 export type VerifiedRow = {
   pmid: string; outcome: string; definition: string; units: string; population: string; intervention: string; comparator: string; followUp: string; design: string;
-  sourceUrl: string; sourceLocation: string; sourceQuote: string; publicationIdentity?: string; verified: boolean; independent: boolean; compatible: boolean; provenance: "user-entered" | "imported";
+  sourceUrl: string; sourceLocation: string; sourceQuote: string; publicationIdentity: string; verified: boolean; independent: boolean; compatible: boolean; provenance: "user-entered" | "imported";
 } & Record<NumericField, string>;
 export const rowSchema = z.object({
   pmid: z.string().trim().min(1).max(200), outcome: z.string(), definition: z.string(), units: z.string(), population: z.string(), intervention: z.string(), comparator: z.string(), followUp: z.string(), design: z.string(),
-  sourceUrl: z.string(), sourceLocation: z.string(), sourceQuote: z.string(), publicationIdentity: z.string().max(4000).optional(), verified: z.boolean(), independent: z.boolean(), compatible: z.boolean(), provenance: z.enum(["user-entered", "imported"]),
+  sourceUrl: z.string(), sourceLocation: z.string(), sourceQuote: z.string(), publicationIdentity: z.string().max(4000).default(""), verified: z.boolean(), independent: z.boolean(), compatible: z.boolean(), provenance: z.enum(["user-entered", "imported"]),
   nTreatment: z.string(), nControl: z.string(), eventsTreatment: z.string(), eventsControl: z.string(), meanTreatment: z.string(), meanControl: z.string(), sdTreatment: z.string(), sdControl: z.string(), estimate: z.string(), se: z.string(), lower: z.string(), upper: z.string(),
 }).strict();
 export const analysisSettingsSchema = z.object({ mode: z.enum(["binary", "continuous", "estimate"]), measure: z.enum(["RR", "OR", "MD", "SMD"]), model: z.enum(["fixed", "random"]), justification: z.string() }).strict().superRefine((settings, ctx) => {
