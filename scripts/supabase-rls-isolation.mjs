@@ -202,6 +202,8 @@ try {
   assert.ifError(ownDelete.error, "owner must be able to delete own study");
   assert.deepEqual(ownDelete.data, [{ id: studyA }]);
 
+  const anonymous = makeUserClient();
+
   // The administrative circuit-breaker table is restricted to service_role.
   const anonBlockRead = await anonymous.from("ai_access_blocks").select("feature");
   assert.ok(anonBlockRead.error, "anon must not read AI access blocks");
@@ -231,7 +233,6 @@ try {
   assert.ok(blockDelete.error, "service role must not have unused DELETE privilege");
 
   // Anonymous requests must not see authenticated users' research data.
-  const anonymous = makeUserClient();
   expectVisibleIds(
     await anonymous.from("research_projects").select("id"),
     [],
