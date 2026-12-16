@@ -38,15 +38,14 @@ jobs:
         run: supabase start -x studio,mailpit,edge-runtime,logflare,vector,postgres-meta,realtime,storage-api,imgproxy,supavisor
 
       - name: Export ephemeral local API credentials
-        run: |
-          supabase status --env \
-            --override-name API_URL=SUPABASE_URL \
-            --override-name ANON_KEY=SUPABASE_ANON_KEY \
-            --override-name SERVICE_ROLE_KEY=SUPABASE_SERVICE_ROLE_KEY \
-            >> "$GITHUB_ENV"
+        run: supabase status -o env >> "$GITHUB_ENV"
 
       - name: Verify two-user RLS isolation using real Auth JWTs
-        run: node scripts/supabase-rls-isolation.mjs
+        run: |
+          SUPABASE_URL="$API_URL" \
+          SUPABASE_ANON_KEY="$ANON_KEY" \
+          SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+          node scripts/supabase-rls-isolation.mjs
 
       - name: Stop isolated local Supabase stack
         if: always()
