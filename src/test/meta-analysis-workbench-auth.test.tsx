@@ -257,7 +257,7 @@ describe("Meta-analysis current PubMed editorial verification", () => {
     }));
 
     const changedStudy = { ...study, title: "A new publication identity" };
-    render(<MetaAnalysisWorkbench studies={[changedStudy]} step="data" onStep={vi.fn()} />);
+    const view = render(<MetaAnalysisWorkbench studies={[changedStudy]} step="data" onStep={vi.fn()} />);
     const outcome = await screen.findByLabelText("Outcome name — 123456");
     expect(outcome).toHaveValue("Old outcome");
     expect(screen.getByLabelText("Effect estimate — 123456")).toHaveValue(0.75);
@@ -272,6 +272,18 @@ describe("Meta-analysis current PubMed editorial verification", () => {
     expect(screen.getByLabelText("Effect estimate — 123456")).toHaveValue(null);
     expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Preserve old extraction and start fresh" })).not.toBeInTheDocument();
+
+    const recoveryKey = "medresearch.extraction.v1.account-a.identity-recovery";
+    const storedRecovery = JSON.parse(localStorage.getItem(recoveryKey) ?? "null") as { version: number; exports: Array<{ rows: Array<{ outcome: string; estimate: string }> }> } | null;
+    expect(storedRecovery?.version).toBe(1);
+    expect(storedRecovery?.exports).toHaveLength(1);
+    expect(storedRecovery?.exports[0]?.rows[0]).toMatchObject({ outcome: "Old outcome", estimate: "0.75" });
+
+    // The protected copy must survive a full component remount, not just remain
+    // in React memory while the current page stays open.
+    view.unmount();
+    render(<MetaAnalysisWorkbench studies={[changedStudy]} step="data" onStep={vi.fn()} />);
+    expect(await screen.findByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
 
     let exportedBlob: Blob | null = null;
     vi.spyOn(URL, "createObjectURL").mockImplementation((object) => {
