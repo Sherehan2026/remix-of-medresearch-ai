@@ -394,6 +394,8 @@ async function toggleSavedUnlocked(study: Study, expectedUserId: string) {
     const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
     if (currentAuthError) throw currentAuthError;
     if (currentAuth.user?.id !== auth.user.id) { void ensureLoaded(); return; }
+    // Invalidate any older in-flight read before it can restore the deleted row.
+    loadVersion++;
     cache = cache.filter((item) => item.pmid !== study.pmid);
   } else {
     const savedStudy = sanitizeSavedProvenance(study);
