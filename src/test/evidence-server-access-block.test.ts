@@ -125,14 +125,16 @@ describe("Evidence Analysis service circuit-breaker recovery", () => {
       providerSignal = options.abortSignal;
       return {
         fullStream: {
-          async *[Symbol.asyncIterator]() {
-            await new Promise<never>((_resolve, reject) => {
-              const rejectOnAbort = () => reject(
-                providerSignal?.reason ?? new DOMException("The operation was aborted", "AbortError"),
-              );
-              if (providerSignal?.aborted) rejectOnAbort();
-              else providerSignal?.addEventListener("abort", rejectOnAbort, { once: true });
-            });
+          [Symbol.asyncIterator]() {
+            return {
+              next: () => new Promise<IteratorResult<never>>((_resolve, reject) => {
+                const rejectOnAbort = () => reject(
+                  providerSignal?.reason ?? new DOMException("The operation was aborted", "AbortError"),
+                );
+                if (providerSignal?.aborted) rejectOnAbort();
+                else providerSignal?.addEventListener("abort", rejectOnAbort, { once: true });
+              }),
+            };
           },
         },
         get output() {
