@@ -110,6 +110,26 @@ describe("Saved PubMed records", () => {
     expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
   });
 
+  it("does not let a stale in-flight read restore a reference removed through toggleSaved", async () => {
+    let resolveOrder!: (value: { data: Array<Record<string, unknown>>; error: null }) => void;
+    const deletedRow = { pmid: "66666667", title: "Toggled-off reference", authors: "A", journal: "J", publication_year: "2020", abstract: null, notes: null, user_id: "test-user" };
+    mockState.rows = [deletedRow];
+    render(<SavedReadback />);
+    await waitFor(() => expect(mockState.authListener).toBeTypeOf("function"));
+    mockState.nextOrderPromise = new Promise((resolve) => { resolveOrder = resolve; mockState.pendingOrderResolve = resolve; });
+    act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "test-user" } }); });
+    await waitFor(() => expect(mockState.orderCallCount).toBeGreaterThan(0));
+
+    await act(async () => { await toggleSaved({ ...study, pmid: "66666667" }); });
+    expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
+
+    await act(async () => {
+      resolveOrder({ data: [deletedRow], error: null });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
+  });
+
   it("ignores a pending library response after sign-out", async () => {
     let resolveOrder!: (value: { data: Array<Record<string, unknown>>; error: null }) => void;
     mockState.nextOrderPromise = new Promise((resolve) => { resolveOrder = resolve; mockState.pendingOrderResolve = resolve; });
