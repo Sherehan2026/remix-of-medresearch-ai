@@ -353,7 +353,12 @@ describe("Saved PubMed records", () => {
     expect(decoded.identityStatus).toBe("unresolved");
     expect(decoded.doi).toBe("");
     expect(decoded.sourceUrl).toBe("");
-    expect(decoded.sourceReferences).toBeUndefined();
+    expect(decoded.sourceReferences).toEqual([{
+      provider: "Crossref",
+      identifierType: "doi",
+      identifier: "10.1000/conflicted",
+      recordUrl: "https://api.crossref.org/works/10.1000%2Fconflicted",
+    }]);
     expect(toRis([decoded])).toContain("Identity unresolved; verify before citation.");
     expect(toRis([decoded])).not.toContain("DO  - 10.1000/conflicted");
     expect(toBibTeX([decoded])).toContain("Unresolved source ID: DOI:10.1000/conflicted");
