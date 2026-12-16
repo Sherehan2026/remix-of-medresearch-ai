@@ -134,7 +134,11 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
         const queueProtectedRecovery = () => {
           // Keep oversized or unpersistable drafts isolated and exportable in memory.
           // The 1000-row browser-storage limit must never become a data-loss limit.
+          const recoveryId = typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
           setPendingRecoveryExports((pending) => [...pending, {
+            recoveryId,
             rows: currentDraft.rows.map((row) => ({ ...row })),
             analysis: { ...currentDraft.analysis },
           }]);
