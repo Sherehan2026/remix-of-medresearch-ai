@@ -130,7 +130,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     let authEventVersion = 0;
     const applyAccount = async (userId: string | null) => {
       const previousKey = activeStorageKey.current;
-      const currentDraft = currentDraftRef.current;
+      let currentDraft = currentDraftRef.current;
       if (previousKey && currentDraft.dirty) {
         const queueProtectedRecovery = () => {
           // Keep oversized or unpersistable drafts isolated and exportable in memory.
@@ -148,25 +148,34 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
           queueProtectedRecovery();
         } else {
           try {
-            const recoveryKey = previousKey + ".recovery";
-            // Preserve the first unreviewed recovery copy; never replace it with a
-            // later draft that could silently erase the only recoverable version.
-            if (localStorage.getItem(recoveryKey) === null) {
-              const currentValue = localStorage.getItem(previousKey);
-              const recovery = JSON.stringify({
-                version: 1,
-                baseSnapshot: currentValue,
-                draft: { version: 1, analysis: currentDraft.analysis, rows: currentDraft.rows },
-              });
-              localStorage.setItem(recoveryKey, recovery);
-            } else {
-              // Keep the first recovery snapshot intact, but never discard newer
-              // unsaved work when an earlier recovery copy is still awaiting review.
-              queueProtectedRecovery();
-            }
+            await withDraftStorageLock(previousKey, () => {
+              // The user may have edited or switched accounts while this auth
+              // transition waited for another tab's storage operation.
+              if (activeStorageKey.current !== previousKey) throw new Error("The outgoing account is no longer active.");
+              currentDraft = currentDraftRef.current;
+              if (!currentDraft.dirty) return;
+              if (!isDraftRowCountSupported(currentDraft.rows.length)) throw new Error("The outgoing draft exceeds the safe browser recovery row limit.");
+              const recoveryKey = previousKey + ".recovery";
+              // Preserve the first unreviewed recovery copy; never replace it with a
+              // later draft that could silently erase the only recoverable version.
+              if (localStorage.getItem(recoveryKey) === null) {
+                const currentValue = localStorage.getItem(previousKey);
+                const recovery = JSON.stringify({
+                  version: 1,
+                  baseSnapshot: currentValue,
+                  draft: { version: 1, analysis: currentDraft.analysis, rows: currentDraft.rows },
+                });
+                localStorage.setItem(recoveryKey, recovery);
+              } else {
+                // Keep the first recovery snapshot intact, but never discard newer
+                // unsaved work when an earlier recovery copy is still awaiting review.
+                throw new Error("An earlier recovery snapshot already exists.");
+              }
+            });
           } catch {
-            // Browser storage can be unavailable or full. Preserve the outgoing draft
-            // in an isolated export queue; never expose it as the newly active account's data.
+            // Browser storage can be unavailable, locked, or full. Preserve the
+            // outgoing draft in memory so it remains exportable and isolated.
+            currentDraft = currentDraftRef.current;
             queueProtectedRecovery();
           }
         }
