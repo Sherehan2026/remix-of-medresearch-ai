@@ -375,7 +375,8 @@ describe("Meta-analysis extraction account isolation", () => {
     await waitFor(() => expect(createUrl).toHaveBeenCalledOnce());
     expect(exportedBlob).not.toBeNull();
     const exported = JSON.parse(await exportedBlob!.text()) as { rows: Array<{ outcome: string }> };
-    expect(exported.rows[0].outcome).toBe("Latest unsaved work");
+    expect(exported.rows).toHaveLength(1);
+    expect(exported.rows[0]?.outcome).toBe("Latest unsaved work");
     expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
     createUrl.mockRestore();
   });
