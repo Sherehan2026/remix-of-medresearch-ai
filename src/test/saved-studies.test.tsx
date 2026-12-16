@@ -345,7 +345,7 @@ describe("Saved PubMed records", () => {
       journal: "Journal",
       publication_year: "2020",
       abstract: "Unresolved abstract",
-      url: unresolved.sourceUrl,
+      url: unresolved.sourceUrl ?? "",
       notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(unresolved),
     });
 
