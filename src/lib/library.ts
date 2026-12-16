@@ -260,7 +260,11 @@ export function decodeStudy(row: SavedStudyRow): Study {
       const parsed: unknown = JSON.parse((row.notes ?? "").slice("MEDRESEARCH_STUDY_JSON:".length));
       if (isStudyRecord(parsed)) {
         const verifiedDoi = verifiedStudyDoiUrl(parsed) ? parsed.doi : "";
-        const recoveredPmid = recoverStableIdentifier(parsed.pmid, verifiedDoi, parsed.sourceUrl ?? sourceUrl, !parsed.metadataConflicts?.includes("doi"));
+        // Keep a syntactically stable source ID for unresolved records so they
+        // remain reviewable; this does not verify the DOI or its study identity.
+        const recoveredPmid = parsed.identityStatus === "unresolved"
+          ? normalizeStableStudyIdentifier(parsed.pmid) ?? ""
+          : recoverStableIdentifier(parsed.pmid, verifiedDoi, parsed.sourceUrl ?? sourceUrl, !parsed.metadataConflicts?.includes("doi"));
         if (recoveredPmid) return sanitizeSavedProvenance({ ...parsed, pmid: recoveredPmid });
       }
     } catch { /* fall back to the database columns below */ }
