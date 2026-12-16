@@ -15,6 +15,16 @@ describe("broaderQueries", () => {
     const q = broaderQueries("metformin colorectal neoplasm");
     expect(q).toEqual(["metformin[tiab] OR colorectal[tiab] OR neoplasm[tiab]"]);
   });
+  it("never creates a narrower prefix-only fallback for multi-term queries", () => {
+    expect(broaderQueries("metformin colorectal neoplasm cancer")).toEqual([
+      "metformin[tiab] OR colorectal[tiab] OR neoplasm[tiab] OR cancer[tiab]",
+    ]);
+  });
+  it("does not label whitespace normalization as a new broader query", () => {
+    expect(broaderQueries("metformin   colorectal")).toEqual([
+      "metformin[tiab] OR colorectal[tiab]",
+    ]);
+  });
   it("returns nothing new for a single plain word", () => {
     expect(broaderQueries("asthma")).toEqual([]);
   });
