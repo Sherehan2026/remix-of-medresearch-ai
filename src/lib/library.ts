@@ -383,6 +383,8 @@ export async function toggleSaved(study: Study) {
     const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
     if (currentAuthError) throw currentAuthError;
     if (currentAuth.user?.id !== auth.user.id) { void ensureLoaded(); return; }
+    // Invalidate any older in-flight read before it can overwrite this successful save.
+    loadVersion++;
     cache = [savedStudy, ...cache.filter((item) => item.pmid !== study.pmid)];
   }
   loaded = true;
@@ -397,6 +399,8 @@ export async function removeSaved(pmid: string) {
   const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
   if (currentAuthError) throw currentAuthError;
   if (currentAuth.user?.id !== auth.user.id) { void ensureLoaded(); return; }
+  // Invalidate any older in-flight read before it can restore the deleted row.
+  loadVersion++;
   cache = cache.filter((item) => item.pmid !== pmid);
   loaded = true;
   emit();
