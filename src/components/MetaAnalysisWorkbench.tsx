@@ -282,17 +282,45 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     const currentStudy = studies.find((study) => study.pmid === row.pmid);
     const currentIdentity = currentStudy ? studyExtractionIdentity(currentStudy) : "";
     const identityIsStale = row.publicationIdentity !== currentIdentity;
-    const isEligibilityAttestation = key === "verified" || key === "independent" || key === "compatible";
-    if (identityIsStale && isEligibilityAttestation) {
-      setError("This extraction belongs to an earlier or unverified publication identity. Export it if needed, review the current source in the data step, and start a fresh extraction before recording eligibility confirmations.");
+    if (identityIsStale) {
+      setError("This extraction belongs to an earlier or unverified publication identity. Use the explicit preservation action below before starting a fresh extraction.");
       return;
     }
-    const baseRow = identityIsStale ? emptyVerifiedRow(row.pmid, currentIdentity) : row;
-    const next = updateVerifiedRow(baseRow, key as Exclude<keyof VerifiedRow, "provenance">, value);
+    const next = updateVerifiedRow(row, key as Exclude<keyof VerifiedRow, "provenance">, value);
     const updated = { ...recordsRef.current, [row.pmid]: next };
     recordsRef.current = updated;
     markDraftDirty({ rows: mergeDraftRows(updated, rows) });
     setRecords(updated);
+  }
+  function startFreshExtraction(row: VerifiedRow) {
+    if (!hydrated || !scopedStorageKey || activeStorageKey.current !== scopedStorageKey) {
+      setError("Wait for the active account extraction draft to load before starting a new extraction.");
+      return;
+    }
+    const currentStudy = studies.find((study) => study.pmid === row.pmid);
+    if (!currentStudy) {
+      setError("The current publication record is no longer selected. The previous extraction has not been changed.");
+      return;
+    }
+    const currentIdentity = studyExtractionIdentity(currentStudy);
+    if (row.publicationIdentity === currentIdentity) {
+      setError("This extraction already matches the selected publication identity; no reset is needed.");
+      return;
+    }
+    // Preserve the complete stale row and analysis settings in the protected
+    // export queue before replacing the active extraction with an empty row.
+    setPendingRecoveryExports((pending) => [...pending, {
+      rows: [{ ...row }],
+      analysis: { mode, measure, model, justification },
+    }]);
+    const freshRow = emptyVerifiedRow(row.pmid, currentIdentity);
+    const updated = { ...recordsRef.current, [row.pmid]: freshRow };
+    const visibleRows = rows.map((visible) => visible.pmid === row.pmid ? freshRow : visible);
+    recordsRef.current = updated;
+    setResult(null);
+    markDraftDirty({ rows: mergeDraftRows(updated, visibleRows) });
+    setRecords(updated);
+    setError("The previous extraction is preserved in the protected recovery export queue. Download that recovery file before leaving this page.");
   }
   function exportRows() {
     if (!hydrated || !scopedStorageKey || activeStorageKey.current !== scopedStorageKey) return;
@@ -456,7 +484,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     <p className="mt-2 rounded-md border border-amber-500/30 p-3 text-sm" role="note">Important: source links, locations, excerpts and numerical values are user-entered or imported. MedResearch AI does not independently retrieve the full text or verify these numbers against the cited table. The eligibility check records your attestations and checks input completeness and calculations only; it is not source verification or risk-of-bias appraisal.</p>
     <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={exportRows} disabled={!hydrated || !studies.length}><Download />Export data / template</Button><Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!hydrated || !studies.length}><Upload />Import JSON</Button><Button variant="secondary" onClick={saveDraft} disabled={!hydrated || !studies.length || draftConflict}>Save extraction draft</Button><input ref={fileInput} type="file" accept="application/json,.json" className="hidden" aria-label="Import verified evidence JSON" onChange={(e) => importRows(e.target.files?.[0])} /></div>
     {hydrated && (draftDirty || draftConflict) && <p role="status" className="mt-3 rounded-md border border-amber-500/30 p-3 text-sm">{draftConflict ? "Draft conflict detected — do not save over the newer version. Export your current work before reloading." : "You have unsaved extraction changes. Save the draft or export your data before leaving this page."}</p>}
-    {pendingRecoveryExports.length > 0 && <div role="alert" className="mt-3 rounded-md border border-amber-500/40 p-3 text-sm"><p className="font-medium">An outgoing account draft could not be stored in browser recovery. It is isolated from the active account and must be exported before leaving this page.</p><div className="mt-2 flex flex-wrap gap-2">{pendingRecoveryExports.map((pending, index) => <div key={index} className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" onClick={() => exportPendingRecovery(index)}><Download />Download protected recovery {index + 1}</Button><Button type="button" variant="secondary" size="sm" onClick={() => confirmPendingRecoverySaved(index)}>Confirm recovery file saved {index + 1}</Button></div>)}</div></div>}
+    {pendingRecoveryExports.length > 0 && <div role="alert" className="mt-3 rounded-md border border-amber-500/40 p-3 text-sm"><p className="font-medium">A protected extraction snapshot is waiting for export. It is isolated from the active draft and must be downloaded before leaving this page.</p><div className="mt-2 flex flex-wrap gap-2">{pendingRecoveryExports.map((pending, index) => <div key={index} className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" onClick={() => exportPendingRecovery(index)}><Download />Download protected recovery {index + 1}</Button><Button type="button" variant="secondary" size="sm" onClick={() => confirmPendingRecoverySaved(index)}>Confirm recovery file saved {index + 1}</Button></div>)}</div></div>}
     {error && <p role="alert" className="mt-3 whitespace-pre-line rounded-md border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
     <div className="mt-5 grid gap-4 sm:grid-cols-3">
       <label className="text-sm font-medium">Data input type<select aria-label="Data input type" disabled={!hydrated} value={mode} onChange={(e) => setDataMode(e.target.value as DataMode)} className="mt-1 h-10 w-full rounded-md border bg-background px-2"><option value="binary">Binary: events / participants</option><option value="continuous">Continuous: N / mean / SD</option><option value="estimate">Reported effect + SE / 95% CI</option></select></label>
@@ -468,7 +496,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     {step === "data" && <>
       {!studies.length && <p className="mt-6 text-sm text-muted-foreground">No studies selected. Select up to four saved records first.</p>}
       {rows.map((row) => <fieldset key={row.pmid} disabled={!hydrated} className="mt-6 min-w-0 border-b pb-6" aria-label={`Data for ${studyIdentifierLabel(studies.find((s) => s.pmid === row.pmid) ?? ({ pmid: row.pmid } as Study))}`}><legend className="text-lg font-semibold">{studyIdentifierLabel(studies.find((s) => s.pmid === row.pmid) ?? ({ pmid: row.pmid } as Study))}</legend><p className="mt-1 text-sm">{getStudyBibliographicValue(studies.find((s) => s.pmid === row.pmid) ?? ({ pmid: row.pmid } as Study), "title") || "Title unavailable or withheld due to source disagreement"}</p><p className="mt-1 text-xs text-accent">{row.provenance === "imported" ? "Imported data · requires verification" : "User-entered data · not automatically verified"}</p>
-        {row.publicationIdentity !== studyExtractionIdentity(studies.find((s) => s.pmid === row.pmid) ?? ({ pmid: row.pmid } as Study)) && <p role="alert" className="mt-2 rounded-md border border-amber-500/40 p-3 text-sm">These saved extraction values are from an earlier or unverified publication identity. They cannot be pooled. Export your data first if you need the old values: editing any field or eligibility confirmation clears the previous extraction and starts a fresh one for the current record.</p>}
+        {row.publicationIdentity !== studyExtractionIdentity(studies.find((s) => s.pmid === row.pmid) ?? ({ pmid: row.pmid } as Study)) && <div role="alert" className="mt-2 rounded-md border border-amber-500/40 p-3 text-sm"><p>These saved extraction values are from an earlier or unverified publication identity. They cannot be pooled or edited. Preserve the old values in a protected recovery export before starting a fresh extraction for the current publication.</p><Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => startFreshExtraction(row)}>Preserve old extraction and start fresh</Button></div>}
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{(Object.entries(contextFields) as [keyof typeof contextFields, string][]).map(([key, label]) => <label key={key} className="min-w-0 text-xs font-medium">{label}<input aria-label={`${label} — ${row.pmid}`} value={row[key]} onChange={(e) => update(row, key, e.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm" /></label>)}</div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{visibleNumbers.map((key) => <label key={key} className="text-xs font-medium">{numericLabel(key, measure)}<input aria-label={`${numericLabel(key, measure)} — ${row.pmid}`} type="number" step="any" value={row[key]} onChange={(e) => update(row, key, e.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm" /></label>)}</div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Publication / data source URL<input aria-label={`Source URL — ${row.pmid}`} type="url" value={row.sourceUrl} onChange={(e) => update(row, "sourceUrl", e.target.value)} placeholder="https://…" className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm" /></label><label className="text-xs font-medium">Source location (table, page, row)<input aria-label={`Source location — ${row.pmid}`} value={row.sourceLocation} onChange={(e) => update(row, "sourceLocation", e.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm" /></label></div>
