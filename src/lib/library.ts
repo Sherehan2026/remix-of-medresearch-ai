@@ -63,13 +63,24 @@ function subscribeToAuthChanges() {
 }
 type SavedStudyRow = { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null; url?: string | null };
 
-function isStableStudyIdentifier(value: string): boolean {
+function normalizeStableStudyIdentifier(value: string): string | null {
   const id = value.trim();
-  return /^[1-9]\d*$/.test(id)
-    || /^PMCID:PMC[1-9]\d*$/i.test(id)
-    || /^DOI:10\.\d{4,9}\/\S+$/i.test(id)
-    || /^OPENALEX:W[1-9]\d*$/i.test(id)
-    || /^EUROPEPMC:[A-Z0-9_-]+:[A-Z0-9._:-]+$/i.test(id);
+  if (/^[1-9]\d*$/.test(id)) return id;
+  const pmcid = id.match(/^PMCID:(PMC[1-9]\d*)$/i);
+  if (pmcid?.[1]) return `PMCID:${pmcid[1].toUpperCase()}`;
+  const doi = id.match(/^DOI:(10\.\d{4,9}\/\S+)$/i);
+  if (doi?.[1]) return `DOI:${doi[1].toLowerCase()}`;
+  const openAlex = id.match(/^OPENALEX:(W[1-9]\d*)$/i);
+  if (openAlex?.[1]) return `OPENALEX:${openAlex[1].toUpperCase()}`;
+  const europePmc = id.match(/^EUROPEPMC:([A-Z0-9_-]+):([A-Z0-9._:-]+)$/i);
+  if (europePmc?.[1] && europePmc[2]) {
+    return `EUROPEPMC:${europePmc[1].toUpperCase()}:${europePmc[2]}`;
+  }
+  return null;
+}
+
+function isStableStudyIdentifier(value: string): boolean {
+  return normalizeStableStudyIdentifier(value) !== null;
 }
 
 function isStudyRecord(value: unknown): value is Study {
@@ -359,9 +370,11 @@ export function useSaved() {
   );
 }
 async function toggleSavedUnlocked(study: Study, expectedUserId: string) {
-  if (!isStableStudyIdentifier(study.pmid)) {
+  const normalizedPmid = normalizeStableStudyIdentifier(study.pmid);
+  if (!normalizedPmid) {
     throw new Error("This study does not have a valid stable source identifier and cannot be saved.");
   }
+  study = { ...study, pmid: normalizedPmid };
   if (study.identityStatus === "unresolved") {
     throw new Error("This source record has an unresolved identity conflict and cannot be saved as a verified study.");
   }
@@ -413,6 +426,9 @@ async function toggleSavedUnlocked(study: Study, expectedUserId: string) {
   emit();
 }
 async function removeSavedUnlocked(pmid: string, expectedUserId: string) {
+  const normalizedPmid = normalizeStableStudyIdentifier(pmid);
+  if (!normalizedPmid) throw new Error("This study does not have a valid stable source identifier and cannot be removed.");
+  pmid = normalizedPmid;
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (!auth.user) throw new Error("Sign in to manage saved references.");
@@ -430,16 +446,18 @@ async function removeSavedUnlocked(pmid: string, expectedUserId: string) {
 }
 
 export async function toggleSaved(study: Study) {
-  if (!isStableStudyIdentifier(study.pmid)) {
+  const normalizedPmid = normalizeStableStudyIdentifier(study.pmid);
+  if (!normalizedPmid) {
     throw new Error("This study does not have a valid stable source identifier and cannot be saved.");
   }
+  study = { ...study, pmid: normalizedPmid };
   if (study.identityStatus === "unresolved") {
     throw new Error("This source record has an unresolved identity conflict and cannot be saved as a verified study.");
   }
   const { data: auth, error } = await supabase.auth.getUser();
   if (error) throw error;
   if (!auth.user) throw new Error("Sign in to save references to your account.");
-  return withSavedMutationLock(`${auth.user.id}:${study.pmid}`, async () => {
+  return withSavedMutationLock(`${auth.user.id}:${normalizedPmid}`, async () => {
     const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
     if (currentAuthError) throw currentAuthError;
     if (currentAuth.user?.id !== auth.user.id) throw new Error("Your account changed before this save completed. Please retry.");
@@ -448,10 +466,13 @@ export async function toggleSaved(study: Study) {
 }
 
 export async function removeSaved(pmid: string) {
+  const normalizedPmid = normalizeStableStudyIdentifier(pmid);
+  if (!normalizedPmid) throw new Error("This study does not have a valid stable source identifier and cannot be removed.");
+  pmid = normalizedPmid;
   const { data: auth, error } = await supabase.auth.getUser();
   if (error) throw error;
   if (!auth.user) throw new Error("Sign in to manage saved references.");
-  return withSavedMutationLock(`${auth.user.id}:${pmid}`, async () => {
+  return withSavedMutationLock(`${auth.user.id}:${normalizedPmid}`, async () => {
     const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
     if (currentAuthError) throw currentAuthError;
     if (currentAuth.user?.id !== auth.user.id) throw new Error("Your account changed before this removal completed. Please retry.");
