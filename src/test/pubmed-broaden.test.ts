@@ -25,6 +25,16 @@ describe("broaderQueries", () => {
       "metformin[tiab] OR colorectal[tiab]",
     ]);
   });
+  it("preserves clinically meaningful terms such as effect, risk, and patients", () => {
+    expect(broaderQueries("effect of metformin in patients")).toEqual([
+      "effect metformin patients",
+      "effect[tiab] OR metformin[tiab] OR patients[tiab]",
+    ]);
+    expect(broaderQueries("risk of treatment")).toEqual([
+      "risk treatment",
+      "risk[tiab] OR treatment[tiab]",
+    ]);
+  });
   it("returns nothing new for a single plain word", () => {
     expect(broaderQueries("asthma")).toEqual([]);
   });
