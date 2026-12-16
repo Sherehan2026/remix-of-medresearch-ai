@@ -43,15 +43,15 @@ describe("PubMed broadening integration", () => {
       }
 
       if (url.hostname === "www.ebi.ac.uk") {
-        requestedSupplementaryTerms.europePmc = url.searchParams.get("query") ?? "";
+        requestedSupplementaryTerms["europePmc"] = url.searchParams.get("query") ?? "";
         return Promise.resolve(new Response(JSON.stringify({ resultList: { result: [] }, hitCount: 0 }), { status: 200 }));
       }
       if (url.hostname === "api.openalex.org") {
-        requestedSupplementaryTerms.openAlex = url.searchParams.get("search") ?? "";
+        requestedSupplementaryTerms["openAlex"] = url.searchParams.get("search") ?? "";
         return Promise.resolve(new Response(JSON.stringify({ results: [], meta: { count: 0 } }), { status: 200 }));
       }
       if (url.hostname === "api.crossref.org") {
-        requestedSupplementaryTerms.crossref = url.searchParams.get("query.bibliographic") ?? "";
+        requestedSupplementaryTerms["crossref"] = url.searchParams.get("query.bibliographic") ?? "";
         return Promise.resolve(new Response(JSON.stringify({ message: { items: [], "total-results": 0 } }), { status: 200 }));
       }
       throw new Error("Unexpected provider URL: " + url.toString());
