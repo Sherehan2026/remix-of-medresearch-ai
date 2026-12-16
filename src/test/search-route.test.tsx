@@ -99,6 +99,17 @@ describe("Search Studies page", () => {
     expect(state.searchPubMed).toHaveBeenCalledWith("malaria", 90, 10, controller.signal);
   });
 
+  it("resets an out-of-range URL to page one when the search has no results", () => {
+    state.q = "malaria";
+    state.page = 999;
+    state.data = result({ studies: [], uniqueCount: 0, pubmedTotal: 0 });
+    render(<SearchPage />);
+    expect(state.navigate).toHaveBeenCalledWith({
+      search: { q: "malaria", page: 1 },
+      replace: true,
+    });
+  });
+
   it("shows returned records and navigates to the next result page", () => {
     state.q = "malaria";
     state.data = result();
