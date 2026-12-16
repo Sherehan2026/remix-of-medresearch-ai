@@ -9,11 +9,11 @@ export const numericFields = ["nTreatment", "nControl", "eventsTreatment", "even
 export type NumericField = typeof numericFields[number];
 export type VerifiedRow = {
   pmid: string; outcome: string; definition: string; units: string; population: string; intervention: string; comparator: string; followUp: string; design: string;
-  sourceUrl: string; sourceLocation: string; sourceQuote: string; verified: boolean; independent: boolean; compatible: boolean; provenance: "user-entered" | "imported";
+  sourceUrl: string; sourceLocation: string; sourceQuote: string; publicationIdentity?: string; verified: boolean; independent: boolean; compatible: boolean; provenance: "user-entered" | "imported";
 } & Record<NumericField, string>;
 export const rowSchema = z.object({
   pmid: z.string().trim().min(1).max(200), outcome: z.string(), definition: z.string(), units: z.string(), population: z.string(), intervention: z.string(), comparator: z.string(), followUp: z.string(), design: z.string(),
-  sourceUrl: z.string(), sourceLocation: z.string(), sourceQuote: z.string(), verified: z.boolean(), independent: z.boolean(), compatible: z.boolean(), provenance: z.enum(["user-entered", "imported"]),
+  sourceUrl: z.string(), sourceLocation: z.string(), sourceQuote: z.string(), publicationIdentity: z.string().max(4000).optional(), verified: z.boolean(), independent: z.boolean(), compatible: z.boolean(), provenance: z.enum(["user-entered", "imported"]),
   nTreatment: z.string(), nControl: z.string(), eventsTreatment: z.string(), eventsControl: z.string(), meanTreatment: z.string(), meanControl: z.string(), sdTreatment: z.string(), sdControl: z.string(), estimate: z.string(), se: z.string(), lower: z.string(), upper: z.string(),
 }).strict();
 export const analysisSettingsSchema = z.object({ mode: z.enum(["binary", "continuous", "estimate"]), measure: z.enum(["RR", "OR", "MD", "SMD"]), model: z.enum(["fixed", "random"]), justification: z.string() }).strict().superRefine((settings, ctx) => {
@@ -67,7 +67,7 @@ export function isRelevantDraftStorageEvent(activeKey: string | null, eventKey: 
   return activeKey !== null && (eventKey === null || eventKey === activeKey);
 }
 export function findImportConflicts(existing: Record<string, VerifiedRow>, incoming: VerifiedRow[]): string[] {
-  const dataFields: (keyof VerifiedRow)[] = ["outcome", "definition", "units", "population", "intervention", "comparator", "followUp", "design", "sourceUrl", "sourceLocation", "sourceQuote", ...numericFields];
+  const dataFields: (keyof VerifiedRow)[] = ["outcome", "definition", "units", "population", "intervention", "comparator", "followUp", "design", "sourceUrl", "sourceLocation", "sourceQuote", "publicationIdentity", ...numericFields];
   return incoming.filter((row) => {
     const identifier = canonicalStudyIdentifier(row.pmid);
     const matchingRecords = Object.values(existing).filter((candidate) =>
@@ -113,14 +113,30 @@ export function mergeImportedDraftRows(records: Record<string, VerifiedRow>, vis
   return Object.values({ ...Object.fromEntries(visibleRows.map((row) => [row.pmid, row])), ...records });
 }
 
-export function emptyVerifiedRow(pmid: string): VerifiedRow {
-  return { pmid, outcome: "", definition: "", units: "", population: "", intervention: "", comparator: "", followUp: "", design: "", sourceUrl: "", sourceLocation: "", sourceQuote: "", verified: false, independent: false, compatible: false, provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "", meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "" };
+export function studyExtractionIdentity(study: Pick<Study, "pmid" | "title" | "doi" | "identityStatus" | "metadataConflicts" | "sourceReferences">): string {
+  const normalize = (value: string | undefined) => (value ?? "").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+  const sourceReferences = (study.sourceReferences ?? []).map(({ provider, identifierType, identifier }) => ({
+    provider, identifierType, identifier: normalize(identifier),
+  })).sort((a, b) => [a.provider, a.identifierType, a.identifier].join(":").localeCompare([b.provider, b.identifierType, b.identifier].join(":")));
+  return JSON.stringify({
+    pmid: study.pmid,
+    title: normalize(study.title),
+    doi: normalize(study.doi),
+    identityStatus: study.identityStatus ?? null,
+    metadataConflicts: [...(study.metadataConflicts ?? [])].sort(),
+    sourceReferences,
+  });
+}
+
+export function emptyVerifiedRow(pmid: string, publicationIdentity = ""): VerifiedRow {
+  return { pmid, publicationIdentity, outcome: "", definition: "", units: "", population: "", intervention: "", comparator: "", followUp: "", design: "", sourceUrl: "", sourceLocation: "", sourceQuote: "", verified: false, independent: false, compatible: false, provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "", meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "" };
 }
 
 export function sanitizeImportedRow(row: VerifiedRow): VerifiedRow {
   return {
     ...row,
     provenance: "imported",
+    publicationIdentity: "",
     verified: false,
     independent: false,
     compatible: false,
