@@ -237,7 +237,7 @@ describe("Meta-analysis current PubMed editorial verification", () => {
     });
   });
 
-  it("preserves but blocks saved extraction values when publication identity changes under the same PMID", async () => {
+  it("preserves stale extraction values until the user explicitly starts a fresh extraction", async () => {
     const oldRow = {
       ...emptyVerifiedRow("123456"),
       outcome: "Old outcome",
@@ -264,9 +264,31 @@ describe("Meta-analysis current PubMed editorial verification", () => {
     expect(screen.getByRole("alert").textContent).toContain("earlier or unverified publication identity");
 
     fireEvent.change(outcome, { target: { value: "Freshly reviewed outcome" } });
-    expect(outcome).toHaveValue("Freshly reviewed outcome");
+    expect(outcome).toHaveValue("Old outcome");
+    expect(screen.getByLabelText("Effect estimate — 123456")).toHaveValue(0.75);
+
+    fireEvent.click(screen.getByRole("button", { name: "Preserve old extraction and start fresh" }));
+    expect(await screen.findByLabelText("Outcome name — 123456")).toHaveValue("");
     expect(screen.getByLabelText("Effect estimate — 123456")).toHaveValue(null);
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Preserve old extraction and start fresh" })).not.toBeInTheDocument();
+
+    let exportedBlob: Blob | null = null;
+    vi.spyOn(URL, "createObjectURL").mockImplementation((object) => {
+      if (object instanceof Blob) exportedBlob = object;
+      return "blob:publication-identity-recovery";
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Download protected recovery 1" }));
+    await waitFor(() => expect(exportedBlob).not.toBeNull());
+    const exportedText = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ""));
+      reader.onerror = () => reject(reader.error ?? new Error("Could not read protected extraction export"));
+      reader.readAsText(exportedBlob!);
+    });
+    const exported = JSON.parse(exportedText) as { rows: Array<{ outcome: string; estimate: string }> };
+    expect(exported.rows).toHaveLength(1);
+    expect(exported.rows[0]).toMatchObject({ outcome: "Old outcome", estimate: "0.75" });
   });
 
   it("does not apply PubMed editorial status when the selected title differs from the fetched record", async () => {
