@@ -572,7 +572,6 @@ describe("extraction publication identity binding", () => {
     pmid: "123456",
     title: "Original title",
     doi: "10.1000/original",
-    identityStatus: undefined,
     metadataConflicts: [],
     sourceReferences: [{ provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123456" }],
   };
