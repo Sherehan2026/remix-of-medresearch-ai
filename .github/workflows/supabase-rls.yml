@@ -1,0 +1,53 @@
+name: Supabase RLS isolation
+
+on:
+  pull_request:
+    branches:
+      - integration/verified-search-fallback-with-identity-guards
+    paths:
+      - ".github/workflows/supabase-rls.yml"
+      - "scripts/supabase-rls-isolation.mjs"
+      - "supabase/config.toml"
+      - "supabase/migrations/**"
+      - "package.json"
+      - "bun.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rls-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.4.0
+
+      - name: Start isolated local Supabase stack and apply migrations
+        run: supabase start -x studio,mailpit,edge-runtime,logflare,vector,postgres-meta,realtime,storage-api,imgproxy,supavisor
+
+      - name: Export ephemeral local API credentials
+        run: |
+          supabase status --env \
+            --override-name API_URL=SUPABASE_URL \
+            --override-name ANON_KEY=SUPABASE_ANON_KEY \
+            --override-name SERVICE_ROLE_KEY=SUPABASE_SERVICE_ROLE_KEY \
+            >> "$GITHUB_ENV"
+
+      - name: Verify two-user RLS isolation using real Auth JWTs
+        run: node scripts/supabase-rls-isolation.mjs
+
+      - name: Stop isolated local Supabase stack
+        if: always()
+        run: supabase stop --no-backup
