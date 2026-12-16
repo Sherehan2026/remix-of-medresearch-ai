@@ -114,7 +114,7 @@ export function mergeImportedDraftRows(records: Record<string, VerifiedRow>, vis
 }
 
 export function studyExtractionIdentity(study: Pick<Study, "pmid" | "title" | "doi" | "identityStatus" | "metadataConflicts" | "sourceReferences">): string {
-  const normalize = (value: string | undefined) => (value ?? "").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+  const normalize = (value: string | undefined) => (value ?? "").replace(/\s+/g, " ").trim().toLocaleLowerCase();
   const sourceReferences = (study.sourceReferences ?? []).map(({ provider, identifierType, identifier }) => ({
     provider, identifierType, identifier: normalize(identifier),
   })).sort((a, b) => [a.provider, a.identifierType, a.identifier].join(":").localeCompare([b.provider, b.identifierType, b.identifier].join(":")));
