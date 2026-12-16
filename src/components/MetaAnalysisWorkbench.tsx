@@ -449,7 +449,7 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
   const visibleNumbers: NumericField[] = mode === "binary" ? ["nTreatment", "eventsTreatment", "nControl", "eventsControl"] : mode === "continuous" ? ["nTreatment", "meanTreatment", "sdTreatment", "nControl", "meanControl", "sdControl"] : ["nTreatment", "nControl", "estimate", "se", "lower", "upper"];
   const issues = [
     ...poolingIssues(rows, mode, measure, justification.trim().length >= 10),
-    ...identityMismatches.map((row) => `Study ${row.pmid}: saved extraction data are not bound to the current publication identity. Review the current source and edit this row to start a fresh extraction; previous data are preserved in the draft but cannot be pooled.`),
+    ...identityMismatches.map((row) => `Study ${row.pmid}: saved extraction data are not bound to the current publication identity. Review the current source, then use the explicit preservation action in the data editor to start a fresh extraction; previous data remain protected until exported.`),
     ...editorialStatusPoolingIssues(editorialStudies),
     ...(active && editorialVerification?.selectionKey === selectionKey && editorialVerification.status === "loading"
       ? ["Checking current PubMed editorial status; numerical pooling remains blocked until verification finishes."]
