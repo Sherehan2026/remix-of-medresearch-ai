@@ -374,7 +374,13 @@ describe("Meta-analysis extraction account isolation", () => {
     fireEvent.click(download);
     await waitFor(() => expect(createUrl).toHaveBeenCalledOnce());
     expect(exportedBlob).not.toBeNull();
-    const exported = JSON.parse(await exportedBlob!.text()) as { rows: Array<{ outcome: string }> };
+    const exportedText = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ""));
+      reader.onerror = () => reject(reader.error ?? new Error("Could not read protected recovery export"));
+      reader.readAsText(exportedBlob!);
+    });
+    const exported = JSON.parse(exportedText) as { rows: Array<{ outcome: string }> };
     expect(exported.rows).toHaveLength(1);
     expect(exported.rows[0]?.outcome).toBe("Latest unsaved work");
     expect(screen.getByRole("button", { name: "Download protected recovery 1" })).toBeInTheDocument();
