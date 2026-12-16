@@ -115,4 +115,53 @@ describe("Evidence Analysis service circuit-breaker recovery", () => {
     expect(result).toMatchObject({ ok: false, status: 503 });
     expect(mocks.streamText).not.toHaveBeenCalled();
   });
+
+  it("returns a cancelled result when the AI stream is aborted before completion", async () => {
+    const controller = new AbortController();
+    let providerSignal: AbortSignal | undefined;
+    let outputRead = false;
+
+    mocks.streamText.mockImplementation((options: { abortSignal: AbortSignal }) => {
+      providerSignal = options.abortSignal;
+      return {
+        fullStream: {
+          async *[Symbol.asyncIterator]() {
+            await new Promise<never>((_resolve, reject) => {
+              const rejectOnAbort = () => reject(
+                providerSignal?.reason ?? new DOMException("The operation was aborted", "AbortError"),
+              );
+              if (providerSignal?.aborted) rejectOnAbort();
+              else providerSignal?.addEventListener("abort", rejectOnAbort, { once: true });
+            });
+          },
+        },
+        get output() {
+          outputRead = true;
+          return Promise.resolve({});
+        },
+      };
+    });
+
+    const studies = [
+      { pmid: "12345", doi: "", title: "Study one", journal: "", year: "", pubTypes: [], abstract: [], sourceReferences: [] },
+      { pmid: "67890", doi: "", title: "Study two", journal: "", year: "", pubTypes: [], abstract: [], sourceReferences: [] },
+    ];
+
+    const pending = runEvidenceAnalysis("test-key", studies, controller.signal);
+    await vi.waitFor(() => expect(mocks.streamText).toHaveBeenCalledOnce());
+    expect(providerSignal).toBe(controller.signal);
+    expect(providerSignal?.aborted).toBe(false);
+
+    controller.abort(new DOMException("The operation was aborted", "AbortError"));
+
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      status: 499,
+      message: "Analysis stopped. Saved studies are unchanged.",
+    });
+    expect(providerSignal?.aborted).toBe(true);
+    expect(outputRead).toBe(false);
+    expect(mocks.records).toEqual({});
+  });
+
 });
