@@ -281,7 +281,13 @@ export function MetaAnalysisWorkbench({ studies, step, onStep, active = false }:
     setError(""); setResult(null);
     const currentStudy = studies.find((study) => study.pmid === row.pmid);
     const currentIdentity = currentStudy ? studyExtractionIdentity(currentStudy) : "";
-    const baseRow = row.publicationIdentity === currentIdentity ? row : emptyVerifiedRow(row.pmid, currentIdentity);
+    const identityIsStale = row.publicationIdentity !== currentIdentity;
+    const isEligibilityAttestation = key === "verified" || key === "independent" || key === "compatible";
+    if (identityIsStale && isEligibilityAttestation) {
+      setError("This extraction belongs to an earlier or unverified publication identity. Export it if needed, review the current source in the data step, and start a fresh extraction before recording eligibility confirmations.");
+      return;
+    }
+    const baseRow = identityIsStale ? emptyVerifiedRow(row.pmid, currentIdentity) : row;
     const next = updateVerifiedRow(baseRow, key as Exclude<keyof VerifiedRow, "provenance">, value);
     const updated = { ...recordsRef.current, [row.pmid]: next };
     recordsRef.current = updated;
