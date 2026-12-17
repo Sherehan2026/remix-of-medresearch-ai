@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { uniquePubMedRecordsByPmid, classifyProviderFailure, buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, shouldRetryProviderError, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { uniquePubMedRecordsByPmid, classifyProviderFailure, providerFailureDiagnostics, buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, shouldRetryProviderError, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
   it("extracts every complete PubMedArticle block from targeted EFetch XML", () => {
@@ -92,6 +92,13 @@ describe("provider live smoke parsing helpers", () => {
     assert.equal(classifyProviderFailure(parseError, "fetch"), "connection-error");
     assert.equal(shouldRetryProviderError(parseError, "parse", 1, 2), false);
     assert.equal(shouldRetryProviderError(new TypeError("fetch failed"), "fetch", 1, 2), true);
+  });
+
+  it("uses the actual failure stage when building attempt diagnostics", () => {
+    const parseError = new TypeError("malformed provider payload");
+    assert.deepEqual(providerFailureDiagnostics(parseError, "parse"), { status: "request-failed", failureType: "request-failed" });
+    const fetchError = new TypeError("fetch failed");
+    assert.deepEqual(providerFailureDiagnostics(fetchError, "fetch"), { status: "connection-error", failureType: "connection-error" });
   });
 
   it("retries timeout and server failures only while attempts remain", () => {
