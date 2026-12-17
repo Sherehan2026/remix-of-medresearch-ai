@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { uniquePubMedRecordsByPmid, buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
   it("extracts every complete PubMedArticle block from targeted EFetch XML", () => {
@@ -15,6 +15,13 @@ describe("provider live smoke parsing helpers", () => {
     assert.deepEqual(extractPubMedArticleBlocks(""), []);
   });
 
+  it("deduplicates repeated PubMed records by PMID without hiding conflicting identities", () => {
+    const first = { pmid: "43200610", doi: "10.1017/s0950268826102647", title: "Malaria test positivity", journal: "Epidemiology and Infection", year: "2026", authors: ["Jane Doe"] };
+    const duplicate = { ...first, doi: "https://doi.org/10.1017/S0950268826102647" };
+    assert.deepEqual(uniquePubMedRecordsByPmid([first, duplicate]), [first]);
+    assert.deepEqual(uniquePubMedRecordsByPmid(null), []);
+    assert.throws(() => uniquePubMedRecordsByPmid([first, { ...first, doi: "10.1177/different" }]), /Conflicting PubMed metadata for PMID 43200610: doi/);
+  });
   it("marks mixed exact-match and failed provider checks as partial instead of fully verified", () => {
     assert.deepEqual(summarizeIdentityChecks(["identity-verified", "failed", "no-exact-match"]), {
       status: "partial",
