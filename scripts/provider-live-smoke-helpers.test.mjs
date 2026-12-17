@@ -38,6 +38,19 @@ describe("provider live smoke parsing helpers", () => {
     assert.equal(xmlText("bad &#x110000; value"), "bad � value");
   });
 
+  it("decodes XML entities before comparing Crossref and PubMed titles", () => {
+    assert.equal(normalizeText("Intermediation by product development partnerships, and the progression of drug R&amp;D projects for neglected diseases."),
+      normalizeText("Intermediation by product development partnerships, and the progression of drug R&D projects for neglected diseases"));
+  });
+
+  it("preserves Unicode letters while normalizing title punctuation", () => {
+    assert.equal(normalizeText("Étude clinique — β-cells"), "étude clinique β cells");
+  });
+
+  it("does not invent author names when PubMed author fields are absent", () => {
+    const xml = "<AuthorList><Author><LastName>Smith</LastName></Author><Author><ForeName>Jane</ForeName></Author><Author></Author><Author><LastName>Jones</LastName><ForeName>John</ForeName></Author></AuthorList>";
+    assert.deepEqual(extractPubMedAuthors(xml), ["Smith", "Jane", "Jones John"]);
+  });
   it("normalizes titles without collapsing distinct word boundaries", () => {
     assert.equal(normalizeText("Immediate dentine-sealing"), "immediate dentine sealing");
     assert.notEqual(normalizeText("AB C"), normalizeText("A BC"));
