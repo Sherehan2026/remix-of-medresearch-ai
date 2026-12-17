@@ -33,7 +33,7 @@ jobs:
       - name: Upgrade only Vite and the required Rolldown security fix
         run: |
           bun add --dev --exact vite@8.3.7
-          bun pm pkg set "overrides.rolldown=1.2.17"
+          bun pm pkg delete overrides.rolldown
           bun install
 
       - name: Verify resolved toolchain versions
@@ -45,9 +45,9 @@ jobs:
           bun why vite | tee security-artifacts-why-vite.txt
           bun why rolldown | tee security-artifacts-why-rolldown.txt
           grep -q '"vite": "8.3.7"' package.json
-          grep -q '"rolldown": "1.2.17"' package.json
+          ! grep -q '"rolldown"' package.json
           grep -q 'vite@8.3.7' bun.lock
-          grep -q 'rolldown@1.2.17' bun.lock
+          grep -Eq 'rolldown@1\.2\.(1[7-9]|[2-9][0-9])' bun.lock
 
       - name: Audit all dependencies
         id: audit_all
