@@ -122,10 +122,9 @@ function mergePublicationDateMetadata(
   const incomingPubMed = incoming?.pubmed;
   const articleDates = [...(existingPubMed?.articleDates ?? []), ...(incomingPubMed?.articleDates ?? [])];
   const uniqueArticleDates = [...new Map(articleDates.map((date) => [JSON.stringify(date), date])).values()];
+  const journalIssue = existingPubMed?.journalIssue ?? incomingPubMed?.journalIssue;
   const pubmed = existingPubMed || incomingPubMed ? {
-    ...((existingPubMed?.journalIssue ?? incomingPubMed?.journalIssue)
-      ? { journalIssue: existingPubMed?.journalIssue ?? incomingPubMed?.journalIssue }
-      : {}),
+    ...(journalIssue ? { journalIssue } : {}),
     ...(uniqueArticleDates.length ? { articleDates: uniqueArticleDates } : {}),
   } : undefined;
 
