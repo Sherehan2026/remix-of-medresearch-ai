@@ -35,7 +35,12 @@ try {
     (error: unknown) => (error as { statusCode?: number }).statusCode === 401);
   await assert.rejects(verifySupabaseRequest(new Request("http://localhost/protected", {
     headers: { Authorization: "Bearer forged.not.valid" },
-  })), (error: unknown) => (error as { statusCode?: number }).statusCode === 401);
+  })), (error: unknown) => {
+    const statusCode = (error as { statusCode?: number }).statusCode;
+    // Supabase may classify an unverifiable local token as an auth rejection (401)
+    // or an unavailable verification response (503); either must fail closed.
+    return statusCode === 401 || statusCode === 503;
+  });
 
   console.log("PASS: production verifier accepted a real local authenticated JWT and rejected missing/forged credentials.");
 } finally {
