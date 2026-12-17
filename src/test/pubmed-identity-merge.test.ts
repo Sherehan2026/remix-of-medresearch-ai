@@ -784,7 +784,34 @@ describe("safe Crossref metadata application", () => {
     expect(study.volume).toBe("12");
     expect(study.journal).toBe("Verified Journal");
     expect(study.year).toBe("2022");
-    expect(study.metadataSources).not.toContain("Crossref");
+    expect(study.metadataConflicts).toContain("year");
+    expect(study.metadataSources).toContain("Crossref");
+    expect(study.sourceReferences?.some((reference) => reference.provider === "Crossref")).toBe(true);
+  });
+
+  it("records distinct Crossref online and print years without replacing the PubMed year", () => {
+    const study: Study = { ...record("43198481", "10.1016/socscimed.2026.120098"), title: "Intermediation by product development partnerships" , year: "2026" };
+    expect(applyCrossrefWorkMetadata(study, {
+      DOI: "10.1016/socscimed.2026.120098",
+      title: "Intermediation by product development partnerships",
+      published: { "date-parts": [[2027, 2]] },
+      "published-print": { "date-parts": [[2027, 2]] },
+      "published-online": { "date-parts": [[2026, 12, 8]] },
+    })).toBe(true);
+    expect(study.year).toBe("2026");
+    expect(study.metadataConflicts).toContain("year");
+    expect(study.fieldSources?.year).toBeUndefined();
+  });
+
+  it("flags inconsistent online and print years within Crossref itself", () => {
+    const study: Study = { ...record("123", "10.1000/ABC"), title: "A Reliable Clinical Study", year: "2024" };
+    expect(applyCrossrefWorkMetadata(study, {
+      DOI: "10.1000/ABC", title: "A Reliable Clinical Study",
+      "published-online": { "date-parts": [[2023]] },
+      "published-print": { "date-parts": [[2024]] },
+    })).toBe(true);
+    expect(study.year).toBe("2024");
+    expect(study.metadataConflicts).toContain("year");
   });
 
   it("does not claim Crossref provenance when journal is copied from existing journalFull", () => {
