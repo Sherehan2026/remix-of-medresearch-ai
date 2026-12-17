@@ -53,7 +53,7 @@ async function request(name, url, parse) {
         throw error;
       }
       const raw = await response.text();
-      const result = parse(raw, response.headers.get("content-type") ?? "");
+      const result = await parse(raw, response.headers.get("content-type") ?? "");
       report.providers[name] = { status: "verified", httpStatus: response.status, ...result };
       console.log(`PASS ${name}: ${JSON.stringify(report.providers[name])}`);
       return result;
@@ -110,7 +110,7 @@ try {
 
 const identity = pubmedRecord;
 if (identity) {
-  const doiPath = encodeURIComponent(identity.doi);
+  const doiPath = encodeURI(identity.doi);
   const checks = [
     request("Europe PMC", `https://www.ebi.ac.uk/europepmc/webservices/rest/search?${new URLSearchParams({ query: `EXT_ID:${identity.pmid}`, format: "json", pageSize: "5" })}`, raw => {
       const data = JSON.parse(raw);
