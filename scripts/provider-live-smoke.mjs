@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 
 const timeoutMs = 30_000;
-const query = "malaria[Title/Abstract] AND hasdoi";
+const query = "malaria[Title/Abstract]";
 const maxAttempts = 3;
 const report = {
   generatedAt: new Date().toISOString(),
@@ -74,7 +74,7 @@ async function request(name, url, parse) {
 }
 
 const esearch = new URL("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi");
-esearch.search = new URLSearchParams({ db: "pubmed", term: query, retmode: "json", retmax: "5", tool: "medresearch-ai" }).toString();
+esearch.search = new URLSearchParams({ db: "pubmed", term: query, retmode: "json", retmax: "20", tool: "medresearch-ai" }).toString();
 
 let pubmedRecord;
 try {
@@ -85,21 +85,23 @@ try {
     return { count: Number(data.count), pmids: ids.map(String) };
   });
   const efetch = new URL("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi");
-  efetch.search = new URLSearchParams({ db: "pubmed", id: search.pmids[0], retmode: "xml", tool: "medresearch-ai" }).toString();
+  efetch.search = new URLSearchParams({ db: "pubmed", id: search.pmids.join(","), retmode: "xml", tool: "medresearch-ai" }).toString();
   const detail = await request("PubMed EFetch", efetch, raw => {
-    const article = raw.match(/<PubmedArticle\b[\s\S]*?<\/PubmedArticle>/i)?.[0];
-    ensure(article, "EFetch did not return a PubmedArticle");
-    const pmid = xmlTag(article, "PMID");
-    const title = xmlTag(article, "ArticleTitle");
-    const doiMatch = article.match(/<ArticleId\b[^>]*IdType=["']doi["'][^>]*>([\s\S]*?)<\/ArticleId>/i);
-    const doi = doiMatch ? xmlText(doiMatch[1]) : "";
-    const journal = xmlTag(article, "Title");
-    const year = xmlTag(article, "Year") || xmlTag(article, "MedlineDate").match(/\b(?:19|20)\d{2}\b/)?.[0] || "";
-    const authors = [...article.matchAll(/<Author\b[^>]*>([\s\S]*?)<\/Author>/gi)].slice(0, 3).map(([, block]) => [xmlTag(block, "LastName"), xmlTag(block, "ForeName")].filter(Boolean).join(" "));
-    ensure(pmid && title && journal, "EFetch record is missing PMID, title, or journal");
-    ensure(pmid === search.pmids[0], `ESearch/EFetch PMID mismatch: ${search.pmids[0]} vs ${pmid}`);
-    ensure(/^10\.\d{4,9}\/\S+$/i.test(normalizeDoi(doi)), "The selected PubMed record has no valid DOI for cross-provider identity checks");
-    return { pmid, title, doi: normalizeDoi(doi), journal, year, authors, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` };
+    const articles = [...raw.matchAll(/<PubmedArticle\b[\s\S]*?<\/PubmedArticle>/gi)].map(match => match[0]);
+    ensure(articles.length > 0, "EFetch did not return any PubmedArticle");
+    const candidates = articles.map(article => {
+      const pmid = xmlTag(article, "PMID");
+      const title = xmlTag(article, "ArticleTitle");
+      const doiMatch = article.match(/<ArticleId\b[^>]*IdType=["']doi["'][^>]*>([\s\S]*?)<\/ArticleId>/i);
+      const doi = doiMatch ? xmlText(doiMatch[1]) : "";
+      const journal = xmlTag(article, "Title");
+      const year = xmlTag(article, "Year") || xmlTag(article, "MedlineDate").match(/\b(?:19|20)\d{2}\b/)?.[0] || "";
+      const authors = [...article.matchAll(/<Author\b[^>]*>([\s\S]*?)<\/Author>/gi)].slice(0, 3).map(([, block]) => [xmlTag(block, "LastName"), xmlTag(block, "ForeName")].filter(Boolean).join(" "));
+      return { pmid, title, doi: normalizeDoi(doi), journal, year, authors };
+    });
+    const selected = candidates.find(record => record.pmid && search.pmids.includes(record.pmid) && record.title && record.journal && /^10\.\d{4,9}\/\S+$/i.test(record.doi));
+    ensure(selected, "EFetch returned no record with a valid PMID, title, journal, and DOI among ESearch IDs");
+    return { ...selected, recordUrl: \`https://pubmed.ncbi.nlm.nih.gov/\${selected.pmid}/\`, efetchRecords: articles.length };
   });
   pubmedRecord = detail;
   report.sample = { ...detail };
