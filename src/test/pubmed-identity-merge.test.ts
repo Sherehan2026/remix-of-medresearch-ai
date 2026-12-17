@@ -801,6 +801,11 @@ describe("safe Crossref metadata application", () => {
     expect(study.year).toBe("2026");
     expect(study.metadataConflicts).toContain("year");
     expect(study.fieldSources?.year).toBeUndefined();
+    expect(study.publicationDates?.crossref).toEqual({
+      published: [[2027, 2]],
+      publishedOnline: [[2026, 12, 8]],
+      publishedPrint: [[2027, 2]],
+    });
   });
 
   it("flags inconsistent online and print years within Crossref itself", () => {
