@@ -47,6 +47,13 @@ describe("provider live smoke parsing helpers", () => {
     assert.equal(normalizeText("Étude clinique — β-cells"), "étude clinique β cells");
   });
 
+  it("extracts the complete PubMed author list instead of truncating after eight names", () => {
+    const authors = Array.from({ length: 12 }, (_, index) =>
+      "<Author><LastName>Family" + index + "</LastName><ForeName>Given" + index + "</ForeName></Author>"
+    ).join("");
+    assert.equal(extractPubMedAuthors("<AuthorList>" + authors + "</AuthorList>").length, 12);
+  });
+
   it("does not invent author names when PubMed author fields are absent", () => {
     const xml = "<AuthorList><Author><LastName>Smith</LastName></Author><Author><ForeName>Jane</ForeName></Author><Author></Author><Author><LastName>Jones</LastName><ForeName>John</ForeName></Author></AuthorList>";
     assert.deepEqual(extractPubMedAuthors(xml), ["Smith", "Jane", "Jones John"]);
@@ -65,6 +72,21 @@ describe("provider live smoke parsing helpers", () => {
   it("normalizes encoded Crossref title entities before conflict comparison", () => {
     assert.deepEqual(compareBibliography({ title: "Drug R&D projects" }, { title: "Drug R&amp;D projects" }), []);
   });
+  it("does not report a false author conflict when PubMed's complete list matches Crossref", () => {
+    const authors = Array.from({ length: 12 }, (_, index) => "Given" + index + " Family" + index);
+    assert.deepEqual(compareBibliography(
+      { authors },
+      { authors: authors.map(name => name) },
+    ), []);
+  });
+
+  it("treats the NLM parenthesized journal year as a journal-title qualifier", () => {
+    assert.deepEqual(compareBibliography(
+      { journal: "Social science & medicine (1982)" },
+      { journal: "Social Science &amp; Medicine" },
+    ), []);
+  });
+
   it("normalizes titles without collapsing distinct word boundaries", () => {
     assert.equal(normalizeText("Immediate dentine-sealing"), "immediate dentine sealing");
     assert.notEqual(normalizeText("AB C"), normalizeText("A BC"));
