@@ -31,6 +31,7 @@ export function getComparisonBibliographicValue(study: Study, field: "title" | "
 
 export type ComparisonBibliographicField = "title" | "authors" | "year" | "journal" | "doi" | "pubTypes";
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function getComparisonBibliographicAttribution(
   study: Study,
   field: ComparisonBibliographicField,
