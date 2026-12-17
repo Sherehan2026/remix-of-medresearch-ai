@@ -790,7 +790,19 @@ describe("safe Crossref metadata application", () => {
   });
 
   it("records distinct Crossref online and print years without replacing the PubMed year", () => {
-    const study: Study = { ...record("43198481", "10.1016/socscimed.2026.120098"), title: "Intermediation by product development partnerships" , year: "2026" };
+    const study: Study = {
+      ...record("43198481", "10.1016/socscimed.2026.120098"),
+      title: "Intermediation by product development partnerships",
+      year: "2026",
+      fieldSources: {
+        year: {
+          provider: "PubMed",
+          identifierType: "pmid",
+          identifier: "43198481",
+          recordUrl: "https://pubmed.ncbi.nlm.nih.gov/43198481/",
+        },
+      },
+    };
     expect(applyCrossrefWorkMetadata(study, {
       DOI: "10.1016/socscimed.2026.120098",
       title: "Intermediation by product development partnerships",
