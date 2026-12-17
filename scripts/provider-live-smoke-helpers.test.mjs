@@ -161,6 +161,14 @@ describe("provider live smoke parsing helpers", () => {
     assert.deepEqual(extractPubMedAuthors(xml), ["Smith Jane", "Jones John"]);
   });
 
+  it("formats PubMed given names before family names for OpenAlex byline discovery", () => {
+    const xml = "<AuthorList><Author><LastName>Emmanuel</LastName><ForeName>Chibuzor P</ForeName></Author></AuthorList>";
+    const [firstAuthor] = extractPubMedAuthors(xml);
+    assert.equal(firstAuthor, "Chibuzor P Emmanuel");
+    const url = buildOpenAlexTitleAuthorSearchUrl("Malaria test positivity", firstAuthor);
+    assert.equal(url.searchParams.get("filter"), 'title.search:"Malaria test positivity",raw_author_name.search:"Chibuzor P Emmanuel"');
+  });
+
   it("extracts DOI regardless of attribute order and ignores non-DOI ArticleId values", () => {
     const xml = '<ArticleId IdType="pubmed">123</ArticleId><ArticleId Version="1" IdType="doi">10.1000/ABC</ArticleId>';
     assert.equal(extractPubMedDoi(xml), "10.1000/abc");
