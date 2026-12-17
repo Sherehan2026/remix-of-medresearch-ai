@@ -67,7 +67,7 @@ export function StudyCard({ s }: { s: Study }) {
       <p className="mt-1 text-sm text-muted-foreground">{authors || "No authors listed"}</p>
       {s.identityStatus === "unresolved" && <p role="status" className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Unresolved identity conflict: this provider record is preserved for review and is not linked to a verified PMID publication.</p>}
       {s.metadataConflicts?.length ? (
-        <div role="status" className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+        <div role="status" aria-label="Metadata conflict warning" className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
           {s.metadataConflicts.includes("doi") ? <p>Conflicting DOI values were withheld; no DOI is displayed for this record. Verify the original source records before using a DOI citation.</p> : null}
           {s.metadataConflicts.some((field) => field !== "doi") ? <p>{s.metadataConflicts.some((field) => field !== "doi") ? `Source metadata disagreement: ${s.metadataConflicts.filter((field) => field !== "doi").map((field) => ({ title: "title", authors: "authors", journal: "journal", journalFull: "full journal name", year: "publication year", volume: "volume", issue: "issue", pages: "pages", pubTypes: "publication type" })[field]).join(", ")} differ between records sharing this identifier. Conflicting fields are withheld from display and citation exports until the original records are verified.` : ""}</p> : null}
         </div>
