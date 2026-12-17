@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { compareBibliography, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { compareBibliography, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -37,7 +37,6 @@ async function request(name, url, parse) {
       if (!response.ok) {
         const error = new Error("HTTP " + response.status);
         error.status = response.status;
-        error.retryable = response.status === 429 || response.status >= 500;
         throw error;
       }
       const raw = await response.text();
@@ -54,7 +53,7 @@ async function request(name, url, parse) {
     } catch (error) {
       lastError = error;
       const timedOut = error?.name === "AbortError";
-      const retryable = timedOut || error instanceof TypeError || error?.retryable === true;
+      const retryable = timedOut || error instanceof TypeError || shouldRetryHttpStatus(error?.status, attempt, maxAttempts);
       attempts.push({
         attempt,
         status: timedOut ? "timeout" : "failed",

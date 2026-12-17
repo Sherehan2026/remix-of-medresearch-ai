@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { compareBibliography, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { compareBibliography, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
   it("marks mixed exact-match and failed provider checks as partial instead of fully verified", () => {
@@ -27,6 +27,17 @@ describe("provider live smoke parsing helpers", () => {
     });
   });
 
+  it("retries HTTP 429 and 503 only while attempts remain", () => {
+    for (const status of [429, 503]) {
+      assert.equal(shouldRetryHttpStatus(status, 1, 2), true, `HTTP ${status} should retry before the final attempt`);
+      assert.equal(shouldRetryHttpStatus(status, 2, 2), false, `HTTP ${status} must stop at the attempt limit`);
+    }
+  });
+
+  it("retries other server errors but not ordinary client errors", () => {
+    for (const status of [500, 502, 599]) assert.equal(shouldRetryHttpStatus(status, 1, 2), true);
+    for (const status of [400, 401, 404, 422]) assert.equal(shouldRetryHttpStatus(status, 1, 2), false);
+  });
 
   it("accepts only positive numeric PMIDs", () => {
     assert.equal(isValidPmid("43198728"), true);

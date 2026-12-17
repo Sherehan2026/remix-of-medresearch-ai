@@ -14,6 +14,10 @@ export function isValidPmid(value) {
   return /^[1-9]\d*$/.test(String(value));
 }
 
+export function shouldRetryHttpStatus(status, attempt, maxAttempts) {
+  return (status === 429 || status >= 500) && attempt < maxAttempts;
+}
+
 function decodeXmlCodePoint(value, radix) {
   const point = Number.parseInt(value, radix);
   if (!Number.isInteger(point) || point < 0 || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)) {
@@ -63,8 +67,8 @@ export function compareBibliography(anchor, other) {
   const normalizeJournal = value => normalizeText(String(value)
     // NLM appends a parenthesized city/state qualifier to some journal titles.
     // Strip only the narrow geographic form; retain other parenthetical title text.
-    .replace(/\s*\([^(),]+,\s*(?:[A-Z]{2}|(?:[A-Z]\.){2,3})\)\s*$/, "")
-    .replace(/\s*\((?:19|20)\d{2}\)\s*$/, ""));
+    .replace(/\s*\([^(),]+,\s*(?:[A-Z]{2}|(?:[A-Z]\\.){2,3})\)\s*$/, "")
+    .replace(/\s*\((?:19|20)\d{2}\)\s*$/ , ""));
   if (anchor.journal && other.journal && normalizeJournal(anchor.journal) !== normalizeJournal(other.journal)) conflicts.push("journal");
   return conflicts;
 }
