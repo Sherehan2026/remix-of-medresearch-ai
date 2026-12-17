@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { compareBibliography, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
   it("marks mixed exact-match and failed provider checks as partial instead of fully verified", () => {
@@ -47,6 +47,22 @@ describe("provider live smoke parsing helpers", () => {
   it("normalizes DOI resolver and doi: prefixes without changing the DOI", () => {
     assert.equal(normalizeDoi("https://doi.org/10.1000/ABC"), "10.1000/abc");
     assert.equal(normalizeDoi("doi:10.1000/ABC"), "10.1000/abc");
+  });
+
+  it("selects an OpenAlex text-search candidate only by exact normalized DOI", () => {
+    const requested = "10.1017/s0950268826102647";
+    const exact = { id: "https://openalex.org/W123", doi: "https://doi.org/10.1017/S0950268826102647" };
+    const similar = { id: "https://openalex.org/W124", doi: "10.1017/s09502688261026470" };
+    assert.equal(findUniqueOpenAlexDoiCandidate([similar, exact], requested), exact);
+    assert.equal(findUniqueOpenAlexDoiCandidate([similar], requested), null);
+  });
+
+  it("rejects ambiguous OpenAlex text-search results with duplicate exact DOI identities", () => {
+    const first = { id: "https://openalex.org/W123", doi: "10.1000/example" };
+    const second = { id: "https://openalex.org/W124", doi: "https://doi.org/10.1000/example" };
+    assert.equal(findUniqueOpenAlexDoiCandidate([first, second], "10.1000/example"), null);
+    assert.equal(findUniqueOpenAlexDoiCandidate([], "10.1000/example"), null);
+    assert.equal(findUniqueOpenAlexDoiCandidate([first], ""), null);
   });
 
   it("extracts nested PubMed XML text and decodes named and numeric entities", () => {
