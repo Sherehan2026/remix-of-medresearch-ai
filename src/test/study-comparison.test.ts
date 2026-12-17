@@ -63,9 +63,16 @@ describe("comparison bibliographic field attribution", () => {
 
   it("uses the full-journal field provenance when that is the displayed journal value", () => {
     expect(getComparisonBibliographicAttribution(attributed, "journal")?.identifier).toBe("123");
-    const missingFullJournalSource = {
+    const missingFullJournalSource: Study = {
       ...attributed,
-      fieldSources: { ...attributed.fieldSources, journalFull: undefined },
+      fieldSources: {
+        title: pubmedReference,
+        authors: pubmedReference,
+        journal: pubmedReference,
+        year: pubmedReference,
+        doi: crossrefReference,
+        pubTypes: pubmedReference,
+      },
     };
     expect(getComparisonBibliographicAttribution(missingFullJournalSource, "journal")).toBeNull();
   });
