@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
   it("accepts only positive numeric PMIDs", () => {
@@ -22,6 +22,11 @@ describe("provider live smoke parsing helpers", () => {
     assert.equal(xmlTag("<ArticleTitleExtra>Wrong</ArticleTitleExtra>", "ArticleTitle"), "");
     assert.equal(xmlTag("<ArticleTitle>Right</ArticleTitle>", "ArticleTitle"), "Right");
     assert.equal(xmlTag("<ArticleTitle>Wrong</ArticleTitle>", "ArticleTitle>"), "");
+  });
+
+  it("extracts personal author names from nested PubMed Author XML blocks", () => {
+    const xml = "<AuthorList><Author><LastName>Smith</LastName><ForeName>Jane</ForeName></Author><Author><LastName>Jones</LastName><ForeName>John</ForeName></Author></AuthorList>";
+    assert.deepEqual(extractPubMedAuthors(xml), ["Smith Jane", "Jones John"]);
   });
 
   it("extracts DOI regardless of attribute order and ignores non-DOI ArticleId values", () => {
