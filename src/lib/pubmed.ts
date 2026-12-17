@@ -1143,6 +1143,7 @@ export function applyCrossrefWorkMetadata(
     published?: { "date-parts"?: unknown };
     "published-print"?: { "date-parts"?: unknown };
     "published-online"?: { "date-parts"?: unknown };
+    issued?: { "date-parts"?: unknown };
   },
 ): boolean {
   // Do not use a disputed DOI or title as the identity anchor for enrichment.
@@ -1264,6 +1265,7 @@ async function enrichFromCrossref(studies: Study[], signal?: AbortSignal) {
         published: work.published,
         "published-print": work["published-print"],
         "published-online": work["published-online"],
+        issued: work.issued,
       })) return;
       // Count a verified DOI+title match as a successful lookup even when no fields
       // needed filling; status must describe lookup availability, not mutation count.
