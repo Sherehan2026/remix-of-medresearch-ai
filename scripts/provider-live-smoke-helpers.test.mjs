@@ -22,6 +22,29 @@ describe("provider live smoke parsing helpers", () => {
     assert.deepEqual(uniquePubMedRecordsByPmid(null), []);
     assert.throws(() => uniquePubMedRecordsByPmid([first, { ...first, doi: "10.1177/different" }]), /Conflicting PubMed metadata for PMID 43200610: doi/);
   });
+  it("rejects duplicate PMID records when any populated bibliographic identity field conflicts", () => {
+    const anchor = { pmid: "43200610", doi: "10.1017/s0950268826102647", title: "A verified study", journal: "Journal A", year: "2026", authors: ["Jane Doe"] };
+    const conflicts = [
+      ["title", "A different study"],
+      ["authors", ["John Doe"]],
+      ["year", "2025"],
+      ["journal", "Journal B"],
+    ];
+    for (const [field, value] of conflicts) {
+      assert.throws(
+        () => uniquePubMedRecordsByPmid([anchor, { ...anchor, [field]: value }]),
+        new RegExp("Conflicting PubMed metadata for PMID 43200610: " + field),
+      );
+    }
+  });
+
+  it("does not merge different PMIDs even when their bibliographic metadata is identical", () => {
+    const record = { pmid: "43200610", doi: "10.1017/s0950268826102647", title: "Same title" };
+    assert.deepEqual(uniquePubMedRecordsByPmid([record, { ...record, pmid: "43200230" }]), [
+      record, { ...record, pmid: "43200230" },
+    ]);
+  });
+
   it("marks mixed exact-match and failed provider checks as partial instead of fully verified", () => {
     assert.deepEqual(summarizeIdentityChecks(["identity-verified", "failed", "no-exact-match"]), {
       status: "partial",
