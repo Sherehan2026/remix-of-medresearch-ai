@@ -29,3 +29,11 @@ jobs:
         run: node --check scripts/provider-live-smoke.mjs
       - name: Verify live research provider APIs
         run: node scripts/provider-live-smoke.mjs
+      - name: Preserve provider identity report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: provider-identity-report-${{ github.sha }}
+          path: provider-identity-report.json
+          if-no-files-found: warn
+          retention-days: 14
