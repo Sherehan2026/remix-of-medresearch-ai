@@ -29,6 +29,8 @@ jobs:
         run: node --check scripts/provider-live-smoke.mjs
       - name: Verify live research provider APIs
         run: node scripts/provider-live-smoke.mjs
+      - name: Test provider smoke parsing helpers
+        run: node --test scripts/provider-live-smoke-helpers.test.mjs
       - name: Preserve provider identity report
         if: always()
         uses: actions/upload-artifact@v4
