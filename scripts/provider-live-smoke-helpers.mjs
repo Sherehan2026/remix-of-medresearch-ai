@@ -10,6 +10,16 @@ export function normalizeDoi(value) {
     .replace(/^doi:/i, "");
 }
 
+/** Return a candidate only when exactly one OpenAlex result carries the requested DOI. */
+export function findUniqueOpenAlexDoiCandidate(records, doi) {
+  if (!Array.isArray(records)) return null;
+  const requested = normalizeDoi(doi);
+  if (!requested) return null;
+  const matches = records.filter(record => record && typeof record === "object"
+    && typeof record.doi === "string" && normalizeDoi(record.doi) === requested);
+  return matches.length === 1 ? matches[0] : null;
+}
+
 export function isValidPmid(value) {
   return /^[1-9]\d*$/.test(String(value));
 }
