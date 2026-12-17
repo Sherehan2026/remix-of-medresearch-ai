@@ -158,7 +158,7 @@ describe("provider live smoke parsing helpers", () => {
 
   it("extracts personal author names from nested PubMed Author XML blocks", () => {
     const xml = "<AuthorList><Author><LastName>Smith</LastName><ForeName>Jane</ForeName></Author><Author><LastName>Jones</LastName><ForeName>John</ForeName></Author></AuthorList>";
-    assert.deepEqual(extractPubMedAuthors(xml), ["Smith Jane", "Jones John"]);
+    assert.deepEqual(extractPubMedAuthors(xml), ["Jane Smith", "John Jones"]);
   });
 
   it("formats PubMed given names before family names for OpenAlex byline discovery", () => {
