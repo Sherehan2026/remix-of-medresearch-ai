@@ -24,6 +24,16 @@ export function isValidPmid(value) {
   return /^[1-9]\d*$/.test(String(value));
 }
 
+export function classifyProviderFailure(error, stage = "fetch") {
+  if (error?.name === "AbortError" || Number(error?.status ?? error?.httpStatus) === 408) return "timeout";
+  const status = Number(error?.status ?? error?.httpStatus);
+  if (status === 429) return "rate-limited";
+  if (status === 404) return "provider-record-not-found";
+  if (status >= 500 && status <= 599) return "server-error";
+  if (stage === "fetch" && error instanceof TypeError) return "connection-error";
+  return "request-failed";
+}
+
 export function shouldRetryHttpStatus(status, attempt, maxAttempts) {
   return (status === 429 || status >= 500) && attempt < maxAttempts;
 }
