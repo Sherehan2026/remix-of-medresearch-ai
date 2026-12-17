@@ -108,7 +108,7 @@ if (searchResponse.result) {
     db: "pubmed", id: searchResponse.result.pmids.join(","), retmode: "xml", tool: "medresearch-ai",
   }).toString();
   const detailResponse = await request("PubMed EFetch", efetch, raw => {
-    const articles = [...raw.matchAll(/<PubmedArticle\b[\s\S]*?<\/PubmedArticle>/gi)].map(match => match[0]);
+  const articles = [...raw.matchAll(/<PubmedArticle\b[\s\S]*?<\/PubmedArticle>/gi)].map(match => match[0]);
     const records = articles.map(article => parsePubMedArticle(article, searchResponse.result.pmids)).filter(Boolean);
     ensure(records.length > 0, "EFetch returned no requested records with a valid PMID, DOI, title and journal");
     ensure(new Set(records.map(record => record.pmid)).size === records.length, "EFetch returned duplicate PMIDs");
