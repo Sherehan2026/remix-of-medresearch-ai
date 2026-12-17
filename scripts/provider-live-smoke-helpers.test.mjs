@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { compareBibliography, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
   it("accepts only positive numeric PMIDs", () => {
@@ -50,6 +50,20 @@ describe("provider live smoke parsing helpers", () => {
   it("does not invent author names when PubMed author fields are absent", () => {
     const xml = "<AuthorList><Author><LastName>Smith</LastName></Author><Author><ForeName>Jane</ForeName></Author><Author></Author><Author><LastName>Jones</LastName><ForeName>John</ForeName></Author></AuthorList>";
     assert.deepEqual(extractPubMedAuthors(xml), ["Smith", "Jane", "Jones John"]);
+  });
+  it("reports each Crossref bibliographic disagreement without hiding identity conflicts", () => {
+    const anchor = { doi: "10.1000/one", title: "Verified R&D study", authors: ["Jane Smith", "John Jones"], year: "2024", journal: "Journal of Medicine" };
+    const other = { doi: "10.1000/two", title: "Different title", authors: ["Jane Smyth"], year: "2023", journal: "Other Journal" };
+    assert.deepEqual(compareBibliography(anchor, other), ["doi", "title", "authors", "year", "journal"]);
+  });
+
+  it("does not invent conflicts when secondary bibliographic fields are unavailable", () => {
+    assert.deepEqual(compareBibliography({ doi: "10.1000/one", title: "Study", authors: [], year: "", journal: "" },
+      { doi: "10.1000/one", title: "Study", authors: [], year: "", journal: "" }), []);
+  });
+
+  it("normalizes encoded Crossref title entities before conflict comparison", () => {
+    assert.deepEqual(compareBibliography({ title: "Drug R&D projects" }, { title: "Drug R&amp;D projects" }), []);
   });
   it("normalizes titles without collapsing distinct word boundaries", () => {
     assert.equal(normalizeText("Immediate dentine-sealing"), "immediate dentine sealing");
