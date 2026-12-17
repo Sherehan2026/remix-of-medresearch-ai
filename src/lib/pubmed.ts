@@ -1234,6 +1234,7 @@ export function applyCrossrefWorkMetadata(
   };
   if (yearConflict) {
     study.metadataConflicts = [...new Set<StudyField>([...(study.metadataConflicts ?? []), "year"])];
+    if (study.fieldSources) delete study.fieldSources.year;
     enriched = true;
   }
   // Preserve the source-specific date record even when the selected year does not change.
