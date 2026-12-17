@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { compareBibliography, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -123,18 +123,57 @@ if (searchResponse.result) {
 async function verifyOpenAlex(record) {
   const url = new URL("https://api.openalex.org/works");
   url.search = new URLSearchParams({ filter: "doi:" + record.doi, per_page: "5" }).toString();
-  const search = await request("OpenAlex DOI search " + record.doi, url, raw => {
+  const doiSearch = await request("OpenAlex DOI search " + record.doi, url, raw => {
     const data = JSON.parse(raw);
     const candidates = Array.isArray(data?.results) ? data.results : [];
-    const exact = candidates.find(item => normalizeDoi(item.doi) === record.doi);
+    const exact = findUniqueOpenAlexDoiCandidate(candidates, record.doi);
     return {
+      lookupMethod: "doi-filter",
       resultCount: candidates.length,
       candidates: candidates.slice(0, 5).map(item => ({ id: item.id, doi: item.doi, title: item.title })),
       exact: exact ? { id: exact.id, doi: normalizeDoi(exact.doi), title: exact.title } : null,
     };
   });
+
+  let search = doiSearch;
+  if (doiSearch.result && !doiSearch.result.exact) {
+    // A DOI-filter miss is not proof that the title is absent from OpenAlex.
+    // Search by the PubMed title, but still require a unique exact DOI and then
+    // independently verify the fetched Work ID, DOI and normalized title.
+    const titleUrl = new URL("https://api.openalex.org/works");
+    titleUrl.search = new URLSearchParams({ search: record.title, per_page: "25" }).toString();
+    const titleSearch = await request("OpenAlex title fallback " + record.pmid, titleUrl, raw => {
+      const data = JSON.parse(raw);
+      const candidates = Array.isArray(data?.results) ? data.results : [];
+      const exact = findUniqueOpenAlexDoiCandidate(candidates, record.doi);
+      return {
+        lookupMethod: "title-search-exact-doi-fallback",
+        resultCount: candidates.length,
+        candidates: candidates.slice(0, 25).map(item => ({ id: item.id, doi: item.doi, title: item.title })),
+        exact: exact ? { id: exact.id, doi: normalizeDoi(exact.doi), title: exact.title } : null,
+      };
+    });
+    if (titleSearch.result) {
+      search = {
+        ...titleSearch,
+        diagnostics: { doiFilter: doiSearch.diagnostics, titleFallback: titleSearch.diagnostics },
+        result: titleSearch.result,
+      };
+    } else {
+      return {
+        status: "failed",
+        search: { doiFilter: doiSearch.result, titleFallback: null },
+        diagnostics: { doiFilter: doiSearch.diagnostics, titleFallback: titleSearch.diagnostics },
+      };
+    }
+  }
+
   if (!search.result?.exact?.id || !search.result.exact.title) {
-    return { status: search.diagnostics.status === "connected" ? "no-exact-match" : "failed", diagnostics: search.diagnostics, search: search.result };
+    return {
+      status: search.diagnostics?.status === "connected" || doiSearch.diagnostics.status === "connected" ? "no-exact-match" : "failed",
+      diagnostics: search.diagnostics ?? doiSearch.diagnostics,
+      search: search.result ?? doiSearch.result,
+    };
   }
   const workId = search.result.exact.id.split("/").pop();
   const detailUrl = "https://api.openalex.org/works/" + encodeURIComponent(workId);
