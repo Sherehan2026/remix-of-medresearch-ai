@@ -107,8 +107,7 @@ jobs:
           bun install --frozen-lockfile 2>&1 | tee security-artifacts/frozen-install-after-fix.log
           bun pm ls --all 2>&1 | tee security-artifacts/dependency-tree-after-fix.txt
           for package in @vitest/mocker brace-expansion cross-spawn esbuild js-yaml launch-editor minimatch semver seroval shell-quote source-map-js ws zod; do
-            safe_name="${package//@/scope-}"
-            safe_name="${safe_name//\\//-}"
+            safe_name="${package//\//-}"
             bun why "$package" > "security-artifacts/why-after-$safe_name.txt" 2>&1
           done
 
