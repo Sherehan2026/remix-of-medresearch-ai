@@ -65,6 +65,24 @@ export function extractPubMedAuthors(article, limit = Number.MAX_SAFE_INTEGER) {
     .filter(Boolean);
 }
 
+/** Deduplicate repeated PubMed fetches by PMID and fail on conflicting identity metadata. */
+export function uniquePubMedRecordsByPmid(records) {
+  const unique = new Map();
+  for (const record of Array.isArray(records) ? records : []) {
+    const pmid = String(record?.pmid ?? "");
+    if (!isValidPmid(pmid)) continue;
+    const existing = unique.get(pmid);
+    if (!existing) {
+      unique.set(pmid, record);
+      continue;
+    }
+    const conflicts = compareBibliography(existing, record);
+    if (conflicts.length) {
+      throw new Error("Conflicting PubMed metadata for PMID " + pmid + ": " + conflicts.join(", "));
+    }
+  }
+  return [...unique.values()];
+}
 export function compareBibliography(anchor, other) {
   const conflicts = [];
   if (anchor.doi && other.doi && normalizeDoi(anchor.doi) !== normalizeDoi(other.doi)) conflicts.push("doi");
