@@ -1,8 +1,33 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { compareBibliography, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { compareBibliography, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
+  it("marks mixed exact-match and failed provider checks as partial instead of fully verified", () => {
+    assert.deepEqual(summarizeIdentityChecks(["identity-verified", "failed", "no-exact-match"]), {
+      status: "partial",
+      successfulIdentityMatches: 1,
+      failedOrUnverifiedChecks: 2,
+    });
+  });
+
+  it("keeps timeout, HTTP failure and identity mismatch outcomes unverified", () => {
+    assert.deepEqual(summarizeIdentityChecks(["timeout", "failed", "identity-mismatch"]), {
+      status: "not-verified",
+      successfulIdentityMatches: 0,
+      failedOrUnverifiedChecks: 3,
+    });
+  });
+
+  it("does not treat an empty set of provider checks as verified", () => {
+    assert.deepEqual(summarizeIdentityChecks([]), {
+      status: "not-verified",
+      successfulIdentityMatches: 0,
+      failedOrUnverifiedChecks: 1,
+    });
+  });
+
+
   it("accepts only positive numeric PMIDs", () => {
     assert.equal(isValidPmid("43198728"), true);
     for (const value of ["0", "-1", " 123", "123x", "1,2", ""]) assert.equal(isValidPmid(value), false);
