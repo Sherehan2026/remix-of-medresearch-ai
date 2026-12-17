@@ -123,3 +123,14 @@ export function summarizeIdentityChecks(statuses) {
       : "not-verified";
   return { status, successfulIdentityMatches, failedOrUnverifiedChecks };
 }
+
+/** Build a title-scoped, unstemmed OpenAlex fallback query. Identity is still
+ * accepted only after unique exact DOI selection and independent Work detail checks.
+ */
+export function buildOpenAlexTitleSearchUrl(title) {
+  const url = new URL("https://api.openalex.org/works");
+  const escapedTitle = String(title ?? "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  url.searchParams.set("filter", 'title.search.exact:"' + escapedTitle + '"');
+  url.searchParams.set("per_page", "100");
+  return url;
+}
