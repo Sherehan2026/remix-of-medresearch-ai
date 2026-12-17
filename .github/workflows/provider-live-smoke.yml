@@ -18,7 +18,7 @@ permissions:
 jobs:
   provider-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - name: Use Node.js 22
@@ -27,10 +27,10 @@ jobs:
           node-version: 22.x
       - name: Check provider smoke JavaScript syntax
         run: node --check scripts/provider-live-smoke.mjs
-      - name: Verify live research provider APIs
-        run: node scripts/provider-live-smoke.mjs
       - name: Test provider smoke parsing helpers
         run: node --test scripts/provider-live-smoke-helpers.test.mjs
+      - name: Verify live research provider APIs
+        run: node scripts/provider-live-smoke.mjs
       - name: Preserve provider identity report
         if: always()
         uses: actions/upload-artifact@v4
