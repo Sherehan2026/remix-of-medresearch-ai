@@ -21,6 +21,14 @@ export function areAllSearchProvidersUnavailable(status: SearchProviderStatus): 
     && status.crossrefSearch === "error";
 }
 
+/** True when at least one search provider failed or returned an incomplete response. */
+export function hasIncompleteSearchProvider(status: SearchProviderStatus): boolean {
+  return status.pubmed !== "ok"
+    || status.europePmc !== "ok"
+    || status.openAlex !== "ok"
+    || status.crossrefSearch !== "ok";
+}
+
 export function getSearchProviderStatusLabel(status: SearchProviderStatus[keyof SearchProviderStatus], total: number): string {
   if (status === "error") return "Unavailable";
   if (status === "partial") return `Partial · ${total.toLocaleString()} results`;
@@ -41,7 +49,6 @@ export function getProviderResponseStatus(
   // indicate validation/parsing loss. Deduplication happens later and is not counted here.
   return fetchedRecords < expectedInWindow || acceptedRecords < fetchedRecords ? "partial" : "ok";
 }
-
 
 /** True only when the provider reports raw records beyond the fetched response window. */
 export function providerHasMoreResults(reportedTotal: number, fetchedRecords: number): boolean {

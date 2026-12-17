@@ -6,6 +6,8 @@ import { vancouver } from "@/lib/pubmed";
 import { toBibTeX, toRis } from "@/lib/citation-export";
 import { PageHeader } from "@/components/AppShell";
 
+const UNVERIFIED_COPY_WARNING = "[UNVERIFIED SOURCE RECORD — VERIFY ORIGINAL]";
+
 export const Route = createFileRoute("/saved")({
   head: () => ({
     meta: [
@@ -17,15 +19,17 @@ export const Route = createFileRoute("/saved")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: Saved,
+  component: SavedReferencesPage,
 });
 
-function Saved() {
+export function SavedReferencesPage() {
   const saved = useSaved();
   const loaded = useSavedLoaded();
   const loadError = useSavedStatus();
   const [copied, setCopied] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState("");
+  const citationForCopy = (study: (typeof saved)[number]) =>
+    `${study.identityStatus === "unresolved" ? `${UNVERIFIED_COPY_WARNING} ` : ""}${vancouver(study)}`;
   const copy = async (id: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -46,12 +50,12 @@ function Saved() {
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const all = saved.map((s, i) => `${i + 1}. ${vancouver(s)}`).join("\n");
+  const all = saved.map((s, i) => `${i + 1}. ${citationForCopy(s)}`).join("\n");
   return (
     <div>
       <PageHeader title="Saved References" sub="Synced to your MedResearch account. Citations use source metadata — verify before submission." />
       {removeError && <p role="alert" className="mb-3 text-sm text-destructive">{removeError}</p>}
-      {loadError ? ( 
+      {loadError ? (
         <div role="alert" className="rounded-lg border border-destructive/40 p-6 text-center text-sm text-destructive">Could not load your saved references. They have not been deleted. Please retry after checking your connection. <button onClick={() => { void retrySavedLoad(); }} className="ml-1 underline">Retry</button></div>
       ) : !loaded ? (
         <div role="status" className="rounded-lg border p-6 text-center text-sm text-muted-foreground">Loading your saved references…</div>
@@ -78,7 +82,7 @@ function Saved() {
                 <span className="font-semibold text-accent">{i + 1}.</span>
                 <div className="flex-1"><p className="leading-relaxed">{vancouver(s)}</p>{s.identityStatus === "unresolved" && <p role="alert" className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">Identity unresolved — this is a retained source record, not a verified study citation. Check the original records before use.</p>}</div>
                 <div className="flex flex-col gap-1">
-                  <button aria-label="Copy citation" onClick={() => copy(s.pmid, vancouver(s))} className="p-1 text-muted-foreground hover:text-accent">
+                  <button aria-label="Copy citation" onClick={() => copy(s.pmid, citationForCopy(s))} className="p-1 text-muted-foreground hover:text-accent">
                     {copied === s.pmid ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                   </button>
                   <button aria-label="Remove" onClick={async () => { setRemoveError(""); try { await removeSaved(s.pmid); } catch (cause) { setRemoveError(cause instanceof Error ? cause.message : "Could not remove this study."); } }} className="p-1 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>

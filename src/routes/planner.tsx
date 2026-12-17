@@ -11,6 +11,8 @@ const KEY = "medresearch.plan.v1";
 function validPlan(value: unknown): value is Plan {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
+  const allowedKeys = ["p", "i", "c", "o", "objectives"];
+  if (Object.keys(item).length !== allowedKeys.length || Object.keys(item).some((key) => !allowedKeys.includes(key))) return false;
   return ["p", "i", "c", "o"].every((key) => typeof item[key] === "string" && (item[key] as string).length <= 2000)
     && Array.isArray(item["objectives"]) && item["objectives"].length >= 1 && item["objectives"].length <= 30
     && item["objectives"].every((objective) => typeof objective === "string" && objective.length <= 1000);
@@ -30,6 +32,7 @@ export function Planner() {
   const [loaded, setLoaded] = useState(false);
   const [authResolved, setAuthResolved] = useState(false);
   const [activeStorageKey, setActiveStorageKey] = useState<string | null>(null);
+  const [localDraftReady, setLocalDraftReady] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -122,23 +125,30 @@ export function Planner() {
     if (!authResolved) return;
     const scopedKey = `${KEY}.${userId ?? "anonymous"}`;
     setActiveStorageKey(null);
+    setLocalDraftReady(false);
     try {
       const draft = localStorage.getItem(scopedKey);
       if (draft) {
         const parsed: unknown = JSON.parse(draft);
-        if (validPlan(parsed)) setPlan(parsed);
-        else { localStorage.removeItem(scopedKey); setPlan(empty); }
+        if (!validPlan(parsed)) throw new Error("Invalid saved PICO draft");
+        setPlan(parsed);
       } else setPlan(empty);
-    } catch { setError("The local research draft could not be read. Your cloud projects are unchanged."); setPlan(empty); }
-    setActiveStorageKey(scopedKey);
+      setActiveStorageKey(scopedKey);
+      setLocalDraftReady(true);
+    } catch {
+      // A failed read must never authorize writing the empty fallback over the
+      // existing draft. Keep persistence disabled until a later successful read.
+      setError("The local research draft could not be read or has an invalid format. It was preserved and not overwritten; your cloud projects are unchanged.");
+      setPlan(empty);
+    }
   }, [userId, authResolved]);
 
   useEffect(() => {
     const expectedStorageKey = `${KEY}.${userId ?? "anonymous"}`;
-    if (!authResolved || !activeStorageKey || activeStorageKey !== expectedStorageKey) return;
+    if (!authResolved || !localDraftReady || !activeStorageKey || activeStorageKey !== expectedStorageKey) return;
     try { localStorage.setItem(activeStorageKey, JSON.stringify(plan)); }
     catch { setError("Could not save this local draft. Your cloud projects are unchanged."); }
-  }, [plan, activeStorageKey, authResolved, userId]);
+  }, [plan, activeStorageKey, authResolved, localDraftReady, userId]);
 
   const question = plan.p && plan.i && plan.o
     ? `In ${plan.p}, does ${plan.i}${plan.c ? ` compared with ${plan.c}` : ""} affect ${plan.o}?` : "";
@@ -153,8 +163,9 @@ export function Planner() {
     const description = MARKER + JSON.stringify(plan);
     try {
       if (selectedId) {
-        const { error } = await supabase.from("research_projects").update({ title, description, query: searchTerm, status: "active" }).eq("id", selectedId).eq("user_id", savingUserId);
+        const { data, error } = await supabase.from("research_projects").update({ title, description, query: searchTerm, status: "active" }).eq("id", selectedId).eq("user_id", savingUserId).select("id").maybeSingle();
         if (error) throw error;
+        if (!data) throw new Error("The project was not updated. It may have been deleted or is no longer accessible to this account.");
         if (activeUserId.current !== savingUserId) return;
         setNotice("Research project updated in your account.");
       } else {
@@ -202,18 +213,18 @@ export function Planner() {
         <section className="space-y-4">
           {fields.map(([key, label, placeholder]) => (
             <label key={key} className="block text-sm font-medium">{label}
-              <input disabled={!loaded} value={plan[key]} placeholder={placeholder} onChange={(e) => setPlan({ ...plan, [key]: e.target.value })} className="mt-1 h-10 w-full rounded-md border px-3 font-normal outline-none focus:ring-2 focus:ring-ring" />
+              <input disabled={!loaded} maxLength={2000} value={plan[key]} placeholder={placeholder} onChange={(e) => setPlan({ ...plan, [key]: e.target.value })} className="mt-1 h-10 w-full rounded-md border px-3 font-normal outline-none focus:ring-2 focus:ring-ring" />
             </label>
           ))}
           <div>
             <p className="text-sm font-medium">Research objectives</p>
             {plan.objectives.map((objective, i) => (
               <div key={i} className="mt-2 flex gap-2">
-                <input disabled={!loaded} value={objective} placeholder={i === 0 ? "Primary objective" : "Secondary objective"} onChange={(e) => setObj(i, e.target.value)} className="h-10 flex-1 rounded-md border px-3 text-sm outline-none focus:ring-2 focus:ring-ring" />
+                <input disabled={!loaded} maxLength={1000} value={objective} placeholder={i === 0 ? "Primary objective" : "Secondary objective"} onChange={(e) => setObj(i, e.target.value)} className="h-10 flex-1 rounded-md border px-3 text-sm outline-none focus:ring-2 focus:ring-ring" />
                 {plan.objectives.length > 1 && <button aria-label="Remove objective" disabled={!loaded} onClick={() => setPlan({ ...plan, objectives: plan.objectives.filter((_, j) => j !== i) })} className="text-muted-foreground"><X className="h-4 w-4" /></button>}
               </div>
             ))}
-            <button disabled={!loaded} onClick={() => setPlan({ ...plan, objectives: [...plan.objectives, ""] })} className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-accent"><Plus className="h-4 w-4" /> Add objective</button>
+            <button disabled={!loaded || plan.objectives.length >= 30} onClick={() => setPlan({ ...plan, objectives: [...plan.objectives, ""] })} className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-accent"><Plus className="h-4 w-4" /> Add objective</button>
           </div>
         </section>
         <section className="h-fit rounded-lg border bg-secondary p-5">

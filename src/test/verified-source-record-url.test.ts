@@ -229,6 +229,35 @@ describe("verified study field source links", () => {
     expect(verifiedStudyAbstractSourceUrl(withAbstract)).toBe("");
   });
 
+  it("withholds DOI-based abstract and primary-source links when DOI metadata conflicts", () => {
+    const doiReference: SourceReference = {
+      provider: "Crossref",
+      identifierType: "doi",
+      identifier: "10.1000/conflicted",
+      recordUrl: "https://api.crossref.org/works/10.1000%2Fconflicted",
+    };
+    const conflicted: Study = {
+      pmid: "DOI:10.1000/conflicted",
+      title: "Conflicted DOI record",
+      authors: [],
+      journal: "",
+      journalFull: "",
+      year: "",
+      volume: "",
+      issue: "",
+      pages: "",
+      doi: "10.1000/conflicted",
+      abstract: [{ label: "", text: "Abstract linked only through the conflicted DOI." }],
+      pubTypes: [],
+      metadataConflicts: ["doi"],
+      sourceReferences: [doiReference],
+      abstractSource: doiReference,
+    };
+
+    expect(verifiedStudyAbstractSourceUrl(conflicted)).toBe("");
+    expect(verifiedStudyPrimarySourceUrl(conflicted)).toBe("");
+  });
+
   it("accepts abstract provenance only when the exact verified record is attached", () => {
     const withAbstract: Study = {
       ...study,

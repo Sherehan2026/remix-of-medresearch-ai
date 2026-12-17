@@ -6,7 +6,7 @@ import { AlertCircle, Loader2, Search } from "lucide-react";
 import { searchPubMed } from "@/lib/pubmed";
 import { StudyCard } from "@/components/StudyCard";
 import { PageHeader } from "@/components/AppShell";
-import { areAllSearchProvidersUnavailable, getSearchProviderStatusLabel } from "@/lib/search-status";
+import { areAllSearchProvidersUnavailable, getSearchProviderStatusLabel, hasIncompleteSearchProvider } from "@/lib/search-status";
 
 const PAGE = 10;
 const SEARCH_WINDOW = 100;
@@ -28,14 +28,17 @@ export const Route = createFileRoute("/search")({
 
 const examples = ["SGLT2 inhibitors heart failure", "metformin cancer risk", "pediatric asthma inhaled corticosteroids"];
 
-function SearchPage() {
+export function SearchPage() {
   const { q = "", page = 1 } = Route.useSearch();
   const navigate = useNavigate({ from: "/search" });
   const [input, setInput] = useState(q);
   useEffect(() => { setInput(q); }, [q]);
+  // The unified result window contains at most ten pages. Clamp a manually
+  // edited URL before issuing provider requests, not only after results arrive.
+  const requestedPage = Math.min(Math.max(1, page), SEARCH_WINDOW / PAGE);
   const { data, isFetching, error, refetch } = useQuery({
-    queryKey: ["literature-search", q, page],
-    queryFn: ({ signal }) => searchPubMed(q, (Math.max(1, page) - 1) * PAGE, PAGE, signal),
+    queryKey: ["literature-search", q, requestedPage],
+    queryFn: ({ signal }) => searchPubMed(q, (requestedPage - 1) * PAGE, PAGE, signal),
     enabled: q.trim().length > 0,
     staleTime: 5 * 60_000,
     retry: (failureCount, error) => {
@@ -56,13 +59,15 @@ function SearchPage() {
   // Keep stale or manually edited URL page values inside the available result window.
   const safePage = data && pages > 0 ? Math.min(page, pages) : 1;
   useEffect(() => {
-    if (data && pages > 0 && page > pages && !isFetching) {
-      navigate({ search: { q, page: pages }, replace: true });
+    const lastAvailablePage = pages > 0 ? pages : 1;
+    if (data && page > lastAvailablePage && !isFetching) {
+      navigate({ search: { q, page: lastAvailablePage }, replace: true });
     }
   }, [data, isFetching, navigate, page, pages, q]);
   // searchStudies already returns the requested page slice; do not paginate it a second time.
   const visibleStudies = data?.studies ?? [];
   const allSourcesUnavailable = Boolean(data && areAllSearchProvidersUnavailable(data.sourceStatus));
+  const hasIncompleteSourceResponse = Boolean(data && hasIncompleteSearchProvider(data.sourceStatus));
 
   return (
     <div>
@@ -76,6 +81,7 @@ function SearchPage() {
         <button disabled={isFetching} className="h-11 rounded-md bg-primary px-5 font-medium text-primary-foreground disabled:opacity-60">Search</button>
       </form>
       <p className="mt-2 text-xs text-muted-foreground">Tip: PubMed syntax works, e.g. <code>asthma[tiab] AND randomized controlled trial[pt]</code></p>
+      <p className="mt-1 text-xs text-muted-foreground">PubMed field tags and Boolean syntax are passed unchanged to the other databases, but those providers may interpret or reject PubMed-specific syntax differently. Their results are supplementary discovery, not an equivalent PubMed search.</p>
 
       {!q && (
         <div className="mt-6 flex flex-wrap gap-2">
@@ -122,10 +128,21 @@ function SearchPage() {
             <p className="mt-1">Record validation before cross-source deduplication — PubMed: {data.sourceDiagnostics.pubmed.fetchedIds} IDs received, {data.sourceDiagnostics.pubmed.requestedIds} valid IDs requested, {data.sourceDiagnostics.pubmed.rejectedIds} malformed IDs rejected, {data.sourceDiagnostics.pubmed.returnedDetails} details returned, {data.sourceDiagnostics.pubmed.missingDetails} details missing · Europe PMC: {data.sourceDiagnostics.europePmc.fetchedRecords} fetched, {data.sourceDiagnostics.europePmc.acceptedRecords} accepted, {data.sourceDiagnostics.europePmc.rejectedRecords} rejected · OpenAlex: {data.sourceDiagnostics.openAlex.fetchedRecords} fetched, {data.sourceDiagnostics.openAlex.acceptedRecords} accepted, {data.sourceDiagnostics.openAlex.rejectedRecords} rejected · Crossref: {data.sourceDiagnostics.crossrefSearch.fetchedRecords} fetched, {data.sourceDiagnostics.crossrefSearch.acceptedRecords} accepted, {data.sourceDiagnostics.crossrefSearch.rejectedRecords} rejected.</p>
             <p className="mt-1">Crossref is a broad scholarly DOI and publication-metadata registry, not a medical-specialty database. Its records are included as supplementary discovery and metadata.</p>
           </div>
+          {!allSourcesUnavailable && data.studies.length > 0 && hasIncompleteSourceResponse && (
+            <div role="status" className="mb-4 rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
+              <p className="font-medium">Partial literature search coverage</p>
+              <p className="mt-1 text-muted-foreground">One or more research providers failed or returned incomplete data. The studies shown are the records successfully retrieved from the available sources; they do not represent complete coverage of all connected databases. Review the source checks and retry later if comprehensive coverage is required.</p>
+            </div>
+          )}
           {allSourcesUnavailable ? (
             <div role="alert" className="rounded-lg border border-destructive/30 p-5">
               <p className="font-medium">Literature search is temporarily unavailable.</p>
               <p className="mt-1 text-sm text-muted-foreground">None of the connected research providers returned a response. This does not mean that no studies exist. Please try again later.</p>
+            </div>
+          ) : data.studies.length === 0 && hasIncompleteSourceResponse ? (
+            <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-6 text-center">
+              <p className="font-medium">The search returned incomplete results.</p>
+              <p className="mt-1 text-sm text-muted-foreground">At least one research provider failed or returned a partial response, and no verifiable study records were available to display. This does not establish that no studies exist. Review the source checks above and try the search again later.</p>
             </div>
           ) : data.studies.length === 0 ? (
             <div className="rounded-lg border p-6 text-center">

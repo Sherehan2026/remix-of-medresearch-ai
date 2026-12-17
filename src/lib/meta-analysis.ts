@@ -1,3 +1,4 @@
+import type { Study } from "./pubmed";
 import jstat from "jstat";
 import { z } from "zod";
 
@@ -8,16 +9,147 @@ export const numericFields = ["nTreatment", "nControl", "eventsTreatment", "even
 export type NumericField = typeof numericFields[number];
 export type VerifiedRow = {
   pmid: string; outcome: string; definition: string; units: string; population: string; intervention: string; comparator: string; followUp: string; design: string;
-  sourceUrl: string; sourceLocation: string; sourceQuote: string; verified: boolean; independent: boolean; compatible: boolean; provenance: "user-entered" | "imported";
+  sourceUrl: string; sourceLocation: string; sourceQuote: string; publicationIdentity: string; verified: boolean; independent: boolean; compatible: boolean; provenance: "user-entered" | "imported";
 } & Record<NumericField, string>;
 export const rowSchema = z.object({
   pmid: z.string().trim().min(1).max(200), outcome: z.string(), definition: z.string(), units: z.string(), population: z.string(), intervention: z.string(), comparator: z.string(), followUp: z.string(), design: z.string(),
-  sourceUrl: z.string(), sourceLocation: z.string(), sourceQuote: z.string(), verified: z.boolean(), independent: z.boolean(), compatible: z.boolean(), provenance: z.enum(["user-entered", "imported"]),
+  sourceUrl: z.string(), sourceLocation: z.string(), sourceQuote: z.string(), publicationIdentity: z.string().max(4000).default(""), verified: z.boolean(), independent: z.boolean(), compatible: z.boolean(), provenance: z.enum(["user-entered", "imported"]),
   nTreatment: z.string(), nControl: z.string(), eventsTreatment: z.string(), eventsControl: z.string(), meanTreatment: z.string(), meanControl: z.string(), sdTreatment: z.string(), sdControl: z.string(), estimate: z.string(), se: z.string(), lower: z.string(), upper: z.string(),
 }).strict();
-export const importSchema = z.object({ version: z.literal(1), rows: z.array(rowSchema).min(1).max(4) }).strict();
-export function emptyVerifiedRow(pmid: string): VerifiedRow {
-  return { pmid, outcome: "", definition: "", units: "", population: "", intervention: "", comparator: "", followUp: "", design: "", sourceUrl: "", sourceLocation: "", sourceQuote: "", verified: false, independent: false, compatible: false, provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "", meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "" };
+export const analysisSettingsSchema = z.object({ mode: z.enum(["binary", "continuous", "estimate"]), measure: z.enum(["RR", "OR", "MD", "SMD"]), model: z.enum(["fixed", "random"]), justification: z.string() }).strict().superRefine((settings, ctx) => {
+  const compatibleMeasures: Record<DataMode, EffectMeasure[]> = {
+    binary: ["RR", "OR"],
+    continuous: ["MD", "SMD"],
+    estimate: ["RR", "OR", "MD", "SMD"],
+  };
+  if (!compatibleMeasures[settings.mode].includes(settings.measure)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["measure"],
+      message: `Effect measure ${settings.measure} is not compatible with ${settings.mode} input data.`,
+    });
+  }
+});
+export const MAX_DRAFT_ROWS = 1000;
+export const MAX_IMPORT_FILE_BYTES = 2_000_000;
+function canonicalStudyIdentifier(value: string): string {
+  const identifier = value.trim();
+  const doi = identifier.replace(/^(?:doi:\s*|https?:\/\/(?:dx\.)?doi\.org\/)/i, "").trim();
+  // Bare DOI values are common in exported reference managers. Normalize them
+  // to the same key as DOI: labels and doi.org resolver URLs.
+  if (doi !== identifier || /^doi:/i.test(identifier) || /^10\.\d{4,9}\/\S+$/i.test(doi)) {
+    return "doi:" + doi.toLowerCase();
+  }
+  if (/^PMCID:\s*/i.test(identifier)) return "pmcid:" + identifier.replace(/^PMCID:\s*/i, "").toUpperCase();
+  // PubMed Central identifiers are also commonly exported without the PMCID label.
+  if (/^PMC\d+$/i.test(identifier)) return "pmcid:" + identifier.toUpperCase();
+  return identifier;
+}
+function addUniquePmidValidation<T extends { rows: { pmid: string }[] }>(schema: z.ZodType<T>) {
+  return schema.superRefine((payload, ctx) => {
+    const seen = new Set<string>();
+    payload.rows.forEach((row, index) => {
+      const identifier = canonicalStudyIdentifier(row.pmid);
+      if (seen.has(identifier)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["rows", index, "pmid"], message: "Each study identifier must be unique within the file." });
+      seen.add(identifier);
+    });
+  });
+}
+export const importSchema = addUniquePmidValidation(z.object({ version: z.literal(1), rows: z.array(rowSchema).min(1).max(MAX_DRAFT_ROWS), analysis: analysisSettingsSchema.optional() }).strict());
+export function isDraftRowCountSupported(count: number): boolean {
+  return Number.isInteger(count) && count >= 0 && count <= MAX_DRAFT_ROWS;
+}
+export const draftSchema = addUniquePmidValidation(z.object({ version: z.literal(1), rows: z.array(rowSchema).max(MAX_DRAFT_ROWS), analysis: analysisSettingsSchema.optional() }).strict());
+export function draftSnapshotMatches(currentValue: string | null, savedSnapshot: string | null): boolean {
+  return currentValue === savedSnapshot;
+}
+export function isRelevantDraftStorageEvent(activeKey: string | null, eventKey: string | null): boolean {
+  return activeKey !== null && (eventKey === null || eventKey === activeKey);
+}
+export function findImportConflicts(existing: Record<string, VerifiedRow>, incoming: VerifiedRow[]): string[] {
+  const dataFields: (keyof VerifiedRow)[] = ["outcome", "definition", "units", "population", "intervention", "comparator", "followUp", "design", "sourceUrl", "sourceLocation", "sourceQuote", "publicationIdentity", ...numericFields];
+  return incoming.filter((row) => {
+    const identifier = canonicalStudyIdentifier(row.pmid);
+    const matchingRecords = Object.values(existing).filter((candidate) =>
+      canonicalStudyIdentifier(candidate.pmid) === identifier
+    );
+    return matchingRecords.some((current) =>
+      dataFields.some((field) => String(current[field]).trim() !== "")
+    );
+  }).map((row) => row.pmid);
+}
+export function prepareImportedRecords(existing: Record<string, VerifiedRow>, incoming: VerifiedRow[]): { ok: true; records: Record<string, VerifiedRow> } | { ok: false; conflicts: string[] } {
+  const conflicts = findImportConflicts(existing, incoming);
+  if (conflicts.length) return { ok: false, conflicts };
+  const nextRecords = { ...existing };
+  for (const row of incoming) {
+    const safe = sanitizeImportedRow(row);
+    const matchingEntries = Object.entries(existing).filter(([, candidate]) =>
+      canonicalStudyIdentifier(candidate.pmid) === canonicalStudyIdentifier(row.pmid)
+    );
+    // Keep one existing identifier/key when filling empty placeholders, and
+    // collapse empty legacy aliases so one publication cannot remain selectable twice.
+    const existingEntry = matchingEntries[0];
+    for (const [aliasKey] of matchingEntries.slice(1)) delete nextRecords[aliasKey];
+    const key = existingEntry?.[0] ?? safe.pmid;
+    const preservedIdentifier = existingEntry?.[1].pmid ?? safe.pmid;
+    nextRecords[key] = { ...safe, pmid: preservedIdentifier };
+  }
+  return { ok: true, records: nextRecords };
+}
+
+export function recordsFromDraftRows(rows: VerifiedRow[]): Record<string, VerifiedRow> {
+  return Object.fromEntries(rows.map((row) => [row.pmid, row]));
+}
+
+export function mergeDraftRows(records: Record<string, VerifiedRow>, visibleRows: VerifiedRow[]): VerifiedRow[] {
+  return Object.values({ ...records, ...Object.fromEntries(visibleRows.map((row) => [row.pmid, row])) });
+}
+
+// During import, the freshly prepared record snapshot is authoritative. A visible
+// row can still reflect pre-import React state until the next render; it must not
+// overwrite the imported record in an account-change recovery snapshot.
+export function mergeImportedDraftRows(records: Record<string, VerifiedRow>, visibleRows: VerifiedRow[]): VerifiedRow[] {
+  return Object.values({ ...Object.fromEntries(visibleRows.map((row) => [row.pmid, row])), ...records });
+}
+
+export function studyExtractionIdentity(study: Pick<Study, "pmid" | "title" | "doi" | "identityStatus" | "metadataConflicts" | "sourceReferences">): string {
+  const normalize = (value: string | undefined) => (value ?? "").replace(/\s+/g, " ").trim().toLocaleLowerCase();
+  const sourceReferences = (study.sourceReferences ?? []).map(({ provider, identifierType, identifier }) => ({
+    provider, identifierType, identifier: normalize(identifier),
+  })).sort((a, b) => [a.provider, a.identifierType, a.identifier].join(":").localeCompare([b.provider, b.identifierType, b.identifier].join(":")));
+  return JSON.stringify({
+    pmid: study.pmid,
+    title: normalize(study.title),
+    doi: normalize(study.doi),
+    identityStatus: study.identityStatus ?? null,
+    metadataConflicts: [...(study.metadataConflicts ?? [])].sort(),
+    sourceReferences,
+  });
+}
+
+export function emptyVerifiedRow(pmid: string, publicationIdentity = ""): VerifiedRow {
+  return { pmid, publicationIdentity, outcome: "", definition: "", units: "", population: "", intervention: "", comparator: "", followUp: "", design: "", sourceUrl: "", sourceLocation: "", sourceQuote: "", verified: false, independent: false, compatible: false, provenance: "user-entered", nTreatment: "", nControl: "", eventsTreatment: "", eventsControl: "", meanTreatment: "", meanControl: "", sdTreatment: "", sdControl: "", estimate: "", se: "", lower: "", upper: "" };
+}
+
+export function sanitizeImportedRow(row: VerifiedRow): VerifiedRow {
+  return {
+    ...row,
+    provenance: "imported",
+    publicationIdentity: "",
+    verified: false,
+    independent: false,
+    compatible: false,
+  };
+}
+
+export function updateVerifiedRow(row: VerifiedRow, key: Exclude<keyof VerifiedRow, "provenance">, value: string | boolean): VerifiedRow {
+  const isAttestation = key === "verified" || key === "independent" || key === "compatible";
+  return {
+    ...row,
+    [key]: value,
+    ...(isAttestation ? {} : { verified: false, independent: false, compatible: false, provenance: "user-entered" as const }),
+  };
 }
 export function safeSourceUrl(value: string): string | null {
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password ? url.href : null; } catch { return null; }
@@ -27,8 +159,14 @@ const z95 = jstat.jStat.normal.inv(0.975, 0, 1);
 // pooling at four studies, so these are the only modified-HK degrees of freedom.
 const smallSampleTCritical = [Number.NaN, 12.7062047364, 4.3026527297, 3.1824463053] as const;
 const number = (value: string, name: string): number => {
-  if (!value.trim()) throw new Error(`${name} is missing.`);
-  const n = Number(value);
+  const normalized = value.trim();
+  if (!normalized) throw new Error(`${name} is missing.`);
+  // Accept ordinary decimal and scientific notation only. Number() also accepts
+  // hexadecimal, binary and octal strings, which are not valid research values.
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)) {
+    throw new Error(`${name} must use standard decimal notation.`);
+  }
+  const n = Number(normalized);
   if (!Number.isFinite(n)) throw new Error(`${name} must be a finite number.`);
   return n;
 };
@@ -64,8 +202,12 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
   if (ratio && estimate <= 0) throw new Error("Ratio estimates must be positive.");
   const y = ratio ? Math.log(estimate) : estimate;
   let se: number;
-  if (row.se.trim()) se = number(row.se, ratio ? "SE of log effect" : "Effect SE");
-  else {
+  if (row.se.trim()) {
+    if (row.lower.trim() || row.upper.trim()) {
+      throw new Error("Enter either the effect SE or both 95% CI bounds, not both.");
+    }
+    se = number(row.se, ratio ? "SE of log effect" : "Effect SE");
+  } else {
     const lo = number(row.lower, "95% CI lower bound"), hi = number(row.upper, "95% CI upper bound");
     if (!(lo < estimate && estimate < hi) || (ratio && lo <= 0)) throw new Error("The 95% CI must surround the estimate and ratio bounds must be positive.");
     const lower = ratio ? Math.log(lo) : lo, upper = ratio ? Math.log(hi) : hi;
@@ -77,9 +219,47 @@ export function studyEffect(row: VerifiedRow, mode: DataMode, measure: EffectMea
 }
 const normalized = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const unsupportedDesign = /(?:\bcluster(?:[- ]randomi[sz]ed)?\b|\bcross[- ]?over\b|\bpaired\b|\bsplit[- ]mouth\b|\bwithin[- ]subject\b|\brepeated[- ]measures?\b|\bmulti[- ]arm\b|\bmultiple arms\b|\b(?:three|four|[3-9])[- ]arm\b|\btime[- ]to[- ]event\b|\bsurvival\b|\boverlapping[- ]cohorts?\b|\bshared[- ]participants?\b)/i;
+/**
+ * A numeric identifier alone is not sufficient to attach current PubMed
+ * editorial metadata to a selected record. Require a matching PMID provenance
+ * reference and reject identities explicitly marked unresolved.
+ */
+export function canRefreshEditorialStatusFromPubMed(
+  study: Pick<Study, "pmid" | "identityStatus" | "sourceReferences">,
+): boolean {
+  if (study.identityStatus === "unresolved" || !/^[1-9]\d*$/.test(study.pmid)) return false;
+  return (study.sourceReferences ?? []).some(
+    (reference) => reference.provider === "PubMed"
+      && reference.identifierType === "pmid"
+      && reference.identifier.trim() === study.pmid,
+  );
+}
+
+export function editorialStatusPoolingIssues(studies: readonly Pick<Study, "pmid" | "editorialStatusChecked" | "editorialFlags" | "editorialRelations">[]): string[] {
+  const reviewRequiredRelations = new Set([
+    "RetractionIn", "RetractionOf",
+    "ErratumIn", "ErratumFor",
+    "ExpressionOfConcernIn", "ExpressionOfConcernFor",
+    "CorrectedandRepublishedIn", "CorrectedandRepublishedFrom",
+    "RetractedandRepublishedIn", "RetractedandRepublishedFrom",
+  ]);
+  return studies.flatMap((study) => {
+    if (study.editorialStatusChecked !== true) {
+      return [`Study ${study.pmid}: editorial status has not been verified against a current PubMed record; do not include it in numerical pooling.`];
+    }
+    // Treat the directional source relations as an independent safety signal.
+    // This also protects legacy or partially normalized records whose relation
+    // list survived but whose derived editorialFlags are absent.
+    if (study.editorialFlags?.length || study.editorialRelations?.some((relation) => reviewRequiredRelations.has(relation.type))) {
+      return [`Study ${study.pmid}: a PubMed editorial notice or linked correction/retraction concern requires review before numerical pooling.`];
+    }
+    return [];
+  });
+}
+
 export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: EffectMeasure, justified: boolean): string[] {
   const issues: string[] = [];
-  if (rows.length < 2 || rows.length > 4 || new Set(rows.map((r) => r.pmid)).size !== rows.length) issues.push("Include 2–4 distinct selected studies.");
+  if (rows.length < 2 || rows.length > 4 || new Set(rows.map((r) => canonicalStudyIdentifier(r.pmid))).size !== rows.length) issues.push("Include 2–4 distinct selected studies.");
   if (!justified) issues.push("Record a scientific justification for the chosen pooling model.");
   for (const row of rows) {
     const prefix = `Study ${row.pmid}: `;
@@ -92,7 +272,7 @@ export function poolingIssues(rows: VerifiedRow[], mode: DataMode, measure: Effe
     try { studyEffect(row, mode, measure); } catch (e) { issues.push(prefix + (e instanceof Error ? e.message : "Invalid numerical inputs.")); }
   }
   if (rows.length > 1) {
-    for (const key of ["outcome", "definition", "intervention", "comparator", "design"] as const) if (new Set(rows.map((r) => normalized(r[key]))).size > 1) issues.push(`Harmonize ${key} across studies or use narrative comparison.`);
+    for (const key of ["outcome", "definition", "population", "intervention", "comparator", "followUp", "design"] as const) if (new Set(rows.map((r) => normalized(r[key]))).size > 1) issues.push(`Harmonize ${key} across studies or use narrative comparison.`);
     if (measure === "MD" && new Set(rows.map((r) => normalized(r.units))).size > 1) issues.push("MD requires the same measurement units.");
   }
   return issues;

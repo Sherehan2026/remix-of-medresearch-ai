@@ -7,7 +7,7 @@ export const Route = createFileRoute("/auth")({ component: AuthPage });
 
 type Mode = "login" | "signup" | "reset" | "update";
 
-function AuthPage() {
+export function AuthPage() {
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
@@ -19,11 +19,23 @@ function AuthPage() {
 
   useEffect(() => {
     let alive = true;
-    void supabase.auth.getUser().then(({ data }) => { if (alive) setAccountEmail(data.user?.email ?? ""); });
+    let authEventVersion = 0;
+    const initialAuthEventVersion = authEventVersion;
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      authEventVersion += 1;
       if (!alive) return;
       setAccountEmail(session?.user.email ?? "");
       if (event === "PASSWORD_RECOVERY") { setMode("update"); setMessage("Choose a new password for your account."); setError(""); }
+    });
+    void supabase.auth.getUser().then(({ data: authData, error: authError }) => {
+      if (authError) throw authError;
+      if (alive && authEventVersion === initialAuthEventVersion) {
+        setAccountEmail(authData.user?.email ?? "");
+      }
+    }).catch(() => {
+      if (alive && authEventVersion === initialAuthEventVersion) {
+        setError("Could not verify your account session. Please try again.");
+      }
     });
     return () => { alive = false; data.subscription.unsubscribe(); };
   }, []);

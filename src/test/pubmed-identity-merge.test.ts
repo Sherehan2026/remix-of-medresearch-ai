@@ -1,5 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, assertUniquePubMedDetailRecords, assertValidRequestedPubMedIds, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
+import { getStudyBibliographicValue, interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, assertUniquePubMedDetailRecords, assertValidRequestedPubMedIds, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, normalizePubMedEditorialMetadata, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyFieldSourceUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
+
+describe("PubMed editorial relationship direction", () => {
+  it("marks the original publication as retracted for RetractionIn, not RetractionOf", () => {
+    expect(normalizePubMedEditorialMetadata([], [{ type: "RetractionIn", relatedPmid: "200" }]).editorialFlags).toContain("retracted");
+    expect(normalizePubMedEditorialMetadata([], [{ type: "RetractionOf", relatedPmid: "100" }]).editorialFlags).toContain("retraction_notice");
+    expect(normalizePubMedEditorialMetadata([], [{ type: "RetractionOf", relatedPmid: "100" }]).editorialFlags).not.toContain("retracted");
+  });
+  it("distinguishes the original article from correction and concern notices", () => {
+    expect(normalizePubMedEditorialMetadata([], [{ type: "ErratumIn", relatedPmid: "201" }]).editorialFlags).toContain("has_correction");
+    expect(normalizePubMedEditorialMetadata([], [{ type: "ErratumFor", relatedPmid: "101" }]).editorialFlags).toContain("correction_notice");
+    expect(normalizePubMedEditorialMetadata([], [{ type: "ExpressionOfConcernIn", relatedPmid: "202" }]).editorialFlags).toContain("has_expression_of_concern");
+    expect(normalizePubMedEditorialMetadata([], [{ type: "ExpressionOfConcernFor", relatedPmid: "102" }]).editorialFlags).toContain("expression_of_concern_notice");
+  });
+  it("retains only valid numeric related PMIDs and known relation types", () => {
+    const parsed = normalizePubMedEditorialMetadata(["Retracted Publication"], [
+      { type: "RetractionIn", relatedPmid: "not-a-pmid", sourceText: "Notice record" },
+      { type: "UnknownType", relatedPmid: "303" },
+    ]);
+    expect(parsed.editorialFlags).toContain("retracted");
+    expect(parsed.editorialRelations).toEqual([{ type: "RetractionIn", sourceText: "Notice record" }]);
+  });
+});
 
 describe("PubMed publication year validation", () => {
   it("accepts valid four-digit years from Year and MedlineDate fields", () => {
@@ -416,6 +438,20 @@ describe("field-level bibliographic provenance", () => {
     expect(study?.fieldSources?.pubTypes?.provider).toBeUndefined();
   });
 
+  it("does not expose field provenance for values marked as conflicting after identity merge", () => {
+    const study = mapOpenAlexRecord({
+      id: "https://openalex.org/W1234567890",
+      title: "Conflicted title",
+      publication_year: 2024,
+    });
+    expect(study).not.toBeNull();
+    const conflicted: Study = {
+      ...study!,
+      metadataConflicts: ["title", "year"],
+    };
+    expect(verifiedStudyFieldSourceUrl(conflicted, "title")).toBe("");
+    expect(verifiedStudyFieldSourceUrl(conflicted, "year")).toBe("");
+  });
   it("does not invent field provenance for empty values", () => {
     const study = mapOpenAlexRecord({
       id: "https://openalex.org/W1234567890",
@@ -452,12 +488,29 @@ describe("Europe PMC source identity requirements", () => {
     expect(hasEuropePmcSourceIdentity({ id: "123" })).toBe(false);
     expect(hasEuropePmcSourceIdentity({})).toBe(false);
   });
+  it("does not create a generic provider reference from malformed aliases when a valid PMID exists", () => {
+    const study = mapEuropePmcRecord({
+      title: "PMID-backed record with malformed generic alias",
+      pmid: "12345",
+      source: "MED/attacker",
+      id: "123/attacker",
+      abstractText: "Verified abstract text.",
+    });
+    expect(study?.pmid).toBe("12345");
+    expect(study?.sourceReferences?.some((reference) => reference.identifierType === "europepmc")).toBe(false);
+    expect(study?.sourceReferences?.some((reference) => reference.identifierType === "pmid" && reference.identifier === "12345")).toBe(true);
+  });
+
   it("rejects malformed provider identifiers instead of accepting any non-empty value", () => {
     expect(hasEuropePmcSourceIdentity({ pmid: "abc" })).toBe(false);
     expect(hasEuropePmcSourceIdentity({ pmcid: "PMCabc" })).toBe(false);
     expect(hasEuropePmcSourceIdentity({ doi: "not-a-doi" })).toBe(false);
     expect(hasEuropePmcSourceIdentity({ source: " ", id: "123" })).toBe(false);
     expect(hasEuropePmcSourceIdentity({ source: "MED", id: " " })).toBe(false);
+    expect(hasEuropePmcSourceIdentity({ source: "MED/attacker", id: "123" })).toBe(false);
+    expect(hasEuropePmcSourceIdentity({ source: "MED", id: "123/attacker" })).toBe(false);
+    expect(hasEuropePmcSourceIdentity({ source: "MED", id: "../123" })).toBe(false);
+    expect(hasEuropePmcSourceIdentity({ source: "MED:PMC", id: "123" })).toBe(false);
   });
 
 
@@ -491,6 +544,12 @@ function record(pmid: string, doi = "", source: NonNullable<Study["source"]> = "
   };
 }
 
+function permutations<T>(items: T[]): T[][] {
+  if (items.length <= 1) return [items];
+  return items.flatMap((item, index) =>
+    permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]),
+  );
+}
 
 describe("provider record URL validation", () => {
   it("accepts HTTPS links on the provider's official record domains", () => {
@@ -656,7 +715,7 @@ describe("safe Crossref metadata application", () => {
     expect(study.year).toBe("");
   });
 
-  it("uses article number when page range is absent", () => {
+  it("does not mislabel a Crossref article number as a page range", () => {
     const study = record("123", "10.1000/ABC");
     study.title = "A Reliable Clinical Study";
     expect(applyCrossrefWorkMetadata(study, {
@@ -664,7 +723,21 @@ describe("safe Crossref metadata application", () => {
       title: "A Reliable Clinical Study",
       "article-number": "e12345",
     })).toBe(true);
-    expect(study.pages).toBe("e12345");
+    expect(study.pages).toBe("");
+    expect(study.fieldSources?.pages).toBeUndefined();
+  });
+
+  it("uses the actual Crossref page field when available", () => {
+    const study = record("123", "10.1000/ABC");
+    study.title = "A Reliable Clinical Study";
+    expect(applyCrossrefWorkMetadata(study, {
+      DOI: "10.1000/ABC",
+      title: "A Reliable Clinical Study",
+      page: "45-52",
+      "article-number": "e12345",
+    })).toBe(true);
+    expect(study.pages).toBe("45-52");
+    expect(study.fieldSources?.pages?.provider).toBe("Crossref");
   });
 
   it("ignores malformed Crossref field types and invalid publication years", () => {
@@ -822,6 +895,32 @@ describe("PubMed detail completeness", () => {
 });
 
 describe("publication identity merging", () => {
+  it("preserves and deduplicates editorial flags and directional links across merged records", () => {
+    const first: Study = {
+      ...record("123", "", "PubMed"),
+      editorialStatusChecked: true,
+      editorialFlags: ["retracted"],
+      editorialRelations: [{ type: "RetractionIn", relatedPmid: "200", sourceText: "Retraction notice." }],
+    };
+    const second: Study = {
+      ...record("123", "", "PubMed"),
+      editorialFlags: ["has_correction"],
+      editorialRelations: [
+        { type: "RetractionIn", relatedPmid: "200", sourceText: "Retraction notice." },
+        { type: "ErratumIn", relatedPmid: "201", sourceText: "Correction notice." },
+      ],
+    };
+    const merged = mergeStudiesByIdentity([first, second]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.editorialStatusChecked).toBe(true);
+    expect(merged[0]?.editorialFlags).toEqual(expect.arrayContaining(["retracted", "has_correction"]));
+    expect(merged[0]?.editorialRelations).toHaveLength(2);
+    expect(merged[0]?.editorialRelations).toEqual(expect.arrayContaining([
+      { type: "RetractionIn", relatedPmid: "200", sourceText: "Retraction notice." },
+      { type: "ErratumIn", relatedPmid: "201", sourceText: "Correction notice." },
+    ]));
+  });
+
   it("merges a PMID record and DOI record when a later record bridges both identifiers", () => {
     const merged = mergeStudiesByIdentity([
       record("123", "", "PubMed"),
@@ -1075,7 +1174,15 @@ describe("publication identity merging", () => {
     };
     const merged = mergeStudiesByIdentity([
       { ...record("123456"), sourceReferences: [pmcidReference] },
-      record("PMCID:PMC7654321", "", "Europe PMC"),
+      {
+        ...record("PMCID:PMC7654321", "", "Europe PMC"),
+        sourceReferences: [{
+          provider: "Europe PMC" as const,
+          identifierType: "pmcid" as const,
+          identifier: "PMC7654321",
+          recordUrl: "https://europepmc.org/article/PMC/PMC7654321",
+        }],
+      },
     ]);
     expect(merged).toHaveLength(1);
     expect(merged[0]?.pmid).toBe("123456");
@@ -1157,23 +1264,39 @@ describe("publication identity merging", () => {
     expect(merged.find((study) => study.pmid === "123456")?.metadataSources).not.toContain("Europe PMC");
   });
 
-  it("does not merge distinct verified PMIDs that share a PMCID alias", () => {
+  it("keeps distinct verified PMIDs isolated from a shared PMCID alias in every source order", () => {
     const reference = (pmcid: string) => ({
       provider: "OpenAlex" as const,
       identifierType: "pmcid" as const,
       identifier: pmcid,
       recordUrl: "https://europepmc.org/article/PMC/" + pmcid,
     });
-    const merged = mergeStudiesByIdentity([
-      { ...record("123456", "10.1000/first"), sourceReferences: [reference("PMC7654321")] },
-      { ...record("654321", "10.1000/second"), sourceReferences: [reference("PMC7654321")] },
-      record("PMCID:PMC7654321", "", "Europe PMC"),
-    ]);
-    expect(merged.filter((study) => /^[1-9]\d*$/.test(study.pmid))).toHaveLength(2);
-    expect(merged.find((study) => study.pmid === "123456")?.metadataSources).not.toContain("Europe PMC");
-    expect(merged.find((study) => study.pmid === "654321")?.metadataSources).not.toContain("Europe PMC");
-  });
+    const first = record("123456", "10.1000/first");
+    const second = record("654321", "10.1000/second");
+    const records = [
+      { ...first, sourceReferences: [...(first.sourceReferences ?? []), reference("PMC7654321")] },
+      { ...second, sourceReferences: [...(second.sourceReferences ?? []), reference("PMC7654321")] },
+      {
+        ...record("PMCID:PMC7654321", "", "Europe PMC"),
+        sourceReferences: [{
+          provider: "Europe PMC" as const,
+          identifierType: "pmcid" as const,
+          identifier: "PMC7654321",
+          recordUrl: "https://europepmc.org/article/PMC/PMC7654321",
+        }],
+      },
+    ];
 
+    for (const [index, order] of permutations(records).entries()) {
+      const merged = mergeStudiesByIdentity(order);
+      const verifiedPmids = merged.filter((study) => /^[1-9]\d*$/.test(study.pmid));
+      expect(verifiedPmids, "verified PMIDs for permutation " + index).toHaveLength(2);
+      expect(verifiedPmids.map((study) => study.pmid).sort()).toEqual(["123456", "654321"]);
+      expect(verifiedPmids.every((study) => !(study.metadataSources ?? []).includes("Europe PMC"))).toBe(true);
+      const ambiguousPmcid = merged.find((study) => study.pmid === "PMCID:PMC7654321");
+      expect(ambiguousPmcid?.identityStatus).toBe("unresolved");
+    }
+  });
   it("does not let zero-valued identifiers poison valid DOI alias resolution", () => {
     const doi = "10.1000/shared-valid";
     const merged = mergeStudiesByIdentity([
@@ -1271,20 +1394,24 @@ describe("publication identity merging", () => {
       { ...record("DOI:10.1000/second", "10.1000/second", "OpenAlex"), sourceUrl: "https://openalex.org/works/W123" },
     ];
 
-    for (const [order, records] of [
-      ["PubMed first", samePmidDifferentDoi],
-      ["Europe PMC first", [...samePmidDifferentDoi].reverse()],
-    ] as const) {
+    const permutations = (items: typeof samePmidDifferentDoi): typeof samePmidDifferentDoi[] =>
+      items.length <= 1
+        ? [items]
+        : items.flatMap((item, index) =>
+            permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]),
+          );
+
+    for (const [index, records] of permutations(samePmidDifferentDoi).entries()) {
       const merged = mergeStudiesByIdentity(records);
       const verified = merged.filter((study) => /^\d+$/.test(study.pmid));
       const unresolved = merged.filter((study) => study.identityStatus === "unresolved");
-      expect(verified, "verified records for " + order).toHaveLength(1);
+      expect(verified, "verified records for permutation " + index).toHaveLength(1);
       expect(verified[0]?.pmid).toBe("123");
       expect(verified[0]?.doi).toBe("");
       expect(verified[0]?.metadataConflicts).toContain("doi");
       expect(verified[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi")).toBe(false);
       expect(verified[0]?.sourceUrl?.includes("doi.org")).toBe(false);
-      expect(unresolved, "unresolved provider records for " + order).toHaveLength(2);
+      expect(unresolved, "unresolved provider records for permutation " + index).toHaveLength(2);
       expect(unresolved.map((study) => study.source).sort()).toEqual(["Crossref", "OpenAlex"]);
       expect(unresolved.every((study) => Boolean(study.doi))).toBe(true);
       expect(unresolved.every((study) => study.identityStatus === "unresolved")).toBe(true);
@@ -1327,18 +1454,22 @@ describe("publication identity merging", () => {
     expect(merged.map((study) => study.pmid).filter((id) => /^\d+$/.test(id)).sort()).toEqual(["111", "222"]);
   });
 
-  it("does not transitively merge two PMID records through a multi-identifier bridge", () => {
-    const merged = mergeStudiesByIdentity([
+  it("does not transitively merge two PMID records through a multi-identifier bridge in any source order", () => {
+    const records = [
       record("111", "", "PubMed"),
       record("222", "", "PubMed"),
       record("DOI:10.1000/shared", "10.1000/shared", "Crossref"),
       record("111", "10.1000/shared", "Europe PMC"),
       record("222", "10.1000/shared", "OpenAlex"),
-    ]);
-    expect(merged).toHaveLength(2);
-    expect(merged.map((study) => study.pmid).sort()).toEqual(["111", "222"]);
-  });
+    ];
 
+    for (const [index, order] of permutations(records).entries()) {
+      const merged = mergeStudiesByIdentity(order);
+      const verifiedPmids = merged.filter((study) => /^[1-9]\d*$/.test(study.pmid));
+      expect(verifiedPmids, "verified PMIDs for permutation " + index).toHaveLength(2);
+      expect(verifiedPmids.map((study) => study.pmid).sort()).toEqual(["111", "222"]);
+    }
+  });
   it("keeps conflicting PMID results stable when source record order changes", () => {
     const first = record("111", "10.1000/order-sensitive", "PubMed");
     const second = record("222", "10.1000/order-sensitive", "OpenAlex");
@@ -1405,6 +1536,73 @@ describe("publication identity merging", () => {
 
     expect(merged).toHaveLength(1);
     expect(merged[0]?.metadataConflicts).toEqual(expect.arrayContaining(["year", "authors", "title"]));
+  });
+
+  it("does not refill empty bibliographic fields that are already marked as conflicted", () => {
+    const first = {
+      ...record("123", "10.1000/shared", "PubMed"),
+      authors: [],
+      year: "",
+      metadataConflicts: ["authors" as const, "year" as const],
+    };
+    const later = {
+      ...record("123", "10.1000/shared", "Europe PMC"),
+      authors: ["Candidate Author AB"],
+      year: "2024",
+    };
+
+    const merged = mergeStudiesByIdentity([first, later]);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.authors).toEqual([]);
+    expect(merged[0]?.year).toBe("");
+    expect(merged[0]?.metadataConflicts).toEqual(expect.arrayContaining(["authors", "year"]));
+    expect(merged[0]?.fieldSources?.authors).toBeUndefined();
+    expect(merged[0]?.fieldSources?.year).toBeUndefined();
+  });
+
+  it("does not restore a DOI during later enrichment after a DOI conflict was recorded", () => {
+    const conflicted = {
+      ...record("123", "", "PubMed"),
+      metadataConflicts: ["doi" as const],
+    };
+    const laterEnrichment = record("123", "10.1000/later", "Europe PMC");
+
+    const merged = mergeStudiesByIdentity([conflicted, laterEnrichment]);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.metadataConflicts).toContain("doi");
+    expect(merged[0]?.doi).toBe("");
+    expect(verifiedStudyDoiUrl(merged[0])).toBe("");
+    expect(merged[0]?.fieldSources?.doi).toBeUndefined();
+  });
+
+  it("removes DOI resolver and source provenance when a DOI conflict is carried forward", () => {
+    const conflicted = {
+      ...record("123", "", "PubMed"),
+      metadataConflicts: ["doi" as const],
+      sourceReferences: [
+        { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" },
+        { provider: "PubMed" as const, identifierType: "doi" as const, identifier: "10.1000/old", recordUrl: "https://doi.org/10.1000/old" },
+      ],
+      sourceUrl: "https://doi.org/10.1000/old",
+    };
+    const laterEnrichment = {
+      ...record("123", "10.1000/later", "Europe PMC"),
+      sourceReferences: [
+        { provider: "Europe PMC" as const, identifierType: "pmid" as const, identifier: "123", recordUrl: "https://europepmc.org/article/MED/123" },
+        { provider: "Europe PMC" as const, identifierType: "doi" as const, identifier: "10.1000/later", recordUrl: "https://doi.org/10.1000/later" },
+      ],
+      sourceUrl: "https://doi.org/10.1000/later",
+    };
+
+    const merged = mergeStudiesByIdentity([conflicted, laterEnrichment]);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.doi).toBe("");
+    expect(merged[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi")).toBe(false);
+    expect(merged[0]?.sourceUrl).not.toMatch(/^https:\/\/doi\.org\//);
+    expect(verifiedStudyDoiUrl(merged[0])).toBe("");
   });
 
   it("does not use identical or similar titles to merge distinct verified PMIDs", () => {
@@ -1565,6 +1763,14 @@ describe("DOI display provenance validation", () => {
     const verified = record("123", "10.1000/verified", "Crossref");
     expect(verifiedStudyDoiUrl(verified)).toBe("https://doi.org/10.1000/verified");
   });
+
+  it("withholds a DOI resolver when the DOI field is marked as conflicted", () => {
+    const conflicted: Study = {
+      ...record("123", "10.1000/verified", "Crossref"),
+      metadataConflicts: ["doi"],
+    };
+    expect(verifiedStudyDoiUrl(conflicted)).toBe("");
+  });
 });
 
 describe("abstract provenance link validation", () => {
@@ -1676,5 +1882,25 @@ describe("verified primary source links", () => {
     expect(study).not.toBeNull();
     expect(verifiedStudyPrimarySourceUrl(study ?? undefined))
       .toBe("https://openalex.org/W1234567890");
+  });
+});
+
+
+describe("bibliographic conflict-safe display values", () => {
+  const study: Study = {
+    pmid: "123", title: "Conflicting title", authors: ["Author"], journal: "Journal",
+    journalFull: "Journal Full", year: "2024", volume: "1", issue: "2", pages: "3-4",
+    doi: "10.1000/example", abstract: [], pubTypes: ["Journal Article"],
+  };
+  it("withholds conflicted title and year while retaining independently non-conflicted fields", () => {
+    const conflicted: Study = { ...study, metadataConflicts: ["title", "year"] };
+    expect(getStudyBibliographicValue(conflicted, "title")).toBe("");
+    expect(getStudyBibliographicValue(conflicted, "year")).toBe("");
+    expect(getStudyBibliographicValue(conflicted, "journal")).toBe("Journal");
+    expect(getStudyBibliographicValue(conflicted, "doi")).toBe("10.1000/example");
+  });
+  it("does not suppress fields when no conflict is recorded", () => {
+    expect(getStudyBibliographicValue(study, "title")).toBe("Conflicting title");
+    expect(getStudyBibliographicValue(study, "year")).toBe("2024");
   });
 });

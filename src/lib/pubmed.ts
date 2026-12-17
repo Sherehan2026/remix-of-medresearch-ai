@@ -1,3 +1,4 @@
+import { SaxesParser } from "saxes";
 import { getCrossrefEnrichmentStatus, getProviderResponseStatus, providerHasMoreResults } from "./search-status";
 import { MAX_UNIFIED_SEARCH_WINDOW, paginateUnifiedStudyWindow } from "./unified-pagination";
 
@@ -16,6 +17,62 @@ export type SourceReference = {
   recordUrl?: string;
 };
 
+export type PubMedEditorialRelationType =
+  | "AssociatedDataset" | "AssociatedPublication" | "CommentIn" | "CommentOn"
+  | "CorrectedandRepublishedIn" | "CorrectedandRepublishedFrom" | "ErratumIn" | "ErratumFor"
+  | "ExpressionOfConcernIn" | "ExpressionOfConcernFor" | "RepublishedIn" | "RepublishedFrom"
+  | "RetractedandRepublishedIn" | "RetractedandRepublishedFrom" | "RetractionIn" | "RetractionOf"
+  | "UpdateIn" | "UpdateOf" | "SummaryForPatientsIn" | "OriginalReportIn" | "ReprintIn" | "ReprintOf" | "Cites";
+export type PubMedEditorialFlag =
+  | "retracted" | "retraction_notice" | "has_expression_of_concern"
+  | "expression_of_concern_notice" | "has_correction" | "correction_notice" | "republished_version_requires_review";
+export type PubMedEditorialRelation = {
+  type: PubMedEditorialRelationType;
+  relatedPmid?: string;
+  sourceText?: string;
+};
+
+/** Interpret directional PubMed links without confusing a notice with its original article. */
+export function normalizePubMedEditorialMetadata(
+  publicationTypes: readonly string[],
+  relations: readonly { type: string; relatedPmid?: string; sourceText?: string }[],
+): { editorialFlags: PubMedEditorialFlag[]; editorialRelations: PubMedEditorialRelation[] } {
+  const flags = new Set<PubMedEditorialFlag>();
+  const validTypes = new Set<PubMedEditorialRelationType>([
+    "AssociatedDataset", "AssociatedPublication", "CommentIn", "CommentOn",
+    "CorrectedandRepublishedIn", "CorrectedandRepublishedFrom", "ErratumIn", "ErratumFor",
+    "ExpressionOfConcernIn", "ExpressionOfConcernFor", "RepublishedIn", "RepublishedFrom",
+    "RetractedandRepublishedIn", "RetractedandRepublishedFrom", "RetractionIn", "RetractionOf",
+    "UpdateIn", "UpdateOf", "SummaryForPatientsIn", "OriginalReportIn", "ReprintIn", "ReprintOf", "Cites",
+  ]);
+  const normalizedTypes = publicationTypes.map((value) => value.trim().toLocaleLowerCase());
+  if (normalizedTypes.includes("retracted publication")) flags.add("retracted");
+  if (normalizedTypes.includes("retraction notice") || normalizedTypes.includes("retraction of publication")) flags.add("retraction_notice");
+  if (normalizedTypes.includes("published erratum")) flags.add("correction_notice");
+  if (normalizedTypes.includes("expression of concern")) flags.add("expression_of_concern_notice");
+  const editorialRelations: PubMedEditorialRelation[] = [];
+  for (const relation of relations) {
+    if (!validTypes.has(relation.type as PubMedEditorialRelationType)) continue;
+    const type = relation.type as PubMedEditorialRelationType;
+    const relatedPmid = relation.relatedPmid && /^[1-9]\d*$/.test(relation.relatedPmid) ? relation.relatedPmid : undefined;
+    editorialRelations.push({
+      type,
+      ...(relatedPmid ? { relatedPmid } : {}),
+      ...(relation.sourceText?.trim() ? { sourceText: relation.sourceText.trim().slice(0, 1000) } : {}),
+    });
+    if (type === "RetractionIn") flags.add("retracted");
+    if (type === "RetractionOf") flags.add("retraction_notice");
+    if (type === "ExpressionOfConcernIn") flags.add("has_expression_of_concern");
+    if (type === "ExpressionOfConcernFor") flags.add("expression_of_concern_notice");
+    if (type === "ErratumIn") flags.add("has_correction");
+    if (type === "ErratumFor") flags.add("correction_notice");
+    if (["CorrectedandRepublishedIn", "CorrectedandRepublishedFrom", "RetractedandRepublishedIn", "RetractedandRepublishedFrom"].includes(type)) {
+      flags.add("republished_version_requires_review");
+    }
+  }
+  return { editorialFlags: [...flags], editorialRelations };
+}
+
 export type Study = {
   /** Stable source identifier: numeric values are real PMIDs; prefixed values identify DOI/PMCID/OpenAlex/Europe PMC records. */
   pmid: string;
@@ -30,6 +87,10 @@ export type Study = {
   doi: string;
   abstract: { label: string; text: string }[];
   pubTypes: string[];
+  /** PubMed editorial notices and directional correction/retraction relationships. */
+  editorialStatusChecked?: boolean;
+  editorialFlags?: PubMedEditorialFlag[];
+  editorialRelations?: PubMedEditorialRelation[];
   source?: "PubMed" | "Europe PMC" | "OpenAlex" | "Crossref";
   sourceUrl?: string;
   metadataSources?: string[];
@@ -189,7 +250,7 @@ export function verifiedSourceRecordUrl(reference: SourceReference | undefined):
 
 /** Return a DOI resolver only for a syntactically valid, non-conflicted DOI. */
 export function verifiedStudyDoiUrl(study: Study | undefined): string {
-  if (!study || study.identityStatus === "unresolved") return "";
+  if (!study || study.identityStatus === "unresolved" || study.metadataConflicts?.includes("doi")) return "";
   const doi = normalizedDoi(study.doi);
   if (!isValidNormalizedDoi(doi)) return "";
   const explicitReference = study.sourceReferences?.find((candidate) =>
@@ -267,7 +328,16 @@ export function verifiedStudyPrimarySourceUrl(study: Study | undefined): string 
   return verifiedStudyDoiUrl(study) || abstractSourceUrl;
 }
 
+/** Return only bibliographic values that have no recorded cross-source conflict. */
+export function getStudyBibliographicValue(study: Study, field: StudyField): string {
+  if ((study.metadataConflicts ?? []).includes(field)) return "";
+  if (field === "authors") return study.authors.join(", ");
+  if (field === "pubTypes") return study.pubTypes.join(", ");
+  return study[field];
+}
+
 export function studyIdentifierLabel(study: Study): string {
+  if (study.identityStatus === "unresolved") return `Unresolved source ID: ${study.pmid}`;
   return /^[1-9]\d*$/.test(study.pmid) ? `PMID ${study.pmid}` : study.pmid;
 }
 
@@ -318,19 +388,25 @@ function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}, time
   return fetch(input, { ...init, signal });
 }
 
-function plainSearchTerm(term: string): string {
-  return term.replace(/\[[^\]]*\]/g, " ").replace(/["(){}]/g, " ").replace(/\b(AND|OR|NOT)\b/gi, " ").replace(/\s+/g, " ").trim();
+/** Preserve the user's query verbatim for supplementary providers; flattening Boolean syntax can reverse exclusions. */
+function providerSearchTerm(term: string): string {
+  return term.trim();
 }
 
-const STOP = new Set(["the", "a", "an", "of", "in", "on", "for", "and", "or", "not", "with", "to", "by", "vs", "versus", "is", "are", "does", "do", "what", "how", "effect", "effects", "patients"]);
+const STOP = new Set(["the", "a", "an", "of", "in", "on", "for", "and", "or", "not", "with", "to", "by", "vs", "versus", "is", "are", "does", "do", "what", "how"]);
 
 export function broaderQueries(term: string): string[] {
-  const plain = term.replace(/\[[^\]]*\]/g, " ").replace(/["()*]/g, " ").replace(/\b(AND|OR|NOT)\b/g, " ").replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
+  // Never broaden a query whose Boolean, field, phrase, or wildcard syntax
+  // carries search semantics that cannot be preserved by the fallback builder.
+  if (/[^\p{L}\p{N}\s-]/u.test(term) || /\b(?:AND|OR|NOT)\b/i.test(term)) return [];
+  const plain = term.replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
   const words = plain.split(" ").filter((w) => w.length > 1 && !STOP.has(w.toLowerCase()));
   const out: string[] = [];
-  const add = (q: string) => { if (q && q !== term.trim() && !out.includes(q)) out.push(q); };
+  const normalizedOriginal = term.trim().replace(/\s+/g, " ");
+  const add = (q: string) => { if (q && q !== normalizedOriginal && !out.includes(q)) out.push(q); };
+  // Removing trailing terms can make a fallback narrower, not broader.
+  // Keep only candidates that relax the original free-text query.
   add(words.join(" "));
-  if (words.length > 2) add(words.slice(0, Math.ceil(words.length / 2) + 1).join(" "));
   if (words.length > 1) add(words.map((w) => `${w}[tiab]`).join(" OR "));
   return out;
 }
@@ -414,38 +490,122 @@ export function assertValidRequestedPubMedIds(ids: readonly string[]): string[] 
   return [...ids];
 }
 
+type PubMedXmlNode = {
+  name: string;
+  attributes: Record<string, string>;
+  children: Array<PubMedXmlNode | string>;
+};
+
+/** Parse PubMed XML without browser-only DOM APIs; this also runs in Cloudflare Workers. */
+function parsePubMedXml(xml: string): PubMedXmlNode {
+  const document: PubMedXmlNode = { name: "#document", attributes: {}, children: [] };
+  const stack: PubMedXmlNode[] = [document];
+  let parseError: Error | null = null;
+  const parser = new SaxesParser({ xmlns: false });
+  parser.on("error", (error) => { parseError ??= error; });
+  parser.on("opentag", (tag) => {
+    const node: PubMedXmlNode = {
+      name: tag.name,
+      attributes: tag.attributes as Record<string, string>,
+      children: [],
+    };
+    stack[stack.length - 1]!.children.push(node);
+    stack.push(node);
+  });
+  parser.on("text", (value) => {
+    // XML permits formatting whitespace outside the single document element.
+    if (stack.length > 1) stack[stack.length - 1]!.children.push(value);
+  });
+  parser.on("cdata", (value) => { stack[stack.length - 1]!.children.push(value); });
+  parser.on("closetag", () => {
+    if (stack.length > 1) stack.pop();
+  });
+  parser.write(xml).close();
+  if (parseError) throw new Error("PubMed returned malformed study details.");
+  const root = document.children[0];
+  if (
+    stack.length !== 1 ||
+    document.children.length !== 1 ||
+    !root ||
+    typeof root === "string" ||
+    root.name !== "PubmedArticleSet"
+  ) {
+    throw new Error("PubMed returned malformed study details.");
+  }
+  return document;
+}
+
+function xmlDescendants(node: PubMedXmlNode, name: string): PubMedXmlNode[] {
+  const matches: PubMedXmlNode[] = [];
+  for (const child of node.children) {
+    if (typeof child === "string") continue;
+    if (child.name === name) matches.push(child);
+    matches.push(...xmlDescendants(child, name));
+  }
+  return matches;
+}
+
+function selectPubMedXml(node: PubMedXmlNode | null | undefined, selector: string): PubMedXmlNode[] {
+  if (!node) return [];
+  const names = selector.trim().split(/\s+/).filter(Boolean);
+  let current = [node];
+  for (const name of names) {
+    current = current.flatMap((parent) => xmlDescendants(parent, name));
+  }
+  return current;
+}
+
+function pubMedXmlText(node: PubMedXmlNode | undefined): string {
+  if (!node) return "";
+  return node.children.map((child) => typeof child === "string" ? child : pubMedXmlText(child)).join("");
+}
+
 export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): Promise<Study[]> {
   if (!ids.length) return [];
   assertValidRequestedPubMedIds(ids);
   const res = await fetchWithTimeout(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`Could not load PubMed study details (HTTP ${res.status}).`);
-  const doc = new DOMParser().parseFromString(await res.text(), "text/xml");
-  // DOMParser may recover a partial document while also reporting malformed XML.
-  // Never treat recovered fragments as authoritative PubMed records.
-  if (doc.querySelector("parsererror")) {
-    throw new Error("PubMed returned malformed study details.");
-  }
-  const txt = (el: Element | null | undefined, sel: string) => el?.querySelector(sel)?.textContent?.trim() ?? "";
-  const requestedIds = new Set(ids.filter((id) => /^[1-9]\d*$/.test(id)));
-  const parsedStudies = Array.from(doc.querySelectorAll("PubmedArticle")).map((a) => {
-    const art = a.querySelector("Article");
-    const pd = art?.querySelector("JournalIssue PubDate");
+  const doc = parsePubMedXml(await res.text());
+  const txt = (el: PubMedXmlNode | null | undefined, sel: string) => pubMedXmlText(selectPubMedXml(el, sel)[0]).trim();
+  const requestedIds = new Set(ids);
+  const parsedStudies = selectPubMedXml(doc, "PubmedArticle").map((a) => {
+    const citation = selectPubMedXml(a, "MedlineCitation")[0];
+    const pmid = txt(citation, "PMID");
+    const art = selectPubMedXml(a, "Article")[0];
+    const titleNode = selectPubMedXml(art, "ArticleTitle")[0];
+    if (!/^[1-9]\d*$/.test(pmid) || !art || !titleNode || !pubMedXmlText(titleNode).trim()) {
+      throw new Error("PubMed returned malformed study details.");
+    }
+    const pd = selectPubMedXml(art, "JournalIssue PubDate")[0];
     const year = normalizePubMedPublicationYear(txt(pd, "Year"), txt(pd, "MedlineDate"));
-    const authors = Array.from(art?.querySelectorAll("AuthorList Author") ?? []).map((au) => {
+    const authors = selectPubMedXml(art, "AuthorList Author").map((au) => {
       const coll = txt(au, "CollectiveName");
       return coll || `${txt(au, "LastName")} ${txt(au, "Initials")}`.trim();
     }).filter(Boolean);
-    const doi = Array.from(a.querySelectorAll("PubmedData ArticleIdList ArticleId")).find((e) => e.getAttribute("IdType") === "doi")?.textContent?.trim()
-      ?? Array.from(art?.querySelectorAll("ELocationID") ?? []).find((e) => e.getAttribute("EIdType") === "doi")?.textContent?.trim() ?? "";
-    const pmid = txt(a, "MedlineCitation > PMID");
-    const title = art?.querySelector("ArticleTitle")?.textContent?.trim() ?? "";
+    const doi = selectPubMedXml(a, "PubmedData ArticleIdList ArticleId").find((entry) => entry.attributes["IdType"] === "doi")
+      ? pubMedXmlText(selectPubMedXml(a, "PubmedData ArticleIdList ArticleId").find((entry) => entry.attributes["IdType"] === "doi")).trim()
+      : selectPubMedXml(art, "ELocationID").find((entry) => entry.attributes["EIdType"] === "doi")
+        ? pubMedXmlText(selectPubMedXml(art, "ELocationID").find((entry) => entry.attributes["EIdType"] === "doi")).trim()
+        : "";
+    const title = pubMedXmlText(titleNode).trim();
     const journal = txt(art, "Journal ISOAbbreviation") || txt(art, "Journal Title");
     const journalFull = txt(art, "Journal Title");
     const volume = txt(art, "JournalIssue Volume");
     const issue = txt(art, "JournalIssue Issue");
     const pages = txt(art, "Pagination MedlinePgn");
-    const pubTypes = Array.from(art?.querySelectorAll("PublicationTypeList PublicationType") ?? []).map((e) => e.textContent ?? "").filter(Boolean);
-    const abstract = Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).map((e) => ({ label: e.getAttribute("Label") ?? "", text: e.textContent?.trim() ?? "" }));
+    const pubTypes = selectPubMedXml(art, "PublicationTypeList PublicationType").map((entry) => pubMedXmlText(entry)).filter(Boolean);
+    const editorialRelations = selectPubMedXml(a, "PubmedData CommentsCorrectionsList CommentsCorrections").map((entry) => ({
+      type: entry.attributes["RefType"] ?? "",
+      relatedPmid: txt(entry, "PMID"),
+      sourceText: txt(entry, "RefSource"),
+    }));
+    const editorialMetadata = normalizePubMedEditorialMetadata(pubTypes, editorialRelations);
+    const editorialStatusChecked = Boolean(selectPubMedXml(a, "PubmedData")[0]);
+    const abstractParagraphs = selectPubMedXml(art, "Abstract AbstractText");
+    const abstract = abstractParagraphs.map((entry) => ({
+      label: entry.attributes["Label"] ?? "",
+      text: pubMedXmlText(entry).trim(),
+    }));
     const sourceReferences: SourceReference[] = [
       { provider: "PubMed", identifierType: "pmid", identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` },
       ...(doi ? [{ provider: "PubMed" as const, identifierType: "doi" as const, identifier: doi, recordUrl: buildDoiResolverUrl(doi) }] : []),
@@ -453,10 +613,10 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
     const fieldSources = buildPopulatedFieldSources(sourceReferences, "PubMed", { title, authors, journal, journalFull, year, volume, issue, pages, doi, pubTypes });
     return {
       pmid, title, authors, journal, journalFull, year, volume, issue, pages, doi,
-      abstract, pubTypes,
+      abstract, pubTypes, editorialStatusChecked, ...editorialMetadata,
       source: "PubMed" as const, sourceUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, metadataSources: ["PubMed"],
       sourceReferences, fieldSources,
-      ...(Array.from(art?.querySelectorAll("Abstract AbstractText") ?? []).some((e) => Boolean(e.textContent?.trim()))
+      ...(abstractParagraphs.some((entry) => Boolean(pubMedXmlText(entry).trim()))
         ? { abstractSource: { provider: "PubMed" as const, identifierType: "pmid" as const, identifier: pmid, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` } }
         : {}),
     };
@@ -551,8 +711,13 @@ export function hasEuropePmcSourceIdentity(record: Pick<EuropePmcRecord, "pmid" 
   const hasValidPmid = typeof record.pmid === "string" && /^[1-9]\d*$/.test(record.pmid.trim());
   const hasValidPmcid = typeof record.pmcid === "string" && /^PMC[1-9]\d*$/i.test(normalizedPmcid(record.pmcid));
   const hasValidDoi = typeof record.doi === "string" && isValidNormalizedDoi(normalizedDoi(record.doi));
-  const hasProviderRecordId = typeof record.source === "string" && Boolean(record.source.trim())
-    && typeof record.id === "string" && Boolean(record.id.trim());
+  // Generic Europe PMC identifiers become trusted aliases only when both
+  // components are single canonical path segments. Encoding a slash or other
+  // delimiter would produce a URL that cannot pass verifiedSourceRecordUrl.
+  const source = typeof record.source === "string" ? record.source.trim() : "";
+  const id = typeof record.id === "string" ? record.id.trim() : "";
+  const hasProviderRecordId = /^[A-Z][A-Z0-9]{0,7}$/i.test(source)
+    && /^[A-Z0-9][A-Z0-9._-]{0,119}$/i.test(id);
   return hasValidPmid || hasValidPmcid || hasValidDoi || hasProviderRecordId;
 }
 
@@ -637,7 +802,7 @@ export function mapEuropePmcRecord(r: EuropePmcRecord): Study | null {
   const pmcid = typeof r.pmcid === "string" && /^PMC[1-9]\d*$/i.test(normalizedPmcid(r.pmcid)) ? normalizedPmcid(r.pmcid) : "";
   const source = safeField(r.source);
   const providerId = safeField(r.id);
-  const hasProviderRecordId = Boolean(source && providerId);
+  const hasProviderRecordId = hasEuropePmcSourceIdentity({ source, id: providerId });
   const recordId = pmid ? pmid : pmcid ? "PMCID:" + pmcid : doi ? "DOI:" + doi : "EUROPEPMC:" + source + ":" + providerId;
   const providerRecordUrl = "https://europepmc.org/article/" + encodeURIComponent(source) + "/" + encodeURIComponent(providerId);
   const recordUrl = pmid ? "https://europepmc.org/article/MED/" + pmid : pmcid ? "https://europepmc.org/article/PMC/" + pmcid : doi ? buildDoiResolverUrl(doi) : providerRecordUrl;
@@ -765,7 +930,7 @@ export function normalizeCrossrefSearchResponse(payload: unknown): { records: Cr
 }
 
 async function searchEuropePmc(term: string, start: number, max: number, signal?: AbortSignal) {
-  const q = new URLSearchParams({ query: plainSearchTerm(term), format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
+  const q = new URLSearchParams({ query: providerSearchTerm(term), format: "json", resultType: "core", pageSize: String(max), page: String(Math.floor(start / max) + 1), sort: "RELEVANCE" });
   const res = await fetchEuropePmcWithRetry(`${EUROPE_PMC}/search?${q}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`Europe PMC search failed (HTTP ${res.status}).`);
   const { records: rawRecords, total } = normalizeEuropePmcSearchResponse(await res.json());
@@ -776,7 +941,7 @@ async function searchEuropePmc(term: string, start: number, max: number, signal?
 
 async function searchCrossref(term: string, start: number, max: number, signal?: AbortSignal) {
   const q = new URLSearchParams({
-    "query.bibliographic": plainSearchTerm(term),
+    "query.bibliographic": providerSearchTerm(term),
     rows: String(Math.min(max, 50)),
     offset: String(start),
     select: "DOI,title,author,container-title,published,published-print,published-online,volume,issue,page,article-number,abstract,type,URL",
@@ -802,7 +967,7 @@ async function searchCrossref(term: string, start: number, max: number, signal?:
       });
       const abstract = typeof r.abstract === "string" ? r.abstract.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() : "";
       const journal = Array.isArray(r["container-title"]) ? safeCrossrefText(r["container-title"][0]) : "";
-      const page = safeCrossrefText(r.page) || safeCrossrefText(r["article-number"]);
+      const page = safeCrossrefText(r.page);
       const year = normalizeCrossrefPublicationYear(
         r.published?.["date-parts"]?.[0]?.[0],
         r["published-print"]?.["date-parts"]?.[0]?.[0],
@@ -916,7 +1081,7 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
 }
 
 async function searchOpenAlex(term: string, start: number, max: number, signal?: AbortSignal) {
-  const q = new URLSearchParams({ search: plainSearchTerm(term), per_page: String(Math.min(max, 25)), page: String(Math.floor(start / Math.min(max, 25)) + 1),
+  const q = new URLSearchParams({ search: providerSearchTerm(term), per_page: String(Math.min(max, 25)), page: String(Math.floor(start / Math.min(max, 25)) + 1),
     select: "id,doi,title,publication_year,authorships,primary_location,ids,biblio,abstract_inverted_index,type" });
   const res = await fetchOpenAlexWithRetry(`${OPENALEX}?${q}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`OpenAlex search failed (HTTP ${res.status}).`);
@@ -954,6 +1119,9 @@ export function applyCrossrefWorkMetadata(
     published?: { "date-parts"?: unknown };
   },
 ): boolean {
+  // Do not use a disputed DOI or title as the identity anchor for enrichment.
+  // A syntactically matching Crossref response cannot resolve an upstream conflict.
+  if (study.metadataConflicts?.includes("doi") || study.metadataConflicts?.includes("title")) return false;
   if (typeof work.title !== "string" || !isMatchingCrossrefWork(study, { DOI: work.DOI, title: work.title })) return false;
   const requestedDoi = normalizedDoi(study.doi);
   if (!requestedDoi) return false;
@@ -970,7 +1138,8 @@ export function applyCrossrefWorkMetadata(
   const year = /^\d{4}$/.test(yearValue) && yearNumber >= 1000 && yearNumber <= 9999 ? yearValue : "";
   const volume = safeField(work.volume);
   const issue = safeField(work.issue);
-  const pages = safeField(work.page) || safeField(work["article-number"]);
+  // An article number is not a page range. Keep it out of the pages field until the Study model has a dedicated article-number field.
+  const pages = safeField(work.page);
   let enriched = false;
   const crossrefReference: SourceReference = {
     provider: "Crossref",
@@ -1106,9 +1275,9 @@ function mergeSourceReferences(...groups: Array<SourceReference[] | undefined>):
 }
 
 function hasMatchingFieldSource(study: Study, field: StudyField): boolean {
-  // An unresolved identity must not expose any bibliographic field as verified,
-  // even when its provider URL is individually valid and present in references.
-  if (study.identityStatus === "unresolved") return false;
+  // An unresolved identity or a field-level disagreement must not expose
+  // any candidate value as verified, even when its provider URL is valid.
+  if (study.identityStatus === "unresolved" || study.metadataConflicts?.includes(field)) return false;
   const source = study.fieldSources?.[field];
   if (!source || !verifiedSourceRecordUrl(source)) return false;
   if (!study.sourceReferences?.some((reference) =>
@@ -1120,6 +1289,7 @@ function hasMatchingFieldSource(study: Study, field: StudyField): boolean {
 
 function hasMatchingAbstractSource(study: Study): boolean {
   if (study.identityStatus === "unresolved") return false;
+  if (study.metadataConflicts?.includes("doi") && study.abstractSource?.identifierType === "doi") return false;
   if (!study.abstract.length || !study.abstractSource) return false;
   // Matching labels/IDs alone are not enough: the abstract's own record URL
   // must resolve to the official provider record for the declared identifier.
@@ -1292,19 +1462,26 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   const targetHasVerifiedAbstract = hasMatchingAbstractSource(target);
   const incomingHasVerifiedAbstract = hasMatchingAbstractSource(incoming);
   if (!targetHasVerifiedAbstract) delete target.abstractSource;
-  // A DOI field is display metadata, not proof. Retain it only when this
-  // same record carries a provider-validated DOI reference.
-  if (target.doi && !hasVerifiedDoiReference(target, target.doi)) {
+  // A DOI field is display metadata, not proof. A previously detected DOI
+  // conflict is stronger than any later enrichment: never repopulate the field
+  // or its resolver/source link during a chained merge.
+  if (conflicts.has("doi")) {
     target.doi = "";
     if (target.sourceUrl && /^https?:\/\/doi\.org\//i.test(target.sourceUrl)) target.sourceUrl = "";
     if (target.fieldSources) delete target.fieldSources.doi;
-  }
-  if (!target.doi && incoming.doi && hasVerifiedDoiReference(incoming, incoming.doi)) {
-    target.doi = incoming.doi;
-    if (hasMatchingFieldSource(incoming, "doi")) {
-      target.fieldSources = { ...(target.fieldSources ?? {}), doi: { ...incoming.fieldSources!.doi! } };
-    } else if (target.fieldSources) {
-      delete target.fieldSources.doi;
+  } else {
+    if (target.doi && !hasVerifiedDoiReference(target, target.doi)) {
+      target.doi = "";
+      if (target.sourceUrl && /^https?:\/\/doi\.org\//i.test(target.sourceUrl)) target.sourceUrl = "";
+      if (target.fieldSources) delete target.fieldSources.doi;
+    }
+    if (!target.doi && incoming.doi && hasVerifiedDoiReference(incoming, incoming.doi)) {
+      target.doi = incoming.doi;
+      if (hasMatchingFieldSource(incoming, "doi")) {
+        target.fieldSources = { ...(target.fieldSources ?? {}), doi: { ...incoming.fieldSources!.doi! } };
+      } else if (target.fieldSources) {
+        delete target.fieldSources.doi;
+      }
     }
   }
   // Prefer source-backed abstract text over an existing abstract whose
@@ -1317,7 +1494,24 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
     target.abstract = incoming.abstract.map((part) => ({ ...part }));
     delete target.abstractSource;
   }
+  target.editorialStatusChecked = target.editorialStatusChecked === true || incoming.editorialStatusChecked === true;
+  target.editorialFlags = [...new Set([...(target.editorialFlags ?? []), ...(incoming.editorialFlags ?? [])])];
+  const relationKeys = new Set((target.editorialRelations ?? []).map((relation) => JSON.stringify(relation)));
+  for (const relation of incoming.editorialRelations ?? []) {
+    const key = JSON.stringify(relation);
+    if (!relationKeys.has(key)) {
+      relationKeys.add(key);
+      (target.editorialRelations ??= []).push(relation);
+    }
+  }
   target.sourceReferences = mergeSourceReferences(target.sourceReferences, incoming.sourceReferences);
+  if (conflicts.has("doi")) {
+    // A conflicted DOI must not re-enter through generic provenance or URL
+    // enrichment after the display field itself has been quarantined.
+    target.sourceReferences = target.sourceReferences.filter((reference) => reference.identifierType !== "doi");
+    if (target.abstractSource?.identifierType === "doi") delete target.abstractSource;
+    if (target.sourceUrl && /^https?:\/\/doi\.org\//i.test(target.sourceUrl)) target.sourceUrl = "";
+  }
   if (!hasMatchingAbstractSource(target)) delete target.abstractSource;
   for (const field of Object.keys(target.fieldSources ?? {}) as StudyField[]) {
     if (!hasMatchingFieldSource(target, field)) delete target.fieldSources![field];
@@ -1325,7 +1519,9 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   const mergeField = (field: StudyField, isEmpty: (value: unknown) => boolean) => {
     const targetValue = target[field];
     const incomingValue = incoming[field];
-    if (!isEmpty(targetValue) || isEmpty(incomingValue)) return;
+    // A recorded disagreement is a quarantine, not a missing-value fallback.
+    // Never repopulate a conflicted field from a later provider record.
+    if (conflicts.has(field) || !isEmpty(targetValue) || isEmpty(incomingValue)) return;
     (target as unknown as Record<StudyField, unknown>)[field] = Array.isArray(incomingValue) ? [...incomingValue] : incomingValue;
     if (hasMatchingFieldSource(incoming, field)) {
       target.fieldSources = { ...(target.fieldSources ?? {}), [field]: { ...incoming.fieldSources![field]! } };
@@ -1339,7 +1535,13 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
   mergeField("issue", (value) => typeof value !== "string" || !value.trim());
   mergeField("pages", (value) => typeof value !== "string" || !value.trim());
   mergeField("pubTypes", (value) => !Array.isArray(value) || value.length === 0);
-  if (!target.sourceUrl && incoming.sourceUrl) target.sourceUrl = incoming.sourceUrl;
+  if (
+    !target.sourceUrl &&
+    incoming.sourceUrl &&
+    !(conflicts.has("doi") && /^https?:\/\/doi\.org\//i.test(incoming.sourceUrl))
+  ) {
+    target.sourceUrl = incoming.sourceUrl;
+  }
   target.metadataSources = [...new Set([...(target.metadataSources ?? [target.source ?? "Unknown"]), ...(incoming.metadataSources ?? [incoming.source ?? "Unknown"])])];
   if (!/^[1-9]\d*$/.test(target.pmid) && /^[1-9]\d*$/.test(incoming.pmid)) target.pmid = incoming.pmid;
 }
@@ -1469,6 +1671,9 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       authors: [...record.authors],
       abstract: [...record.abstract],
       pubTypes: [...record.pubTypes],
+      ...(record.editorialStatusChecked === true ? { editorialStatusChecked: true } : {}),
+      ...(record.editorialFlags ? { editorialFlags: [...record.editorialFlags] } : {}),
+      ...(record.editorialRelations ? { editorialRelations: record.editorialRelations.map((relation) => ({ ...relation })) } : {}),
       ...(record.metadataSources ? { metadataSources: [...record.metadataSources] } : {}),
       ...(record.sourceReferences ? { sourceReferences: record.sourceReferences.map((reference) => ({ ...reference })) } : {}),
       ...(record.fieldSources ? { fieldSources: Object.fromEntries(Object.entries(record.fieldSources).filter((entry): entry is [string, SourceReference] => Boolean(entry[1])).map(([field, reference]) => [field, { ...reference }])) as NonNullable<Study["fieldSources"]> } : {}),
@@ -1712,6 +1917,7 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       // DOI provenance too, and retain a visible field-level review warning.
       study.metadataConflicts = [...new Set<StudyField>([...(study.metadataConflicts ?? []), "doi"])];
       study.doi = "";
+      if (study.fieldSources) delete study.fieldSources.doi;
       study.sourceReferences = (study.sourceReferences ?? []).filter((reference) =>
         reference.identifierType !== "doi" || !doiValues.has(normalizedDoi(reference.identifier))
       );
@@ -1895,15 +2101,18 @@ function vancouverAuthor(author: string): string {
 }
 
 export function vancouver(s: Study): string {
-  const authors = s.authors.map(vancouverAuthor);
+  const conflicts = new Set(s.metadataConflicts ?? []);
+  const authors = conflicts.has("authors") ? [] : s.authors.map(vancouverAuthor);
   const au = authors.length > 6 ? `${authors.slice(0, 6).join(", ")}, et al.` : authors.join(", ");
-  const title = s.title.replace(/\.$/, "");
-  let src = `${s.journal.replace(/\.$/, "")}. ${s.year}`;
-  if (s.volume) src += `;${s.volume}`;
-  if (s.issue) src += `(${s.issue})`;
-  if (s.pages) src += `:${s.pages}`;
-  const sourceId = /^[1-9]\d*$/.test(s.pmid) ? ` PMID: ${s.pmid}.` : s.pmid ? ` Source ID: ${s.pmid}.` : "";
-  const verifiedDoi = verifiedStudyDoiUrl(s) ? ` doi:${normalizedDoi(s.doi)}.` : "";
-  const identityWarning = s.identityStatus === "unresolved" ? " [IDENTITY UNRESOLVED — VERIFY BEFORE CITATION]" : "";
-  return `${au ? au + ". " : ""}${title}. ${src}.${verifiedDoi}${sourceId}${identityWarning}`;
+  const title = conflicts.has("title") ? "" : s.title.replace(/\.$/, "");
+  const journal = conflicts.has("journal") || conflicts.has("journalFull") ? "" : s.journal.replace(/\.$/, "");
+  const year = conflicts.has("year") ? "" : s.year;
+  let publication = [journal, year].filter(Boolean).join(". ");
+  if (!conflicts.has("volume") && s.volume) publication += `;${s.volume}`;
+  if (!conflicts.has("issue") && s.issue) publication += `(${s.issue})`;
+  if (!conflicts.has("pages") && s.pages) publication += `:${s.pages}`;
+  const sourceId = s.identityStatus !== "unresolved" && /^[1-9]\d*$/.test(s.pmid) ? `PMID: ${s.pmid}.` : s.pmid ? `Source ID: ${s.pmid}.` : "";
+  const verifiedDoi = !conflicts.has("doi") && verifiedStudyDoiUrl(s) ? `doi:${normalizedDoi(s.doi)}.` : "";
+  const identityWarning = s.identityStatus === "unresolved" ? "[IDENTITY UNRESOLVED — VERIFY BEFORE CITATION]" : "";
+  return [...(au ? [au + "."] : []), ...(title ? [title + "."] : []), ...(publication ? [publication + "."] : []), verifiedDoi, sourceId, identityWarning].filter(Boolean).join(" ");
 }

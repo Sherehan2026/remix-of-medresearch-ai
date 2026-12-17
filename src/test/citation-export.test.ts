@@ -7,7 +7,7 @@ import { decodeStudy } from "@/lib/library";
 const study: Study = {
   pmid: "123456", title: "A study on {evidence} & outcomes", authors: ["Smith AB", "Jones CD"],
   journal: "J Test", journalFull: "Journal of Tests", year: "2024", volume: "12", issue: "3",
-  pages: "45-52", doi: "10.1000/example", abstract: [], pubTypes: [],
+  pages: "45-52", doi: "10.1000/example", abstract: [], pubTypes: ["Journal Article"],
   sourceUrl: "https://doi.org/10.1000/example",
   sourceReferences: [{ provider: "Crossref", identifierType: "doi", identifier: "10.1000/example", recordUrl: "https://api.crossref.org/works/10.1000%2Fexample" }],
 };
@@ -24,6 +24,55 @@ describe("citation export", () => {
     expect(ris).toContain("EP  - 52");
     expect(ris).toContain("AN  - PMID: 123456");
     expect(ris).toContain("ER  - ");
+  });
+
+  it("maps only explicit recognized publication types to RIS and BibTeX item types", () => {
+    const cases: Array<{ type: string[]; ris: string; bib: string }> = [
+      { type: ["journal-article"], ris: "JOUR", bib: "@article{" },
+      { type: ["Review"], ris: "JOUR", bib: "@article{" },
+      { type: ["book"], ris: "BOOK", bib: "@book{" },
+      { type: ["book-chapter"], ris: "CHAP", bib: "@incollection{" },
+      { type: ["proceedings-article"], ris: "CPAPER", bib: "@inproceedings{" },
+      { type: ["report"], ris: "RPRT", bib: "@techreport{" },
+      { type: ["thesis"], ris: "THES", bib: "@misc{" },
+      { type: ["dataset"], ris: "DATA", bib: "@misc{" },
+      { type: ["preprint"], ris: "UNPB", bib: "@unpublished{" },
+    ];
+    for (const item of cases) {
+      const record = { ...study, pubTypes: item.type };
+      expect(toRis([record])).toContain(`TY  - ${item.ris}`);
+      expect(toBibTeX([record])).toContain(item.bib);
+    }
+  });
+
+  it("uses generic export types for absent, unknown, or conflicting publication type metadata", () => {
+    for (const record of [
+      { ...study, pubTypes: [] },
+      { ...study, pubTypes: ["provider-specific-unrecognized-type"] },
+      { ...study, pubTypes: ["book", "journal-article"] },
+      { ...study, pubTypes: ["book"], metadataConflicts: ["pubTypes"] as NonNullable<Study["metadataConflicts"]> },
+    ]) {
+      expect(toRis([record])).toContain("TY  - GEN");
+      expect(toRis([record])).not.toContain("TY  - JOUR");
+      expect(toBibTeX([record])).toContain("@misc{");
+      expect(toBibTeX([record])).not.toContain("@article{");
+    }
+  });
+
+  it("does not label books, chapters, conference papers or generic records as journal containers", () => {
+    const nonArticles: Study[] = [
+      { ...study, pubTypes: ["book"] },
+      { ...study, pubTypes: ["book-chapter"] },
+      { ...study, pubTypes: ["proceedings-article"] },
+      { ...study, pubTypes: [] },
+    ];
+    for (const record of nonArticles) {
+      expect(toRis([record])).not.toContain("JO  -");
+      expect(toBibTeX([record])).not.toContain("journal =");
+    }
+    const article = { ...study, pubTypes: ["journal-article"] };
+    expect(toRis([article])).toContain("JO  - Journal of Tests");
+    expect(toBibTeX([article])).toContain("journal = {Journal of Tests}");
   });
 
   it("preserves family/given-name boundaries for PubMed, Europe PMC and Crossref authors", () => {
@@ -68,6 +117,24 @@ describe("citation export", () => {
     expect(bib).toContain(String.raw`note = {Source records: PubMed:pmid:123456; OpenAlex:openalex:https://openalex.org/W1234567890; Crossref:doi:10.1000/example; Source record URLs: PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/; OpenAlex: https://openalex.org/W1234567890; Crossref: https://api.crossref.org/works/10.1000\%2Fexample}`);
   });
 
+  it("emits a single note field when source provenance and fallback identifiers coexist", () => {
+    const source = {
+      ...study,
+      pmid: "PMCID:unparseable-provider-id",
+      doi: "",
+      sourceReferences: [{
+        provider: "Europe PMC" as const,
+        identifierType: "europepmc" as const,
+        identifier: "MED:123456",
+        recordUrl: "https://europepmc.org/article/MED/123456",
+      }],
+    };
+    const bib = toBibTeX([source]);
+    expect(bib.match(/^\s*note\s*=/gm)).toHaveLength(1);
+    expect(bib).toContain("Source records: Europe PMC:europepmc:MED:123456");
+    expect(bib).toContain("MedResearch source ID: PMCID:unparseable-provider-id");
+  });
+
   it("preserves PMCID and non-DOI source identifiers in BibTeX", () => {
     const pmcidStudy = { ...study, pmid: "PMCID:PMC7654321", doi: "" };
     const pmcidBib = toBibTeX([pmcidStudy]);
@@ -79,7 +146,7 @@ describe("citation export", () => {
 
     const openAlexStudy = { ...study, pmid: "OPENALEX:W1234567890", doi: "" };
     const openAlexBib = toBibTeX([openAlexStudy]);
-    expect(openAlexBib).toContain("note = {MedResearch source ID: OPENALEX:W1234567890}");
+    expect(openAlexBib).toContain("MedResearch source ID: OPENALEX:W1234567890");
   });
 
   it("parses en-dash and em-dash page ranges without corrupting electronic article numbers", () => {
@@ -113,10 +180,112 @@ describe("citation export", () => {
     const bib = toBibTeX([unverified]);
     expect(ris).not.toContain("attacker.example");
     expect(ris).not.toContain("UR  -");
+    expect(ris).not.toContain("Source record: OpenAlex:openalex:not-a-work-id");
     expect(bib).not.toContain("attacker.example");
     expect(bib).not.toContain("url =");
+    expect(bib).not.toContain("Source records: OpenAlex:openalex:not-a-work-id");
   });
 
+  it("omits bibliographic fields flagged as conflicting instead of exporting a selected value as authoritative", () => {
+    const conflicted: Study = {
+      ...study,
+      metadataConflicts: ["title", "authors", "journalFull", "year", "volume", "issue", "pages", "doi"],
+    };
+    const ris = toRis([conflicted]);
+    const bib = toBibTeX([conflicted]);
+    expect(ris).not.toContain("TI  -");
+    expect(ris).not.toContain("AU  -");
+    expect(ris).not.toContain("JO  -");
+    expect(ris).not.toContain("PY  -");
+    expect(ris).not.toContain("VL  -");
+    expect(ris).not.toContain("IS  -");
+    expect(ris).not.toContain("SP  -");
+    expect(ris).not.toContain("DO  -");
+    expect(bib).not.toContain("title =");
+    expect(bib).not.toContain("author =");
+    expect(bib).not.toContain("journal =");
+    expect(bib).not.toContain("year =");
+    expect(bib).not.toContain("volume =");
+    expect(bib).not.toContain("number =");
+    expect(bib).not.toContain("pages =");
+    expect(bib).not.toContain("doi =");
+    expect(ris).toContain("AN  - PMID: 123456");
+    expect(bib).toContain("pmid = {123456}");
+  });
+
+  it("withholds conflicted DOI identifiers and DOI record URLs from export provenance", () => {
+    const conflicted: Study = {
+      ...study,
+      metadataConflicts: ["doi"],
+      sourceReferences: [
+        { provider: "Crossref", identifierType: "doi", identifier: "10.9999/conflicted", recordUrl: "https://api.crossref.org/works/10.9999%2Fconflicted" },
+        { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
+      ],
+    };
+    const ris = toRis([conflicted]);
+    const bib = toBibTeX([conflicted]);
+    expect(ris).not.toContain("10.9999/conflicted");
+    expect(ris).not.toContain("api.crossref.org");
+    expect(bib).not.toContain("10.9999/conflicted");
+    expect(bib).not.toContain("api.crossref.org");
+    expect(ris).toContain("Source record: PubMed:pmid:123456");
+    expect(bib).toContain("PubMed:pmid:123456");
+  });
+
+  it("does not export an unresolved numeric identifier as a verified BibTeX PMID", () => {
+    const unresolved: Study = {
+      ...study,
+      pmid: "123456",
+      identityStatus: "unresolved",
+    };
+    const bib = toBibTeX([unresolved]);
+    expect(bib).not.toContain("pmid = {123456}");
+    expect(bib).toContain("Unresolved source ID: 123456");
+    expect(bib).toContain("Identity unresolved; verify before citation.");
+  });
+
+  it("does not export an unresolved PMCID as a verified BibTeX PMCID", () => {
+    const unresolved: Study = {
+      ...study,
+      pmid: "PMCID:PMC7654321",
+      identityStatus: "unresolved",
+    };
+    const bib = toBibTeX([unresolved]);
+    expect(bib).not.toContain("pmcid = {PMC7654321}");
+    expect(bib).toContain("Unresolved source ID: PMCID:PMC7654321");
+    expect(bib).toContain("Identity unresolved; verify before citation.");
+  });
+
+  it("does not label an unresolved numeric identifier as a verified PMID in Vancouver citations", () => {
+    const unresolved: Study = {
+      ...study,
+      pmid: "123456",
+      identityStatus: "unresolved",
+    };
+    const citation = vancouver(unresolved);
+    expect(citation).toContain("Source ID: 123456.");
+    expect(citation).not.toContain("PMID: 123456.");
+    expect(citation).toContain("[IDENTITY UNRESOLVED — VERIFY BEFORE CITATION]");
+  });
+
+  it("does not leak conflicted author, year or title values into the BibTeX entry key", () => {
+    const conflicted: Study = { ...study, title: "SecretTitle", authors: ["SecretAuthor AB"], year: "2099", metadataConflicts: ["title", "authors", "year"] };
+    const bib = toBibTeX([conflicted]);
+    expect(bib.startsWith("@article{medresearchndstudy1,")).toBe(true);
+    expect(bib).not.toContain("SecretTitle");
+    expect(bib).not.toContain("SecretAuthor");
+    expect(bib).not.toContain("2099");
+  });
+  it("omits conflicted metadata from Vancouver citations too", () => {
+    const conflicted: Study = { ...study, metadataConflicts: ["title", "authors", "journal", "year", "volume", "issue", "pages", "doi"] };
+    const citation = vancouver(conflicted);
+    expect(citation).not.toContain("Smith AB");
+    expect(citation).not.toContain("A study on");
+    expect(citation).not.toContain("J Test");
+    expect(citation).not.toContain("2024");
+    expect(citation).not.toContain("10.1000/example");
+    expect(citation).toContain("PMID: 123456");
+  });
   it("returns an empty string for an empty library", () => {
     expect(toRis([])).toBe("");
     expect(toBibTeX([])).toBe("");
@@ -211,10 +380,12 @@ describe("citation export", () => {
     };
     const ris = toRis([unresolved]);
     const bib = toBibTeX([unresolved]);
+    expect(ris).not.toContain("AN  - PMID:");
+    expect(ris).toContain("ID  - DOI:10.1000/conflicted");
     expect(ris).not.toContain("DO  - 10.1000/conflicted");
     expect(ris).toContain("ID  - DOI:10.1000/conflicted");
     expect(bib).not.toContain("doi = {10.1000/conflicted}");
-    expect(bib).toContain("note = {Unresolved source ID: DOI:10.1000/conflicted}");
+    expect(bib).toContain("Unresolved source ID: DOI:10.1000/conflicted");
   });
 
   it("formats Vancouver authors and retains source identity without printing unresolved DOI", () => {

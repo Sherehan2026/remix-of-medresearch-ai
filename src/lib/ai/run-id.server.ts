@@ -22,7 +22,10 @@ export function createLovableAiGatewayRunIdFetch(initialRunId?: string) {
 
   return {
     fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
-      const headers = new Headers(init?.headers);
+      // A Request input already carries headers; preserve them when adding or
+      // overriding fetch init headers, matching the Fetch API's merge semantics.
+      const headers = new Headers(input instanceof Request ? input.headers : undefined);
+      new Headers(init?.headers).forEach((value, name) => headers.set(name, value));
       if (runId && !headers.has(LOVABLE_AIG_RUN_ID_HEADER)) {
         headers.set(LOVABLE_AIG_RUN_ID_HEADER, runId);
       }

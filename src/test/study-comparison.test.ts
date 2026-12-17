@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { getComparisonAbstractSourceUrl, getPublishedAbstractFallback } from "@/components/StudyComparison";
+import { getComparisonAbstractAttributionLabel, getComparisonAbstractSourceUrl, getComparisonBibliographicValue, getPublishedAbstractFallback } from "@/components/StudyComparison";
 import type { Study } from "@/lib/pubmed";
 
+describe("comparison bibliographic conflict guards", () => {
+  const base: Study = { pmid: "123", title: "Verified title", authors: ["Author AB"], journal: "J Test", journalFull: "Journal Test", year: "2024", volume: "1", issue: "2", pages: "3-4", doi: "10.1000/test", abstract: [], pubTypes: ["Journal Article"] };
+  it("withholds every conflicted bibliographic field", () => {
+    const study: Study = { ...base, metadataConflicts: ["title", "authors", "journal", "journalFull", "year", "doi", "pubTypes"] };
+    for (const field of ["title", "authors", "journal", "year", "doi", "pubTypes"] as const) expect(getComparisonBibliographicValue(study, field)).toBe("");
+  });
+  it("keeps non-conflicted metadata available", () => {
+    expect(getComparisonBibliographicValue(base, "title")).toBe("Verified title");
+    expect(getComparisonBibliographicValue(base, "journal")).toBe("Journal Test");
+    expect(getComparisonBibliographicValue(base, "doi")).toBe("10.1000/test");
+  });
+});
 describe("published abstract fallback labels", () => {
   it("never treats a Background paragraph as the research objective", () => {
     const abstract = [
@@ -85,5 +97,30 @@ describe("comparison abstract source provenance", () => {
 
   it("does not expose abstract provenance for unresolved identities", () => {
     expect(getComparisonAbstractSourceUrl({ ...baseStudy, identityStatus: "unresolved" })).toBe("");
+  });
+});
+
+describe("comparison abstract attribution labels", () => {
+  const attributedStudy: Study = {
+    pmid: "123", title: "A study", authors: [], journal: "", journalFull: "", year: "",
+    volume: "", issue: "", pages: "", doi: "", abstract: [{ label: "RESULTS", text: "Result." }], pubTypes: [],
+    source: "PubMed",
+    sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" }],
+    abstractSource: { provider: "PubMed", identifierType: "pmid", identifier: "123", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/" },
+  };
+
+  it("identifies the recorded source and verified link for an attributed abstract", () => {
+    expect(getComparisonAbstractAttributionLabel(attributedStudy)).toBe("Abstract text · PubMed record 123 · source link verified");
+  });
+
+  it("does not call unattributed abstract text a published abstract", () => {
+    const { abstractSource: _abstractSource, ...unattributedStudy } = attributedStudy;
+    expect(getComparisonAbstractAttributionLabel(unattributedStudy))
+      .toBe("Abstract text · source attribution unavailable");
+  });
+
+  it("withholds attribution for unresolved publication identities", () => {
+    expect(getComparisonAbstractAttributionLabel({ ...attributedStudy, identityStatus: "unresolved" }))
+      .toBe("Abstract text · source attribution unavailable");
   });
 });

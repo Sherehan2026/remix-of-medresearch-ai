@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { verifiedSourceRecordUrl, verifiedStudyDoiUrl, type Study, type StudyField } from "./pubmed";
+import { normalizePubMedEditorialMetadata, verifiedSourceRecordUrl, verifiedStudyDoiUrl, type Study, type StudyField } from "./pubmed";
 
 const listeners = new Set<() => void>();
 let cache: Study[] = [];
@@ -9,6 +9,27 @@ let loadError: string | null = null;
 let loading: Promise<void> | null = null;
 let loadVersion = 0;
 const EMPTY: Study[] = [];
+
+const savedMutationQueues = new Map<string, Promise<void>>();
+
+async function withSavedMutationLock<T>(key: string, operation: () => Promise<T>): Promise<T> {
+  const lockName = `medresearch:saved-reference:${key}`;
+  if (typeof navigator !== "undefined" && navigator.locks?.request) {
+    return navigator.locks.request(lockName, { mode: "exclusive" }, operation);
+  }
+  const previous = savedMutationQueues.get(lockName) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const tail = previous.catch(() => undefined).then(() => gate);
+  savedMutationQueues.set(lockName, tail);
+  await previous.catch(() => undefined);
+  try {
+    return await operation();
+  } finally {
+    release();
+    if (savedMutationQueues.get(lockName) === tail) savedMutationQueues.delete(lockName);
+  }
+}
 
 function emit() { listeners.forEach((listener) => listener()); }
 let authSubscription: { unsubscribe: () => void } | null = null;
@@ -42,13 +63,24 @@ function subscribeToAuthChanges() {
 }
 type SavedStudyRow = { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null; url?: string | null };
 
-function isStableStudyIdentifier(value: string): boolean {
+function normalizeStableStudyIdentifier(value: string): string | null {
   const id = value.trim();
-  return /^[1-9]\d*$/.test(id)
-    || /^PMCID:PMC[1-9]\d*$/i.test(id)
-    || /^DOI:10\.\d{4,9}\/\S+$/i.test(id)
-    || /^OPENALEX:W[1-9]\d*$/i.test(id)
-    || /^EUROPEPMC:[A-Z0-9_-]+:[A-Z0-9._:-]+$/i.test(id);
+  if (/^[1-9]\d*$/.test(id)) return id;
+  const pmcid = id.match(/^PMCID:(PMC[1-9]\d*)$/i);
+  if (pmcid?.[1]) return `PMCID:${pmcid[1].toUpperCase()}`;
+  const doi = id.match(/^DOI:(10\.\d{4,9}\/\S+)$/i);
+  if (doi?.[1]) return `DOI:${doi[1].toLowerCase()}`;
+  const openAlex = id.match(/^OPENALEX:(W[1-9]\d*)$/i);
+  if (openAlex?.[1]) return `OPENALEX:${openAlex[1].toUpperCase()}`;
+  const europePmc = id.match(/^EUROPEPMC:([A-Z0-9_-]+):([A-Z0-9._:-]+)$/i);
+  if (europePmc?.[1] && europePmc[2]) {
+    return `EUROPEPMC:${europePmc[1].toUpperCase()}:${europePmc[2]}`;
+  }
+  return null;
+}
+
+function isStableStudyIdentifier(value: string): boolean {
+  return normalizeStableStudyIdentifier(value) !== null;
 }
 
 function isStudyRecord(value: unknown): value is Study {
@@ -100,7 +132,7 @@ function isStudyRecord(value: unknown): value is Study {
   return true;
 }
 
-function recoverStableIdentifier(pmid: string | null | undefined, doi: string, sourceUrl: string): string {
+function recoverStableIdentifier(pmid: string | null | undefined, doi: string, sourceUrl: string, allowDoiUrl = true): string {
   const storedIdentifier = pmid?.trim() ?? "";
   const normalizedDoi = doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "").replace(/^doi:/i, "");
   const hasValidDoi = /^10\.\d{4,9}\/\S+$/i.test(normalizedDoi);
@@ -130,7 +162,7 @@ function recoverStableIdentifier(pmid: string | null | undefined, doi: string, s
     const doiMatch = host === "doi.org" || host === "dx.doi.org"
       ? url.pathname.replace(/^\/+|\/+$/g, "")
       : "";
-    if (doiMatch) {
+    if (doiMatch && allowDoiUrl) {
       let decodedDoi = "";
       try { decodedDoi = decodeURIComponent(doiMatch); } catch { decodedDoi = ""; }
       if (/^10\.\d{4,9}\/\S+$/i.test(decodedDoi)) return "DOI:" + decodedDoi;
@@ -140,11 +172,32 @@ function recoverStableIdentifier(pmid: string | null | undefined, doi: string, s
 }
 
 function sanitizeSavedProvenance(study: Study): Study {
+  const knownFlags = new Set(["retracted", "retraction_notice", "has_expression_of_concern", "expression_of_concern_notice", "has_correction", "correction_notice", "republished_version_requires_review"]);
+  const explicitFlags = Array.isArray(study.editorialFlags)
+    ? study.editorialFlags.filter((flag): flag is NonNullable<Study["editorialFlags"]>[number] => typeof flag === "string" && knownFlags.has(flag))
+    : [];
+  const normalizedEditorial = normalizePubMedEditorialMetadata([], Array.isArray(study.editorialRelations)
+    ? study.editorialRelations.filter((relation) =>
+      relation && typeof relation === "object"
+      && typeof relation.type === "string"
+      && (relation.relatedPmid === undefined || typeof relation.relatedPmid === "string")
+      && (relation.sourceText === undefined || typeof relation.sourceText === "string")
+    )
+    : []);
+  const editorialFlags = [...new Set([...explicitFlags, ...normalizedEditorial.editorialFlags])];
   const hasVerifiedDoi = Boolean(verifiedStudyDoiUrl(study));
+  const allowedFields: StudyField[] = ["title", "authors", "journal", "journalFull", "year", "volume", "issue", "pages", "doi", "pubTypes"];
+  const metadataConflicts = Array.isArray(study.metadataConflicts)
+    ? [...new Set(study.metadataConflicts.filter((field): field is StudyField =>
+      typeof field === "string" && allowedFields.includes(field as StudyField)
+    ))]
+    : [];
+  const doiConflicted = metadataConflicts.includes("doi");
   const sourceReferences = (study.sourceReferences ?? []).filter((reference) =>
-    Boolean(verifiedSourceRecordUrl(reference))
-    || (hasVerifiedDoi && reference.identifierType === "doi"
-      && reference.identifier.trim().toLowerCase() === study.doi.trim().toLowerCase())
+    !(doiConflicted && reference.identifierType === "doi")
+    && (Boolean(verifiedSourceRecordUrl(reference))
+      || (hasVerifiedDoi && reference.identifierType === "doi"
+        && reference.identifier.trim().toLowerCase() === study.doi.trim().toLowerCase()))
   );
   const identityUnresolved = study.identityStatus === "unresolved";
   const abstractSource = !identityUnresolved
@@ -158,16 +211,11 @@ function sanitizeSavedProvenance(study: Study): Study {
     && study.abstract.some((part) => part.text.trim())
     ? study.abstractSource
     : undefined;
-  const allowedFields: StudyField[] = ["title", "authors", "journal", "journalFull", "year", "volume", "issue", "pages", "doi", "pubTypes"];
-  const metadataConflicts = Array.isArray(study.metadataConflicts)
-    ? [...new Set(study.metadataConflicts.filter((field): field is StudyField =>
-      typeof field === "string" && allowedFields.includes(field as StudyField)
-    ))]
-    : [];
   const fieldSources = Object.fromEntries(
     Object.entries(study.fieldSources ?? {}).filter(([field, reference]) =>
       !identityUnresolved
       && allowedFields.includes(field as StudyField)
+      && !metadataConflicts.includes(field as StudyField)
       && Boolean(reference && verifiedSourceRecordUrl(reference))
       && sourceReferences.some((candidate) =>
         candidate.provider === reference?.provider
@@ -181,8 +229,21 @@ function sanitizeSavedProvenance(study: Study): Study {
     )
   ) as NonNullable<Study["fieldSources"]>;
   const { sourceReferences: _savedReferences, abstractSource: _savedAbstractSource, fieldSources: _savedFieldSources, ...base } = study;
+  const verifiedIndependentSourceUrl = sourceReferences.find((reference) =>
+    reference.identifierType !== "doi" && Boolean(verifiedSourceRecordUrl(reference))
+  )?.recordUrl;
+  const sourceUrl = identityUnresolved
+    ? ""
+    : doiConflicted && /^https?:\/\/(?:dx\.)?doi\.org\//i.test(study.sourceUrl ?? "")
+      ? verifiedIndependentSourceUrl ?? ""
+      : study.sourceUrl;
   return {
     ...base,
+    // Saved payloads are historical snapshots, never proof of current PubMed editorial status.
+    editorialStatusChecked: false,
+    ...(editorialFlags.length ? { editorialFlags } : {}),
+    ...(normalizedEditorial.editorialRelations.length ? { editorialRelations: normalizedEditorial.editorialRelations } : {}),
+    ...(sourceUrl !== undefined ? { sourceUrl } : {}),
     doi: hasVerifiedDoi ? study.doi : "",
     ...(sourceReferences.length ? { sourceReferences } : {}),
     ...(abstractSource ? { abstractSource } : {}),
@@ -193,12 +254,17 @@ function sanitizeSavedProvenance(study: Study): Study {
 
 export function decodeStudy(row: SavedStudyRow): Study {
   const sourceUrl = row.url ?? "";
-  if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
+  const hasStoredStudyPayload = row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:") ?? false;
+  if (hasStoredStudyPayload) {
     try {
-      const parsed: unknown = JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length));
+      const parsed: unknown = JSON.parse((row.notes ?? "").slice("MEDRESEARCH_STUDY_JSON:".length));
       if (isStudyRecord(parsed)) {
         const verifiedDoi = verifiedStudyDoiUrl(parsed) ? parsed.doi : "";
-        const recoveredPmid = recoverStableIdentifier(parsed.pmid, verifiedDoi, parsed.sourceUrl ?? sourceUrl);
+        // Keep a syntactically stable source ID for unresolved records so they
+        // remain reviewable; this does not verify the DOI or its study identity.
+        const recoveredPmid = parsed.identityStatus === "unresolved"
+          ? normalizeStableStudyIdentifier(parsed.pmid) ?? ""
+          : recoverStableIdentifier(parsed.pmid, verifiedDoi, parsed.sourceUrl ?? sourceUrl, !parsed.metadataConflicts?.includes("doi"));
         if (recoveredPmid) return sanitizeSavedProvenance({ ...parsed, pmid: recoveredPmid });
       }
     } catch { /* fall back to the database columns below */ }
@@ -211,6 +277,7 @@ export function decodeStudy(row: SavedStudyRow): Study {
       && ["doi.org", "dx.doi.org"].includes(parsedUrl.hostname.toLowerCase())
       && !parsedUrl.username && !parsedUrl.password && !parsedUrl.port
       && !parsedUrl.search && !parsedUrl.hash
+      && !hasStoredStudyPayload
     ) {
       const encodedDoi = parsedUrl.pathname.replace(/^\/+|\/+$/g, "");
       let decodedDoi = "";
@@ -219,9 +286,9 @@ export function decodeStudy(row: SavedStudyRow): Study {
     }
   } catch { /* Keep DOI empty when the stored source URL is not a valid DOI URL. */ }
   return {
-    pmid: recoverStableIdentifier(row.pmid, doi, sourceUrl), title: row.title, authors: row.authors ? row.authors.split("; ").filter(Boolean) : [],
+    pmid: recoverStableIdentifier(row.pmid, doi, sourceUrl, !hasStoredStudyPayload), title: row.title, authors: row.authors ? row.authors.split("; ").filter(Boolean) : [],
     journal: row.journal ?? "", journalFull: row.journal ?? "", year: row.publication_year ?? "",
-    volume: "", issue: "", pages: "", doi, abstract: row.abstract ? [{ label: "", text: row.abstract }] : [], pubTypes: [],
+    volume: "", issue: "", pages: "", doi, abstract: row.abstract ? [{ label: "", text: row.abstract }] : [], pubTypes: [], editorialStatusChecked: false,
     ...(sourceUrl ? { sourceUrl } : {}),
   };
 }
@@ -306,16 +373,19 @@ export function useSaved() {
     () => EMPTY,
   );
 }
-export async function toggleSaved(study: Study) {
-  if (!isStableStudyIdentifier(study.pmid)) {
+async function toggleSavedUnlocked(study: Study, expectedUserId: string) {
+  const normalizedPmid = normalizeStableStudyIdentifier(study.pmid);
+  if (!normalizedPmid) {
     throw new Error("This study does not have a valid stable source identifier and cannot be saved.");
   }
+  study = { ...study, pmid: normalizedPmid };
   if (study.identityStatus === "unresolved") {
     throw new Error("This source record has an unresolved identity conflict and cannot be saved as a verified study.");
   }
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (!auth.user) throw new Error("Sign in to save references to your account.");
+  if (auth.user.id !== expectedUserId) throw new Error("Your account changed before this save completed. Please retry.");
   const { data: existing, error: findError } = await supabase.from("saved_studies").select("id").eq("user_id", auth.user.id).eq("pmid", study.pmid).maybeSingle();
   if (findError) throw findError;
   if (existing) {
@@ -324,14 +394,24 @@ export async function toggleSaved(study: Study) {
     const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
     if (currentAuthError) throw currentAuthError;
     if (currentAuth.user?.id !== auth.user.id) { void ensureLoaded(); return; }
+    // Invalidate any older in-flight read before it can restore the deleted row.
+    loadVersion++;
     cache = cache.filter((item) => item.pmid !== study.pmid);
   } else {
+    const savedStudy = sanitizeSavedProvenance(study);
+    const conflicts = new Set(savedStudy.metadataConflicts ?? []);
+    // Legacy columns are a fallback when the structured payload cannot be read.
+    // Never place disputed bibliographic values there, where fallback decoding
+    // would otherwise lose their conflict flags and make them look authoritative.
     const { error } = await supabase.from("saved_studies").insert({
-      user_id: auth.user.id, pmid: study.pmid, title: study.title,
-      authors: study.authors.join("; "), journal: study.journalFull || study.journal,
-      publication_year: study.year, abstract: study.abstract.map((part) => part.text).join("\n\n"),
-      url: study.sourceUrl || (/^\d+$/.test(study.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/` : study.doi ? `https://doi.org/${encodeURIComponent(study.doi)}` : ""),
-      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(study),
+      user_id: auth.user.id, pmid: study.pmid,
+      title: conflicts.has("title") ? "" : study.title,
+      authors: conflicts.has("authors") ? "" : study.authors.join("; "),
+      journal: conflicts.has("journal") || conflicts.has("journalFull") ? "" : study.journalFull || study.journal,
+      publication_year: conflicts.has("year") ? "" : study.year,
+      abstract: study.abstract.map((part) => part.text).join("\n\n"),
+      url: savedStudy.sourceUrl || (/^\d+$/.test(study.pmid) ? `https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/` : savedStudy.doi ? `https://doi.org/${encodeURIComponent(savedStudy.doi)}` : ""),
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(savedStudy),
     });
     if (error && error.code === "23505") {
       // Another tab may have saved this same identifier concurrently.
@@ -344,21 +424,64 @@ export async function toggleSaved(study: Study) {
     const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
     if (currentAuthError) throw currentAuthError;
     if (currentAuth.user?.id !== auth.user.id) { void ensureLoaded(); return; }
-    cache = [study, ...cache.filter((item) => item.pmid !== study.pmid)];
+    // Invalidate any older in-flight read before it can overwrite this successful save.
+    loadVersion++;
+    cache = [savedStudy, ...cache.filter((item) => item.pmid !== study.pmid)];
   }
   loaded = true;
   emit();
 }
-export async function removeSaved(pmid: string) {
+async function removeSavedUnlocked(pmid: string, expectedUserId: string) {
+  const normalizedPmid = normalizeStableStudyIdentifier(pmid);
+  if (!normalizedPmid) throw new Error("This study does not have a valid stable source identifier and cannot be removed.");
+  pmid = normalizedPmid;
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (!auth.user) throw new Error("Sign in to manage saved references.");
+  if (auth.user.id !== expectedUserId) throw new Error("Your account changed before this removal completed. Please retry.");
   const { error } = await supabase.from("saved_studies").delete().eq("user_id", auth.user.id).eq("pmid", pmid);
   if (error) throw error;
   const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
   if (currentAuthError) throw currentAuthError;
   if (currentAuth.user?.id !== auth.user.id) { void ensureLoaded(); return; }
+  // Invalidate any older in-flight read before it can restore the deleted row.
+  loadVersion++;
   cache = cache.filter((item) => item.pmid !== pmid);
   loaded = true;
   emit();
+}
+
+export async function toggleSaved(study: Study) {
+  const normalizedPmid = normalizeStableStudyIdentifier(study.pmid);
+  if (!normalizedPmid) {
+    throw new Error("This study does not have a valid stable source identifier and cannot be saved.");
+  }
+  study = { ...study, pmid: normalizedPmid };
+  if (study.identityStatus === "unresolved") {
+    throw new Error("This source record has an unresolved identity conflict and cannot be saved as a verified study.");
+  }
+  const { data: auth, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  if (!auth.user) throw new Error("Sign in to save references to your account.");
+  return withSavedMutationLock(`${auth.user.id}:${normalizedPmid}`, async () => {
+    const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
+    if (currentAuthError) throw currentAuthError;
+    if (currentAuth.user?.id !== auth.user.id) throw new Error("Your account changed before this save completed. Please retry.");
+    return toggleSavedUnlocked(study, auth.user.id);
+  });
+}
+
+export async function removeSaved(pmid: string) {
+  const normalizedPmid = normalizeStableStudyIdentifier(pmid);
+  if (!normalizedPmid) throw new Error("This study does not have a valid stable source identifier and cannot be removed.");
+  pmid = normalizedPmid;
+  const { data: auth, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  if (!auth.user) throw new Error("Sign in to manage saved references.");
+  return withSavedMutationLock(`${auth.user.id}:${normalizedPmid}`, async () => {
+    const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
+    if (currentAuthError) throw currentAuthError;
+    if (currentAuth.user?.id !== auth.user.id) throw new Error("Your account changed before this removal completed. Please retry.");
+    return removeSavedUnlocked(pmid, auth.user.id);
+  });
 }

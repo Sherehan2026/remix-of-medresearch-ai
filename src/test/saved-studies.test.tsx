@@ -34,7 +34,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 const study: Study = { pmid: "123456", title: "Saved library test fixture", authors: ["Smith AB"], journal: "Journal", journalFull: "Journal", year: "2020", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [] };
-function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoaded(); const error = useSavedStatus(); return <><span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span><span data-testid="saved-loaded">{String(loaded)}</span><span data-testid="saved-error">{error ?? ""}</span><button onClick={() => { void retrySavedLoad(); }}>Retry saved load</button></>; }
+function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoaded(); const error = useSavedStatus(); return <><span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span><span data-testid="saved-doi-provenance">{String(saved[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi") ?? false)}</span><span data-testid="saved-doi-value">{saved[0]?.doi ?? ""}</span><span data-testid="saved-doi-conflict">{String(saved[0]?.metadataConflicts?.includes("doi") ?? false)}</span><span data-testid="saved-source-url">{saved[0]?.sourceUrl ?? ""}</span><span data-testid="saved-loaded">{String(loaded)}</span><span data-testid="saved-error">{error ?? ""}</span><button onClick={() => { void retrySavedLoad(); }}>Retry saved load</button></>; }
 afterEach(() => { cleanup(); if (mockState.pendingOrderResolve) { mockState.authListener?.("SIGNED_OUT", null); mockState.pendingOrderResolve({ data: [], error: null }); } mockState.rows = []; mockState.nextOrderError = false; mockState.authActiveCount = mockState.authListener ? 1 : 0; mockState.maxAuthActiveCount = mockState.authActiveCount; mockState.authUserId = "test-user"; mockState.nextOrderPromise = null; mockState.orderCallCount = 0; mockState.pendingOrderResolve = null; mockState.nextInsertPromise = null; mockState.nextInsertError = null; mockState.nextInsertRaceRow = null; mockState.insertCallCount = 0; mockState.nextDeletePromise = null; mockState.deleteCallCount = 0; });
 describe("Saved PubMed records", () => {
 
@@ -70,6 +70,64 @@ describe("Saved PubMed records", () => {
     render(<SavedReadback />);
     await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("22222222"));
     expect(screen.getByTestId("saved-pmids")).not.toHaveTextContent("11111111");
+  });
+
+  it("does not let a stale in-flight read overwrite a newly saved reference", async () => {
+    let resolveOrder!: (value: { data: Array<Record<string, unknown>>; error: null }) => void;
+    render(<SavedReadback />);
+    await waitFor(() => expect(mockState.authListener).toBeTypeOf("function"));
+    mockState.nextOrderPromise = new Promise((resolve) => { resolveOrder = resolve; mockState.pendingOrderResolve = resolve; });
+    act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "test-user" } }); });
+    await waitFor(() => expect(mockState.orderCallCount).toBeGreaterThan(0));
+
+    await act(async () => { await toggleSaved({ ...study, pmid: "55555555" }); });
+    expect(screen.getByTestId("saved-pmids")).toHaveTextContent("55555555");
+
+    await act(async () => {
+      resolveOrder({ data: [], error: null });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("saved-pmids")).toHaveTextContent("55555555");
+  });
+
+  it("does not let a stale in-flight read restore a deleted reference", async () => {
+    let resolveOrder!: (value: { data: Array<Record<string, unknown>>; error: null }) => void;
+    const deletedRow = { pmid: "66666666", title: "Deleted reference", authors: "A", journal: "J", publication_year: "2020", abstract: null, notes: null, user_id: "test-user" };
+    mockState.rows = [deletedRow];
+    render(<SavedReadback />);
+    await waitFor(() => expect(mockState.authListener).toBeTypeOf("function"));
+    mockState.nextOrderPromise = new Promise((resolve) => { resolveOrder = resolve; mockState.pendingOrderResolve = resolve; });
+    act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "test-user" } }); });
+    await waitFor(() => expect(mockState.orderCallCount).toBeGreaterThan(0));
+
+    await act(async () => { await removeSaved("66666666"); });
+    expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
+
+    await act(async () => {
+      resolveOrder({ data: [deletedRow], error: null });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
+  });
+
+  it("does not let a stale in-flight read restore a reference removed through toggleSaved", async () => {
+    let resolveOrder!: (value: { data: Array<Record<string, unknown>>; error: null }) => void;
+    const deletedRow = { pmid: "66666667", title: "Toggled-off reference", authors: "A", journal: "J", publication_year: "2020", abstract: null, notes: null, user_id: "test-user" };
+    mockState.rows = [deletedRow];
+    render(<SavedReadback />);
+    await waitFor(() => expect(mockState.authListener).toBeTypeOf("function"));
+    mockState.nextOrderPromise = new Promise((resolve) => { resolveOrder = resolve; mockState.pendingOrderResolve = resolve; });
+    act(() => { mockState.authListener?.("SIGNED_IN", { user: { id: "test-user" } }); });
+    await waitFor(() => expect(mockState.orderCallCount).toBeGreaterThan(0));
+
+    await act(async () => { await toggleSaved({ ...study, pmid: "66666667" }); });
+    expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
+
+    await act(async () => {
+      resolveOrder({ data: [deletedRow], error: null });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
   });
 
   it("ignores a pending library response after sign-out", async () => {
@@ -171,6 +229,38 @@ describe("Saved PubMed records", () => {
     expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
   });
 
+
+  it("orders a removal after an in-flight save for the same account and identifier", async () => {
+    let resolveInsert!: (value: { error: null }) => void;
+    mockState.nextInsertPromise = new Promise((resolve) => { resolveInsert = resolve; });
+    render(<SavedReadback />);
+    await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));
+
+    let savePromise!: Promise<void>;
+    let removePromise!: Promise<void>;
+    await act(async () => {
+      savePromise = toggleSaved({ ...study, pmid: "77777777" });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(mockState.insertCallCount).toBe(1));
+
+    await act(async () => {
+      removePromise = removeSaved("77777777");
+      await Promise.resolve();
+    });
+    expect(mockState.deleteCallCount).toBe(0);
+
+    await act(async () => {
+      resolveInsert({ error: null });
+      await savePromise;
+      await removePromise;
+    });
+    expect(mockState.rows).not.toContainEqual(expect.objectContaining({ pmid: "77777777", user_id: "test-user" }));
+    expect(screen.getByTestId("saved-pmids")).not.toHaveTextContent("77777777");
+    expect(mockState.deleteCallCount).toBe(1);
+  });
+
   it("rejects malformed or missing stable identifiers before persistence", async () => {
     await expect(toggleSaved({ ...study, pmid: "" })).rejects.toThrow("valid stable source identifier");
     await expect(toggleSaved({ ...study, pmid: "https://untrusted.example/fake" })).rejects.toThrow("valid stable source identifier");
@@ -181,6 +271,21 @@ describe("Saved PubMed records", () => {
     expect(mockState.rows).toHaveLength(0);
   });
 
+  it("normalizes stable identifiers consistently for save, lookup, locking, and removal", async () => {
+    await toggleSaved({ ...study, pmid: " 123456 " });
+    expect(mockState.rows).toHaveLength(1);
+    expect(mockState.rows[0]).toMatchObject({ pmid: "123456", user_id: "test-user" });
+
+    // The canonical form must address the same database row, not create a second save.
+    await toggleSaved({ ...study, pmid: "123456" });
+    expect(mockState.rows).toHaveLength(0);
+
+    await toggleSaved({ ...study, pmid: " 123456 " });
+    await removeSaved(" 123456 ");
+    expect(mockState.rows).toHaveLength(0);
+    expect(mockState.deleteCallCount).toBe(2);
+  });
+
   it("preserves unresolved identity status when decoding legacy saved rows and strips verified provenance", () => {
     const unresolved: Study = {
       ...study,
@@ -188,6 +293,7 @@ describe("Saved PubMed records", () => {
       doi: "10.1000/conflicted",
       source: "OpenAlex",
       identityStatus: "unresolved",
+      sourceUrl: "https://openalex.org/W123456789",
       sourceReferences: [{
         provider: "OpenAlex",
         identifierType: "openalex",
@@ -226,6 +332,7 @@ describe("Saved PubMed records", () => {
     });
 
     expect(decoded.identityStatus).toBe("unresolved");
+    expect(decoded.sourceUrl).toBe("");
     expect(decoded.pmid).toBe("OPENALEX:W123456789");
     expect(decoded.doi).toBe("");
     expect(decoded.sourceReferences).toEqual([unresolved.sourceReferences![0]]);
@@ -234,6 +341,48 @@ describe("Saved PubMed records", () => {
     expect(vancouver(decoded)).toContain("IDENTITY UNRESOLVED — VERIFY BEFORE CITATION");
     expect(toRis([decoded])).toContain("Identity unresolved; verify before citation.");
     expect(toBibTeX([decoded])).toContain("Identity unresolved; verify before citation.");
+  });
+
+  it("retains unresolved DOI source identity without promoting it to a verified DOI", () => {
+    const unresolved: Study = {
+      ...study,
+      pmid: "DOI:10.1000/conflicted",
+      doi: "10.1000/conflicted",
+      identityStatus: "unresolved",
+      source: "Crossref",
+      sourceUrl: "https://api.crossref.org/works/10.1000%2Fconflicted",
+      sourceReferences: [{
+        provider: "Crossref",
+        identifierType: "doi",
+        identifier: "10.1000/conflicted",
+        recordUrl: "https://api.crossref.org/works/10.1000%2Fconflicted",
+      }],
+    };
+    const decoded = decodeStudy({
+      pmid: unresolved.pmid,
+      title: unresolved.title,
+      authors: "Smith AB",
+      journal: "Journal",
+      publication_year: "2020",
+      abstract: "Unresolved abstract",
+      url: unresolved.sourceUrl ?? "",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify(unresolved),
+    });
+
+    expect(decoded.pmid).toBe("DOI:10.1000/conflicted");
+    expect(decoded.identityStatus).toBe("unresolved");
+    expect(decoded.doi).toBe("");
+    expect(decoded.sourceUrl).toBe("");
+    expect(decoded.sourceReferences).toEqual([{
+      provider: "Crossref",
+      identifierType: "doi",
+      identifier: "10.1000/conflicted",
+      recordUrl: "https://api.crossref.org/works/10.1000%2Fconflicted",
+    }]);
+    expect(toRis([decoded])).toContain("Identity unresolved; verify before citation.");
+    expect(toRis([decoded])).not.toContain("DO  - 10.1000/conflicted");
+    expect(toBibTeX([decoded])).toContain("Unresolved source ID: DOI:10.1000/conflicted");
+    expect(toBibTeX([decoded])).not.toContain("doi = {10.1000/conflicted}");
   });
 
   it("rejects unresolved identity records at the persistence boundary", async () => {
@@ -255,6 +404,28 @@ describe("Saved PubMed records", () => {
     await waitFor(() => expect(mockState.rows).toHaveLength(0));
     expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
   });
+  it("keeps the in-memory saved cache aligned with sanitized DOI-conflict provenance", async () => {
+    const conflicted: Study = {
+      ...study,
+      pmid: "OPENALEX:W123456789",
+      source: "OpenAlex",
+      sourceUrl: "https://openalex.org/W123456789",
+      doi: "10.1000/conflicted",
+      metadataConflicts: ["doi"],
+      sourceReferences: [
+        { provider: "OpenAlex", identifierType: "openalex", identifier: "https://openalex.org/W123456789", recordUrl: "https://openalex.org/W123456789" },
+        { provider: "Crossref", identifierType: "doi", identifier: "10.1000/conflicted", recordUrl: "https://doi.org/10.1000/conflicted" },
+      ],
+    };
+    render(<SavedReadback />);
+    await waitFor(() => expect(screen.getByTestId("saved-loaded")).toHaveTextContent("true"));
+    await act(async () => { await toggleSaved(conflicted); });
+    expect(screen.getByTestId("saved-doi-provenance")).toHaveTextContent("false");
+    expect(screen.getByTestId("saved-doi-value")).toBeEmptyDOMElement();
+    expect(screen.getByTestId("saved-doi-conflict")).toHaveTextContent("true");
+    expect(screen.getByTestId("saved-source-url")).toHaveTextContent("https://openalex.org/W123456789");
+  });
+
   it("recovers the existing saved record when another tab wins the unique-identifier race", async () => {
     mockState.nextInsertError = { code: "23505", message: "duplicate key value violates unique constraint" };
     mockState.nextInsertRaceRow = {
@@ -362,6 +533,7 @@ describe("Saved PubMed records", () => {
     await toggleSaved(completeStudy);
     expect(mockState.rows).toHaveLength(1);
     const row = mockState.rows[0]!;
+    expect(row["url"]).toBe("https://pubmed.ncbi.nlm.nih.gov/123456/");
     const restored = decodeStudy({
       pmid: String(row["pmid"]),
       title: String(row["title"]),
@@ -381,6 +553,141 @@ describe("Saved PubMed records", () => {
     expect(toRis([restored])).toContain("DO  - 10.1000/roundtrip");
     expect(toBibTeX([restored])).toContain("doi = {10.1000/roundtrip}");
     expect(toRis([restored])).toContain("Source record URL: PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/");
+  });
+
+  it("round-trips bibliographic conflict flags through save, restore and citation export", async () => {
+    const conflicts: NonNullable<Study["metadataConflicts"]> = ["title", "authors", "journal", "year", "doi"];
+    const conflicted: Study = {
+      ...study,
+      title: "Disputed saved title",
+      authors: ["Disputed Author AB"],
+      journal: "Disputed Journal",
+      journalFull: "Disputed Journal",
+      year: "2099",
+      doi: "10.1000/disputed",
+      metadataConflicts: conflicts,
+      sourceUrl: "https://doi.org/10.1000/disputed",
+      sourceReferences: [
+        { provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" },
+        { provider: "Crossref", identifierType: "doi", identifier: "10.1000/disputed", recordUrl: "https://api.crossref.org/works/10.1000/disputed" },
+      ],
+    };
+
+    await toggleSaved(conflicted);
+    expect(mockState.rows).toHaveLength(1);
+    const row = mockState.rows[0]!;
+    expect(row["url"]).toBe("https://pubmed.ncbi.nlm.nih.gov/123456/");
+    // The legacy-column fallback must not resurrect disputed fields without their conflict flags.
+    expect(row["title"]).toBe("");
+    expect(row["authors"]).toBe("");
+    expect(row["journal"]).toBe("");
+    expect(row["publication_year"]).toBe("");
+    expect(String(row["notes"])).not.toContain("https://doi.org/10.1000/disputed");
+    const restored = decodeStudy({
+      pmid: String(row["pmid"]),
+      title: String(row["title"]),
+      authors: String(row["authors"]),
+      journal: String(row["journal"]),
+      publication_year: String(row["publication_year"]),
+      abstract: String(row["abstract"]),
+      notes: String(row["notes"]),
+      url: typeof row["url"] === "string" ? row["url"] : null,
+    });
+
+    expect(restored.metadataConflicts).toEqual(conflicts);
+    expect(restored.sourceUrl).toBe("https://pubmed.ncbi.nlm.nih.gov/123456/");
+    expect(restored.sourceReferences?.some((reference) => reference.identifierType === "doi") ?? false).toBe(false);
+    expect(restored.sourceReferences?.some((reference) => reference.identifierType === "pmid" && reference.identifier === "123456")).toBe(true);
+
+    expect(toRis([restored])).not.toMatch(/(?:TI|AU|JO|PY|DO)\s{2}-/);
+    expect(toBibTeX([restored])).not.toMatch(/(?:title|author|journal|year|doi) =/);
+    expect(vancouver(restored)).not.toContain("Disputed");
+    expect(vancouver(restored)).not.toContain("2099");
+  });
+
+  it("preserves corrected and retracted republication review flags in saved snapshots", () => {
+    const decoded = decodeStudy({
+      pmid: "123456",
+      title: "Republished study",
+      authors: "Smith AB",
+      journal: "Journal",
+      publication_year: "2024",
+      abstract: "Republished abstract",
+      url: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "123456",
+        title: "Republished study",
+        authors: ["Smith AB"],
+        journal: "Journal",
+        journalFull: "Journal",
+        year: "2024",
+        volume: "",
+        issue: "",
+        pages: "",
+        doi: "",
+        abstract: [{ label: "", text: "Republished abstract" }],
+        pubTypes: [],
+        source: "PubMed",
+        editorialStatusChecked: true,
+        editorialFlags: ["republished_version_requires_review"],
+        editorialRelations: [{ type: "RetractedandRepublishedIn", relatedPmid: "654321" }],
+        sourceReferences: [{
+          provider: "PubMed",
+          identifierType: "pmid",
+          identifier: "123456",
+          recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+        }],
+      }),
+    });
+    expect(decoded.editorialStatusChecked).toBe(false);
+    expect(decoded.editorialFlags).toContain("republished_version_requires_review");
+    expect(decoded.editorialRelations).toEqual([
+      { type: "RetractedandRepublishedIn", relatedPmid: "654321" },
+    ]);
+  });
+
+  it("ignores malformed saved editorial relation fields without crashing library restoration", () => {
+    const decoded = decodeStudy({
+      pmid: "123456", title: "Saved reference", authors: "Smith AB", journal: "Journal",
+      publication_year: "2024", abstract: null,
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "123456", title: "Saved reference", authors: ["Smith AB"],
+        journal: "Journal", journalFull: "Journal", year: "2024", volume: "", issue: "", pages: "", doi: "",
+        abstract: [], pubTypes: [],
+        editorialRelations: [
+          { type: "RetractionIn", relatedPmid: "654321", sourceText: 42 },
+          { type: "ErratumIn", relatedPmid: 7654321, sourceText: "malformed PMID type" },
+          { type: "ExpressionOfConcernFor", relatedPmid: "777777", sourceText: "Valid relation" },
+        ],
+      }),
+    });
+    expect(decoded.editorialStatusChecked).toBe(false);
+    expect(decoded.editorialRelations).toEqual([
+      { type: "ExpressionOfConcernFor", relatedPmid: "777777", sourceText: "Valid relation" },
+    ]);
+  });
+
+  it("marks legacy and structured saved snapshots as requiring a fresh editorial-status check", () => {
+    const legacy = decodeStudy({
+      pmid: "123456", title: "Legacy saved reference", authors: "Smith AB", journal: "Journal",
+      publication_year: "2020", abstract: "Old abstract", notes: null,
+    });
+    expect(legacy.editorialStatusChecked).toBe(false);
+    const current = decodeStudy({
+      pmid: "123456", title: "Current saved reference", authors: "Smith AB", journal: "Journal",
+      publication_year: "2024", abstract: "Current abstract", url: "https://pubmed.ncbi.nlm.nih.gov/123456/",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "123456", title: "Current saved reference", authors: ["Smith AB"],
+        journal: "Journal", journalFull: "Journal", year: "2024", volume: "", issue: "", pages: "", doi: "",
+        abstract: [{ label: "", text: "Current abstract" }], pubTypes: [], source: "PubMed",
+        editorialStatusChecked: true, editorialFlags: ["retracted"],
+        editorialRelations: [{ type: "RetractionIn", relatedPmid: "654321" }],
+        sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "123456", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123456/" }],
+      }),
+    });
+    expect(current.editorialStatusChecked).toBe(false);
+    expect(current.editorialFlags).toContain("retracted");
+    expect(current.editorialRelations).toEqual([{ type: "RetractionIn", relatedPmid: "654321" }]);
   });
 
   it("preserves validated provider and abstract provenance in saved study JSON", () => {
@@ -619,6 +926,51 @@ describe("Saved PubMed records", () => {
     expect(recovered.doi).toBe("10.1000/second");
   });
 
+  it("does not recover a conflicted DOI from the structured saved study payload URL", () => {
+    const recovered = decodeStudy({
+      pmid: "DOI:10.1000/conflicted",
+      title: "Conflicted DOI payload",
+      authors: null,
+      journal: null,
+      publication_year: null,
+      abstract: null,
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({
+        pmid: "DOI:10.1000/conflicted",
+        title: "Conflicted DOI payload",
+        authors: [],
+        journal: "",
+        journalFull: "",
+        year: "",
+        volume: "",
+        issue: "",
+        pages: "",
+        doi: "10.1000/conflicted",
+        abstract: [],
+        pubTypes: [],
+        sourceUrl: "https://doi.org/10.1000/conflicted",
+        metadataConflicts: ["doi"],
+      }),
+      url: "https://doi.org/10.1000/conflicted",
+    });
+    expect(recovered.pmid).toBe("");
+    expect(recovered.doi).toBe("");
+  });
+
+  it("does not recover a conflicted DOI from a legacy URL when the saved study payload is malformed", () => {
+    const recovered = decodeStudy({
+      pmid: "DOI:10.1000/conflicted",
+      title: "Malformed conflicted DOI row",
+      authors: null,
+      journal: null,
+      publication_year: null,
+      abstract: null,
+      notes: "MEDRESEARCH_STUDY_JSON:{malformed",
+      url: "https://doi.org/10.1000/conflicted",
+    });
+    expect(recovered.pmid).toBe("");
+    expect(recovered.doi).toBe("");
+  });
+
   it("does not recover a malformed DOI as a stable saved identifier", () => {
     const recovered = decodeStudy({
       pmid: null, title: "Malformed DOI row", authors: null, journal: null,
@@ -714,6 +1066,29 @@ describe("Saved PubMed records", () => {
     });
   });
 
+  it("withholds conflicted bibliographic values from the study card", () => {
+    const conflicted: Study = {
+      ...study,
+      title: "Disputed study title",
+      authors: ["Disputed Author AB"],
+      journal: "Disputed Journal",
+      journalFull: "Disputed Journal Full Name",
+      year: "2099",
+      doi: "10.1000/disputed",
+      metadataConflicts: ["title", "authors", "journal", "journalFull", "year", "doi"],
+    };
+    render(<StudyCard s={conflicted} />);
+    const fieldSourceLabels = Array.from(screen.getByLabelText("Field-level source attribution").querySelectorAll("li"))
+      .map((item) => item.textContent ?? "");
+    expect(fieldSourceLabels.some((label) => label.startsWith("Journal:") || label.startsWith("Full journal name:"))).toBe(false);
+    expect(screen.getByText("Title withheld — source records disagree")).toBeInTheDocument();
+    expect(screen.queryByText("Disputed study title")).not.toBeInTheDocument();
+    expect(screen.queryByText("Disputed Author AB")).not.toBeInTheDocument();
+    expect(screen.queryByText("Disputed Journal Full Name")).not.toBeInTheDocument();
+    expect(screen.queryByText("2099")).not.toBeInTheDocument();
+    expect(screen.queryByText("DOI: 10.1000/disputed")).not.toBeInTheDocument();
+    expect(screen.getByText(/Conflicting fields are withheld from display and citation exports/)).toBeInTheDocument();
+  });
   it("saves a DOI-only non-PubMed record without replacing its stable source identifier", async () => {
     const crossrefStudy: Study = {
       ...study,
@@ -722,6 +1097,9 @@ describe("Saved PubMed records", () => {
       source: "Crossref",
       sourceUrl: "https://doi.org/10.1000/example",
       metadataSources: ["Crossref"],
+      sourceReferences: [
+        { provider: "Crossref", identifierType: "doi", identifier: "10.1000/example", recordUrl: "https://api.crossref.org/works/10.1000/example" },
+      ],
       title: "Crossref-only reference",
     };
     render(<><StudyCard s={crossrefStudy} /><SavedReadback /></>);

@@ -5,7 +5,7 @@ import { Route } from "@/routes/compare";
 import type { Study } from "@/lib/pubmed";
 
 const state = vi.hoisted(() => ({
-  saved: [] as Array<{ pmid: string; title: string; year: string; identityStatus?: "unresolved" }>,
+  saved: [] as Study[],
   authListener: null as null | ((event: string) => void),
   unsubscribed: false,
 }));
@@ -25,7 +25,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     },
   },
 }));
-vi.mock("@/lib/pubmed", () => ({ studyIdentifierLabel: (study: { pmid: string }) => study.pmid }));
+vi.mock("@/lib/pubmed", () => ({ studyIdentifierLabel: (study: { pmid: string }) => study.pmid, getStudyBibliographicValue: (study: { title: string; year: string; metadataConflicts?: string[] }, field: "title" | "year") => study.metadataConflicts?.includes(field) ? "" : study[field] }));
 vi.mock("@/components/AppShell", () => ({ PageHeader: ({ title }: { title: string }) => <h1>{title}</h1> }));
 vi.mock("@/components/ui/button", () => ({ Button: ({ children, ...props }: ComponentProps<"button">) => <button {...props}>{children}</button> }));
 vi.mock("@/components/EvidenceAnalysis", () => ({
@@ -96,6 +96,28 @@ describe("Compare page account-scoped state", () => {
     expect(screen.getByLabelText(/Study Two/)).not.toBeChecked();
   });
 
+
+  it("prevents selecting more than four studies and disables unresolved identities", () => {
+    const fiveStudies = [
+      ...studies,
+      { pmid: "303", title: "Study Three", year: "2022" },
+      { pmid: "404", title: "Study Four", year: "2021" },
+      { pmid: "505", title: "Study Five", year: "2020" },
+      { pmid: "606", title: "Unresolved Study", year: "2019", identityStatus: "unresolved" as const },
+    ] as unknown as Study[];
+    state.saved = fiveStudies;
+    render(<CompareComponent />);
+
+    expect(screen.getByLabelText(/Unresolved Study/)).toBeDisabled();
+    for (const title of ["Study One", "Study Two", "Study Three", "Study Four"]) {
+      fireEvent.click(screen.getByLabelText(new RegExp(title)));
+    }
+
+    expect(screen.getByText("4 / 4")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Study Five/)).toBeDisabled();
+    expect(screen.getByLabelText(/Study Four/)).toBeChecked();
+  });
+
   it("clears stale selection and analysis when a saved study is removed", () => {
     state.saved = [...studies];
     const view = render(<CompareComponent />);
@@ -109,5 +131,17 @@ describe("Compare page account-scoped state", () => {
     expect(screen.queryByLabelText(/Study One/)).not.toBeInTheDocument();
     expect(screen.getByText("analysis-cleared")).toBeInTheDocument();
     expect(screen.getByLabelText(/Study Two/)).not.toBeChecked();
+  });
+});
+
+
+describe("Compare page conflict-safe study labels", () => {
+  it("withholds conflicted title and year in the selection list", () => {
+    state.saved = [{ pmid: "909", title: "Conflicted title", year: "2099", metadataConflicts: ["title", "year"] } as unknown as Study];
+    render(<CompareComponent />);
+    expect(screen.getByText("Title withheld — source records disagree")).toBeInTheDocument();
+    expect(screen.getByText(/Year unavailable/)).toBeInTheDocument();
+    expect(screen.queryByText("Conflicted title")).not.toBeInTheDocument();
+    expect(screen.queryByText("2099")).not.toBeInTheDocument();
   });
 });

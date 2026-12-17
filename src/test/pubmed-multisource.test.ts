@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyCrossrefWorkMetadata, interleaveStudiesBySource, mapEuropePmcRecord, normalizeCrossrefSearchResponse, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizePubMedSearchResponse, searchStudies, verifiedSourceRecordUrl, verifiedStudyFieldSourceUrl, type Study } from "@/lib/pubmed";
+import { applyCrossrefWorkMetadata, interleaveStudiesBySource, mapEuropePmcRecord, normalizeCrossrefSearchResponse, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizePubMedSearchResponse, fetchPubMedStudies, normalizePubMedEditorialMetadata, searchStudies, studyIdentifierLabel, verifiedSourceRecordUrl, verifiedStudyFieldSourceUrl, type Study } from "@/lib/pubmed";
 
 function study(id: string, source: NonNullable<Study["source"]>): Study {
   return {
@@ -7,6 +7,161 @@ function study(id: string, source: NonNullable<Study["source"]>): Study {
     volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [], source,
   };
 }
+
+describe("PubMed editorial relationship direction", () => {
+  it("flags corrected or retracted republication relationships for manual version review", () => {
+    const relations = normalizePubMedEditorialMetadata([], [
+      { type: "CorrectedandRepublishedIn", relatedPmid: "301" },
+      { type: "CorrectedandRepublishedFrom", relatedPmid: "302" },
+      { type: "RetractedandRepublishedIn", relatedPmid: "303" },
+      { type: "RetractedandRepublishedFrom", relatedPmid: "304" },
+    ]);
+    expect(relations.editorialFlags).toEqual(["republished_version_requires_review"]);
+    expect(relations.editorialRelations.map((relation) => relation.relatedPmid)).toEqual([
+      "301", "302", "303", "304",
+    ]);
+  });
+
+  it("marks the linked original article, not the notice record, for directional relations", () => {
+    const originalArticle = normalizePubMedEditorialMetadata([], [
+      { type: "RetractionIn", relatedPmid: "200" },
+      { type: "ErratumIn", relatedPmid: "201" },
+      { type: "ExpressionOfConcernIn", relatedPmid: "202" },
+    ]);
+    expect(originalArticle.editorialFlags).toEqual(
+      expect.arrayContaining(["retracted", "has_correction", "has_expression_of_concern"]),
+    );
+    expect(originalArticle.editorialFlags).not.toContain("retraction_notice");
+
+    const noticeRecords = normalizePubMedEditorialMetadata([], [
+      { type: "RetractionOf", relatedPmid: "123" },
+      { type: "ErratumFor", relatedPmid: "124" },
+      { type: "ExpressionOfConcernFor", relatedPmid: "125" },
+    ]);
+    expect(noticeRecords.editorialFlags).toEqual(
+      expect.arrayContaining(["retraction_notice", "correction_notice", "expression_of_concern_notice"]),
+    );
+    expect(noticeRecords.editorialFlags).not.toContain("retracted");
+    expect(noticeRecords.editorialFlags).not.toContain("has_correction");
+    expect(noticeRecords.editorialFlags).not.toContain("has_expression_of_concern");
+    expect(noticeRecords.editorialRelations.map((relation) => relation.relatedPmid)).toEqual(["123", "124", "125"]);
+  });
+});
+
+describe("PubMed EFetch editorial metadata parsing", () => {
+  it("reads directional correction and retraction links from the returned PubmedData XML", async () => {
+    // The server runtime must not depend on the browser-only DOMParser global.
+    vi.stubGlobal("DOMParser", undefined);
+    const xml = `<?xml version="1.0"?>
+      <PubmedArticleSet>
+        <PubmedArticle>
+          <MedlineCitation><PMID Version="1">123</PMID><Article>
+            <Journal><JournalIssue><PubDate><Year>2024</Year></PubDate></JournalIssue><Title>Test Journal</Title></Journal>
+            <ArticleTitle>Original research article</ArticleTitle>
+            <AuthorList><Author><LastName>Smith</LastName><Initials>AB</Initials></Author></AuthorList>
+            <PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList>
+            <Abstract><AbstractText Label="RESULTS">Test abstract.</AbstractText></Abstract>
+          </Article></MedlineCitation>
+          <PubmedData><PublicationStatus>entrez</PublicationStatus><ArticleIdList>
+            <ArticleId IdType="pubmed">123</ArticleId>
+          </ArticleIdList><CommentsCorrectionsList>
+            <CommentsCorrections RefType="RetractionIn"><RefSource>Retraction notice.</RefSource><PMID Version="1">200</PMID></CommentsCorrections>
+            <CommentsCorrections RefType="ErratumIn"><RefSource>Correction notice.</RefSource><PMID Version="1">201</PMID></CommentsCorrections>
+          </CommentsCorrectionsList></PubmedData>
+        </PubmedArticle>
+      </PubmedArticleSet>`;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(xml, { status: 200, headers: { "Content-Type": "text/xml" } })));
+    const [study] = await fetchPubMedStudies(["123"]);
+    expect(study?.editorialStatusChecked).toBe(true);
+    expect(study?.editorialFlags).toEqual(expect.arrayContaining(["retracted", "has_correction"]));
+    expect(study?.editorialRelations).toEqual(expect.arrayContaining([
+      { type: "RetractionIn", relatedPmid: "200", sourceText: "Retraction notice." },
+      { type: "ErratumIn", relatedPmid: "201", sourceText: "Correction notice." },
+    ]));
+  });
+
+  it("preserves the complete PubMed bibliographic and abstract mapping", async () => {
+    const xml = `<?xml version="1.0"?>
+      <PubmedArticleSet>
+        <PubmedArticle>
+          <MedlineCitation><PMID Version="1">456</PMID><Article>
+            <Journal><ISSN>1234-5678</ISSN><JournalIssue><Volume>18</Volume><Issue>4</Issue><PubDate><Year>2025</Year></PubDate></JournalIssue><Title>Journal of Evidence</Title><ISOAbbreviation>J Evid</ISOAbbreviation></Journal>
+            <ArticleTitle>Evidence &amp; clinical outcomes</ArticleTitle>
+            <AuthorList><Author><LastName>Smith</LastName><Initials>AB</Initials></Author><Author><CollectiveName>Research Group</CollectiveName></Author></AuthorList>
+            <Pagination><MedlinePgn>101-109</MedlinePgn></Pagination>
+            <PublicationTypeList><PublicationType>Journal Article</PublicationType><PublicationType>Randomized Controlled Trial</PublicationType></PublicationTypeList>
+            <Abstract><AbstractText Label="BACKGROUND">First paragraph.</AbstractText><AbstractText Label="RESULTS">Second paragraph.</AbstractText></Abstract>
+          </Article></MedlineCitation>
+          <PubmedData><ArticleIdList><ArticleId IdType="pubmed">456</ArticleId><ArticleId IdType="doi">10.1000/evidence.456</ArticleId></ArticleIdList></PubmedData>
+        </PubmedArticle>
+      </PubmedArticleSet>`;
+    vi.stubGlobal("DOMParser", undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(xml, { status: 200 })));
+
+    const [study] = await fetchPubMedStudies(["456"]);
+
+    expect(study).toMatchObject({
+      pmid: "456",
+      title: "Evidence & clinical outcomes",
+      authors: ["Smith AB", "Research Group"],
+      journal: "J Evid",
+      journalFull: "Journal of Evidence",
+      year: "2025",
+      volume: "18",
+      issue: "4",
+      pages: "101-109",
+      doi: "10.1000/evidence.456",
+      pubTypes: ["Journal Article", "Randomized Controlled Trial"],
+      abstract: [
+        { label: "BACKGROUND", text: "First paragraph." },
+        { label: "RESULTS", text: "Second paragraph." },
+      ],
+    });
+  });
+
+  it("rejects a well-formed XML document with a non-PubMed root", async () => {
+    vi.stubGlobal("DOMParser", undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      "<UnexpectedRoot><PubmedArticleSet /></UnexpectedRoot>",
+      { status: 200 },
+    )));
+
+    await expect(fetchPubMedStudies(["123"])).rejects.toThrow("malformed study details");
+  });
+
+  it("rejects a PubMed article with a missing PMID or article title", async () => {
+    const xml = `<PubmedArticleSet>
+      <PubmedArticle><MedlineCitation><PMID>0</PMID><Article><ArticleTitle>Title</ArticleTitle></Article></MedlineCitation></PubmedArticle>
+    </PubmedArticleSet>`;
+    vi.stubGlobal("DOMParser", undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(xml, { status: 200 })));
+
+    await expect(fetchPubMedStudies(["123"])).rejects.toThrow("malformed study details");
+  });
+
+  it("rejects malformed XML instead of returning a partial study record", async () => {
+    vi.stubGlobal("DOMParser", undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      "<PubmedArticleSet><PubmedArticle><MedlineCitation>",
+      { status: 200 },
+    )));
+
+    await expect(fetchPubMedStudies(["123"])).rejects.toThrow("malformed study details");
+  });
+});
+describe("study identifier display labels", () => {
+  it("does not present an unresolved numeric source identifier as a verified PMID", () => {
+    const unresolved: Study = {
+      ...study("123456", "OpenAlex"),
+      identityStatus: "unresolved",
+    };
+    expect(studyIdentifierLabel(unresolved)).toBe("Unresolved source ID: 123456");
+  });
+
+  it("labels a resolved numeric PubMed identifier as PMID", () => {
+    expect(studyIdentifierLabel(study("123456", "PubMed"))).toBe("PMID 123456");
+  });
+});
 
 describe("PubMed ESearch response validation", () => {
   it("accepts a valid response and filters malformed PMID values", () => {
@@ -136,6 +291,87 @@ describe("external provider search response validation", () => {
   });
 });
 
+describe("supplementary provider query preservation", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("does not issue a broadened PubMed retry for a Boolean exclusion query", async () => {
+    const query = "diabetes NOT pregnancy[tiab]";
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = new URL(String(input));
+      if (url.hostname === "eutils.ncbi.nlm.nih.gov") {
+        return Promise.resolve(new Response(JSON.stringify({
+          esearchresult: { idlist: [], count: "0" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.hostname === "www.ebi.ac.uk") {
+        return Promise.resolve(new Response(JSON.stringify({
+          resultList: { result: [] }, hitCount: 0,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.hostname === "api.openalex.org") {
+        return Promise.resolve(new Response(JSON.stringify({
+          results: [], meta: { count: 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.hostname === "api.crossref.org") {
+        return Promise.resolve(new Response(JSON.stringify({
+          message: { items: [], "total-results": 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      throw new Error("Unexpected provider URL: " + url.toString());
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await searchStudies(query, 0, 10);
+    const pubmedSearches = fetchMock.mock.calls.filter(([input]) =>
+      new URL(String(input)).hostname === "eutils.ncbi.nlm.nih.gov"
+    );
+
+    expect(pubmedSearches).toHaveLength(1);
+    expect(new URL(String(pubmedSearches[0]?.[0])).searchParams.get("term")).toBe(query);
+    expect(result.usedTerm).toBe(query);
+    expect(result.broadened).toBe(false);
+  });
+
+  it("does not strip NOT or PubMed field tags before sending the query to other providers", async () => {
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = new URL(String(input));
+      if (url.hostname === "eutils.ncbi.nlm.nih.gov") {
+        return Promise.resolve(new Response(JSON.stringify({
+          esearchresult: { idlist: [], count: "0" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.hostname === "www.ebi.ac.uk") {
+        return Promise.resolve(new Response(JSON.stringify({
+          resultList: { result: [] }, hitCount: 0,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.hostname === "api.openalex.org") {
+        return Promise.resolve(new Response(JSON.stringify({
+          results: [], meta: { count: 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.hostname === "api.crossref.org") {
+        return Promise.resolve(new Response(JSON.stringify({
+          message: { items: [], "total-results": 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      throw new Error("Unexpected provider URL: " + url.toString());
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const query = "diabetes NOT pregnancy[tiab]";
+    await searchStudies(query, 0, 10);
+
+    const requestedUrls = fetchMock.mock.calls.map(([input]) => new URL(String(input)));
+    expect(requestedUrls.find((url) => url.hostname === "www.ebi.ac.uk")?.searchParams.get("query")).toBe(query);
+    expect(requestedUrls.find((url) => url.hostname === "api.openalex.org")?.searchParams.get("search")).toBe(query);
+    expect(requestedUrls.find((url) => url.hostname === "api.crossref.org")?.searchParams.get("query.bibliographic")).toBe(query);
+  });
+});
+
 describe("Crossref record provenance validation", () => {
   it("rejects a DOI resolver URL as proof of a Crossref source record", () => {
     expect(verifiedSourceRecordUrl({
@@ -233,6 +469,101 @@ describe("Crossref metadata enrichment provenance", () => {
       identifier: "10.1000/enrichment-check",
       recordUrl: "https://api.crossref.org/works/10.1000%2Fenrichment-check",
     });
+  });
+
+  it("rejects enrichment when the returned DOI differs, without mutating the study", () => {
+    const original = {
+      ...study("124", "PubMed"),
+      doi: "10.1000/expected-work",
+      title: "Expected publication title",
+    };
+    const before = structuredClone(original);
+
+    const enriched = applyCrossrefWorkMetadata(original, {
+      DOI: "10.1000/different-work",
+      title: "Expected publication title",
+      volume: "99",
+      "container-title": ["Unrelated Journal"],
+      published: { "date-parts": [[2025]] },
+    });
+
+    expect(enriched).toBe(false);
+    expect(original).toEqual(before);
+  });
+
+  it("rejects enrichment when the DOI matches but the returned title identifies another work", () => {
+    const original = {
+      ...study("125", "PubMed"),
+      doi: "10.1000/shared-doi",
+      title: "Original indexed publication",
+    };
+    const before = structuredClone(original);
+
+    const enriched = applyCrossrefWorkMetadata(original, {
+      DOI: "10.1000/shared-doi",
+      title: "Different publication under a conflicting DOI record",
+      volume: "7",
+      "container-title": ["Conflicting Journal"],
+    });
+
+    expect(enriched).toBe(false);
+    expect(original).toEqual(before);
+  });
+
+  it.each(["doi", "title"] as const)(
+    "rejects Crossref enrichment when the study %s is already marked as conflicted",
+    (conflictedField) => {
+      const original = {
+        ...study("127", "PubMed"),
+        doi: "10.1000/conflicted-identity",
+        title: "Candidate publication title",
+        metadataConflicts: [conflictedField],
+      };
+      const before = structuredClone(original);
+
+      const enriched = applyCrossrefWorkMetadata(original, {
+        DOI: "10.1000/conflicted-identity",
+        title: "Candidate publication title",
+        volume: "8",
+        "container-title": ["Candidate Journal"],
+        published: { "date-parts": [[2025]] },
+      });
+
+      expect(enriched).toBe(false);
+      expect(original).toEqual(before);
+    },
+  );
+
+  it("never overwrites existing bibliographic fields or treats an article number as pages", () => {
+    const original = {
+      ...study("126", "PubMed"),
+      doi: "10.1000/no-overwrite",
+      title: "Verified publication title",
+      volume: "3",
+      pages: "10-18",
+      journalFull: "Indexed Journal",
+      year: "2022",
+    };
+
+    const enriched = applyCrossrefWorkMetadata(original, {
+      DOI: "10.1000/no-overwrite",
+      title: "Verified publication title",
+      volume: "99",
+      page: "",
+      "article-number": "e12345",
+      "container-title": ["Different Journal"],
+      published: { "date-parts": [[2025]] },
+    });
+
+    expect(enriched).toBe(true);
+    expect(original).toMatchObject({
+      volume: "3",
+      pages: "10-18",
+      journalFull: "Indexed Journal",
+      year: "2022",
+    });
+    expect(original.metadataSources).toBeUndefined();
+    expect(original.fieldSources).toBeUndefined();
   });
 });
 
@@ -566,6 +897,50 @@ describe("parallel provider search orchestration", () => {
     expect(merged?.metadataConflicts).toContain("title");
     expect(merged?.title).toBe("Europe PMC version of the shared study");
   });
+
+  it("does not map a Crossref article number to the pages field in search results", async () => {
+    const doi = "10.1000/article-number-search";
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.includes("esearch.fcgi")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          esearchresult: { idlist: [], count: "0" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("ebi.ac.uk/europepmc/webservices/rest/search")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          resultList: { result: [] }, hitCount: 0,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.includes("api.openalex.org/works")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          results: [], meta: { count: 0 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.startsWith("https://api.crossref.org/works?")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          message: {
+            items: [{
+              DOI: doi,
+              title: ["A work with an article number"],
+              "article-number": "e12345",
+            }],
+            "total-results": 1,
+          },
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      throw new Error("Unexpected provider URL: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await searchStudies("article number search", 0, 10);
+    const crossrefStudy = result.studies.find((item) => item.doi === doi);
+
+    expect(crossrefStudy).toBeDefined();
+    expect(crossrefStudy?.pages).toBe("");
+    expect(crossrefStudy?.fieldSources?.pages).toBeUndefined();
+  });
+
 
 
 });
