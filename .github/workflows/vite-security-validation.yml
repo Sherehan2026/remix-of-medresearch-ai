@@ -132,6 +132,7 @@ jobs:
         run: |
           set -o pipefail
           bun run build 2>&1 | tee security-artifacts/build.log
+          git diff --exit-code -- src/routeTree.gen.ts
 
       - name: TypeScript
         id: types
