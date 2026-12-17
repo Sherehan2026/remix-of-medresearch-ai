@@ -1117,6 +1117,8 @@ export function applyCrossrefWorkMetadata(
     "article-number"?: unknown;
     "container-title"?: unknown;
     published?: { "date-parts"?: unknown };
+    "published-print"?: { "date-parts"?: unknown };
+    "published-online"?: { "date-parts"?: unknown };
   },
 ): boolean {
   // Do not use a disputed DOI or title as the identity anchor for enrichment.
@@ -1131,11 +1133,21 @@ export function applyCrossrefWorkMetadata(
     return normalized.length > 120 ? "" : normalized;
   };
   const journal = Array.isArray(work["container-title"]) ? safeField(work["container-title"][0]) : "";
-  const dateParts = (work.published as { "date-parts"?: unknown } | undefined)?.["date-parts"];
-  const rawYear = Array.isArray(dateParts) && Array.isArray(dateParts[0]) ? dateParts[0][0] : undefined;
-  const yearValue = safeField(rawYear);
-  const yearNumber = Number(yearValue);
-  const year = /^\d{4}$/.test(yearValue) && yearNumber >= 1000 && yearNumber <= 9999 ? yearValue : "";
+  const yearFromDate = (date: unknown): string => {
+    if (!date || typeof date !== "object" || !("date-parts" in date)) return "";
+    const parts = (date as { "date-parts"?: unknown })["date-parts"];
+    const raw = Array.isArray(parts) && Array.isArray(parts[0]) ? parts[0][0] : undefined;
+    return normalizeCrossrefPublicationYear(raw);
+  };
+  const crossrefYears = [
+    yearFromDate(work.published),
+    yearFromDate(work["published-print"]),
+    yearFromDate(work["published-online"]),
+  ].filter(Boolean);
+  const distinctCrossrefYears = [...new Set(crossrefYears)];
+  const year = distinctCrossrefYears[0] ?? "";
+  const yearConflict = Boolean(study.year && distinctCrossrefYears.some((candidate) => candidate !== study.year))
+    || distinctCrossrefYears.length > 1;
   const volume = safeField(work.volume);
   const issue = safeField(work.issue);
   // An article number is not a page range. Keep it out of the pages field until the Study model has a dedicated article-number field.
@@ -1147,8 +1159,12 @@ export function applyCrossrefWorkMetadata(
     identifier: requestedDoi,
     recordUrl: `${CROSSREF}/${encodeURIComponent(requestedDoi)}`,
   };
+  if (yearConflict) {
+    study.metadataConflicts = [...new Set<StudyField>([...(study.metadataConflicts ?? []), "year"])];
+    enriched = true;
+  }
   const assignCrossrefField = (field: StudyField, value: string) => {
-    if (value && !String(study[field] ?? "").trim()) {
+    if (value && !study.metadataConflicts?.includes(field) && !String(study[field] ?? "").trim()) {
       (study as unknown as Record<StudyField, unknown>)[field] = value;
       study.fieldSources = { ...(study.fieldSources ?? {}), [field]: { ...crossrefReference } };
       enriched = true;
@@ -1199,6 +1215,8 @@ async function enrichFromCrossref(studies: Study[], signal?: AbortSignal) {
         "article-number": work["article-number"],
         "container-title": work["container-title"],
         published: work.published,
+        "published-print": work["published-print"],
+        "published-online": work["published-online"],
       })) return;
       // Count a verified DOI+title match as a successful lookup even when no fields
       // needed filling; status must describe lookup availability, not mutation count.
