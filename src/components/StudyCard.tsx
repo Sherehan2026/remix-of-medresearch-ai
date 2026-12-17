@@ -115,6 +115,13 @@ export function StudyCard({ s }: { s: Study }) {
         )
       )}
       <p className="mt-1 text-sm"><span className="italic">{displayJournal}</span>{s.year && !conflictedFields.has("year") && ` · ${s.year}`}</p>
+      {s.publicationDates && <div role="note" aria-label="Provider publication dates" className="mt-2 space-y-1 text-xs text-muted-foreground">
+        <p>Publication dates by source (not interchangeable):</p>
+        {s.publicationDates.pubmed?.journalIssue && <p>PubMed journal issue date: {formatDate(s.publicationDates.pubmed.journalIssue)}</p>}
+        {(s.publicationDates.pubmed?.articleDates ?? []).map((date, index) => <p key={`pm-date-${index}`}>PubMed article date: {formatDate(date)}</p>)}
+        {(Object.entries(s.publicationDates.crossref ?? {}) as Array<[string, number[][]]>).map(([kind, dates]) => dates.map((parts, index) => <p key={`${kind}-${index}`}>Crossref {({published:"general publication date",publishedOnline:"online publication date",publishedPrint:"print publication date",issued:"issued date"} as Record<string,string>)[kind] ?? kind}: {parts.join("-")}</p>))}
+        {conflictedFields.has("year") && <p role="alert">Publication year conflict: sources disagree. No single year is asserted as authoritative.</p>}
+      </div>}
       {displayPubTypes.length ? displayPubTypes.filter((t) => t !== "Journal Article").slice(0, 3).map((t) => (
         <span key={t} className="mr-1 mt-2 inline-block rounded bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{formatPublicationTypeLabel(t)}</span>
       )) : (
