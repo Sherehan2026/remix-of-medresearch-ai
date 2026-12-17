@@ -112,20 +112,19 @@ export function toRis(studies: Study[]): string {
       lines.push(`N1  - Source record: ${risValue(reference.provider)}:${risValue(reference.identifierType)}:${risValue(reference.identifier)}`);
       lines.push(`N1  - Source record URL: ${risValue(reference.provider)}: ${risValue(verifiedUrl)}`);
     }
-    for (const [provider, dates] of Object.entries(study.publicationDates ?? {})) {
-      if (provider === "pubmed") {
-        if (dates?.journalIssue) {
-          const date = [dates.journalIssue.year, dates.journalIssue.month, dates.journalIssue.day].filter(Boolean).join(" ") || dates.journalIssue.medlineDate || "Date not supplied";
-          lines.push(`N1  - PubMed journal issue date: ${risValue(date)}`);
-        }
-        for (const date of dates?.articleDates ?? []) {
-          const value = [date.year, date.month, date.day].filter(Boolean).join(" ") || date.medlineDate || "Date not supplied";
-          lines.push(`N1  - PubMed article date: ${risValue(value)}`);
-        }
-      } else if (dates) {
-        for (const [kind, parts] of Object.entries(dates)) {
-          for (const part of parts ?? []) lines.push(`N1  - Crossref ${risValue(kind)} date: ${risValue(part.join("-"))}`);
-        }
+    const pubmedDates = study.publicationDates?.pubmed;
+    if (pubmedDates?.journalIssue) {
+      const date = [pubmedDates.journalIssue.year, pubmedDates.journalIssue.month, pubmedDates.journalIssue.day].filter(Boolean).join(" ") || pubmedDates.journalIssue.medlineDate || "Date not supplied";
+      lines.push(`N1  - PubMed journal issue date: ${risValue(date)}`);
+    }
+    for (const date of pubmedDates?.articleDates ?? []) {
+      const value = [date.year, date.month, date.day].filter(Boolean).join(" ") || date.medlineDate || "Date not supplied";
+      lines.push(`N1  - PubMed article date: ${risValue(value)}`);
+    }
+    const crossrefDates = study.publicationDates?.crossref;
+    if (crossrefDates) {
+      for (const [kind, parts] of Object.entries(crossrefDates)) {
+        for (const part of parts ?? []) lines.push(`N1  - Crossref ${risValue(kind)} date: ${risValue(part.join("-"))}`);
       }
     }
     if (hasMetadataConflict(study, "year")) {
