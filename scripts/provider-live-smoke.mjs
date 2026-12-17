@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, uniquePubMedRecordsByPmid, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, uniquePubMedRecordsByPmid, findUniqueOpenAlexDoiCandidate, classifyProviderFailure, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -58,7 +58,8 @@ async function request(name, url, parse, { captureRaw = false } = {}) {
       const retryable = timedOut || error instanceof TypeError || shouldRetryHttpStatus(error?.status, attempt, maxAttempts);
       attempts.push({
         attempt,
-        status: timedOut ? "timeout" : "failed",
+        status: classifyProviderFailure(error),
+        failureType: classifyProviderFailure(error),
         httpStatus: error?.status ?? null,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -71,6 +72,7 @@ async function request(name, url, parse, { captureRaw = false } = {}) {
   console.error("FAIL " + name + ": " + (lastError instanceof Error ? lastError.message : String(lastError)));
   const diagnostics = {
     status: "failed",
+    failureType: classifyProviderFailure(lastError),
     attempts,
     error: lastError instanceof Error ? lastError.message : String(lastError),
     httpStatus: lastError?.status ?? null,
@@ -205,7 +207,11 @@ async function verifyEuropePmc(record) {
   const result = await request("Europe PMC PMID " + record.pmid, url, raw => {
     const data = JSON.parse(raw);
     const rows = data?.resultList?.result;
-    ensure(Array.isArray(rows) && rows.length > 0, "No Europe PMC result for PubMed PMID");
+    if (!Array.isArray(rows) || rows.length === 0) {
+      const error = new Error("No Europe PMC result for PubMed PMID");
+      error.code = "provider-record-not-found";
+      throw error;
+    }
     const exact = rows.find(row => String(row.pmid ?? "") === record.pmid && normalizeDoi(row.doi) === record.doi);
     ensure(exact, "Europe PMC response did not contain the exact PMID + DOI pair");
     ensure(normalizeText(exact.title) === normalizeText(record.title), "Europe PMC title differs from PubMed");
