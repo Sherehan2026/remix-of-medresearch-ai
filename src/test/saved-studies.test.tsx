@@ -528,6 +528,18 @@ describe("Saved PubMed records", () => {
       sourceReferences: references,
       abstractSource: pubmedReference,
       fieldSources: { title: pubmedReference, doi: crossrefReference },
+      publicationDates: {
+        pubmed: {
+          journalIssue: { year: "2026", month: "Dec" },
+          articleDates: [{ year: "2026", month: "12", day: "8" }],
+        },
+        crossref: {
+          published: [[2027, 2]],
+          publishedOnline: [[2026, 12, 8]],
+          publishedPrint: [[2027, 2]],
+          issued: [[2027, 2, 1]],
+        },
+      },
     };
 
     await toggleSaved(completeStudy);
@@ -550,6 +562,9 @@ describe("Saved PubMed records", () => {
     expect(restored.sourceReferences).toEqual(references);
     expect(restored.abstractSource).toEqual(pubmedReference);
     expect(restored.fieldSources).toEqual({ title: pubmedReference, doi: crossrefReference });
+    expect(restored.publicationDates).toEqual(completeStudy.publicationDates);
+    expect(toRis([restored])).toContain("PubMed journal issue date: 2026 Dec");
+    expect(toRis([restored])).toContain("Crossref issued date: 2027-2-1");
     expect(toRis([restored])).toContain("DO  - 10.1000/roundtrip");
     expect(toBibTeX([restored])).toContain("doi = {10.1000/roundtrip}");
     expect(toRis([restored])).toContain("Source record URL: PubMed: https://pubmed.ncbi.nlm.nih.gov/123456/");
