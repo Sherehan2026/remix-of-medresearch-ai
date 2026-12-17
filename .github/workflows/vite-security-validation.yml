@@ -198,6 +198,29 @@ jobs:
             git push origin "HEAD:security/vite-cve-2026-140097-validation"
           fi
 
+      - name: Verify committed dependency state
+        id: committed_state
+        if: always()
+        run: |
+          set -euo pipefail
+          git diff --exit-code HEAD -- package.json bun.lock
+          bun install --frozen-lockfile 2>&1 | tee security-artifacts/final-committed-frozen-install.log
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const read = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
+          const vite = read('node_modules/vite/package.json');
+          const rolldownPath = 'node_modules/vite/node_modules/rolldown/package.json';
+          const rolldown = read(rolldownPath);
+          const vitest = read('node_modules/vitest/package.json');
+          const zod = read('node_modules/zod/package.json');
+          if (pkg.devDependencies.vite !== '8.3.7' || vite.version !== '8.3.7') throw new Error('Committed Vite mismatch');
+          if (rolldown.version !== '1.2.19') throw new Error('Committed Vite Rolldown mismatch: ' + rolldown.version);
+          if (vitest.version !== '4.1.12') throw new Error('Committed Vitest mismatch');
+          if (!zod.version.startsWith('4.6.')) throw new Error('Committed Zod version is not the tested v4 line');
+          console.log(JSON.stringify({vite:vite.version,rolldown:rolldown.version,vitest:vitest.version,zod:zod.version},null,2));
+          NODE
+
       - name: Enforce validation gate
         if: always()
         run: |
@@ -209,3 +232,4 @@ jobs:
           test "${{ steps.tests.outcome }}" = success
           test "${{ steps.lint.outcome }}" = success
           test "${{ steps.bundle_scan.outcome }}" = success
+          test "${{ steps.committed_state.outcome }}" = success
