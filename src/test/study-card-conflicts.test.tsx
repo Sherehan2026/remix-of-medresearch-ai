@@ -57,6 +57,23 @@ describe("StudyCard metadata conflict disclosure", () => {
     expect(screen.queryByText(new RegExp(baseStudy.doi))).not.toBeInTheDocument();
   });
 
+  it("shows distinct PubMed and Crossref publication dates and the year conflict", () => {
+    render(<StudyCard s={{
+      ...baseStudy,
+      metadataConflicts: ["year"],
+      publicationDates: {
+        pubmed: { journalIssue: { year: "2026", month: "Dec", day: "8" }, articleDates: [{ year: "2026", month: "12", day: "8" }] },
+        crossref: { published: [[2027, 2]], publishedOnline: [[2026, 12, 8]], publishedPrint: [[2027, 2]] },
+      },
+    }} />);
+    expect(screen.getByText(/PubMed journal issue date: 2026 Dec 8/)).toBeInTheDocument();
+    expect(screen.getByText(/PubMed article date: 2026 12 8/)).toBeInTheDocument();
+    expect(screen.getByText(/Crossref online publication date: 2026-12-8/)).toBeInTheDocument();
+    expect(screen.getByText(/Crossref print publication date: 2027-2/)).toBeInTheDocument();
+    expect(screen.getByText(/Publication year conflict: sources disagree/)).toBeInTheDocument();
+    expect(screen.queryByText((_, node) => node?.textContent === "Candidate Journal Full Name · 2099")).not.toBeInTheDocument();
+  });
+
   it("shows an unchecked-status warning without crashing when no editorial flags exist", () => {
     render(<StudyCard s={baseStudy} />);
     expect(screen.getByText(/Editorial status not verified against PubMed/)).toBeInTheDocument();
