@@ -51,7 +51,7 @@ jobs:
           const read = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
           const pkg = read('package.json');
           const vite = read('node_modules/vite/package.json');
-          const rolldownCandidates = ['node_modules/rolldown/package.json', 'node_modules/vite/node_modules/rolldown/package.json'];
+          const rolldownCandidates = ['node_modules/vite/node_modules/rolldown/package.json', 'node_modules/rolldown/package.json'];
           const rolldownPath = rolldownCandidates.find((p) => fs.existsSync(p));
           if (!rolldownPath) throw new Error('Resolved Rolldown package.json not found');
           const rolldown = read(rolldownPath);
@@ -67,7 +67,7 @@ jobs:
           if (pkg.devDependencies?.vite !== '8.3.7' || vite.version !== '8.3.7') throw new Error('Vite is not exactly 8.3.7');
           if (!atLeast(rolldown.version, '1.2.18')) throw new Error('Rolldown is below Vite 8.3.7 compatible security fix: ' + rolldown.version);
           if (pkg.overrides?.rolldown) throw new Error('Stale Rolldown override remains');
-          const result = { vite: vite.version, rolldown: rolldown.version, rolldownPath, nitro: nitro.version, tanstackReactStart: tanstack.version, lovableConfig: lovable.version, peerDependencies: { nitro: nitro.peerDependencies, tanstack: tanstack.peerDependencies, lovable: lovable.peerDependencies } };
+          const result = { vite: vite.version, viteRolldown: rolldown.version, viteRolldownPath: rolldownPath, rootRolldown: read('node_modules/rolldown/package.json').version, nitro: nitro.version, tanstackReactStart: tanstack.version, lovableConfig: lovable.version, peerDependencies: { nitro: nitro.peerDependencies, tanstack: tanstack.peerDependencies, lovable: lovable.peerDependencies } };
           fs.writeFileSync('security-artifacts/resolved-toolchain.json', JSON.stringify(result, null, 2));
           console.log(JSON.stringify(result, null, 2));
           NODE
