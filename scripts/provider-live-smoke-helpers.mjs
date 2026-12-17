@@ -44,7 +44,7 @@ export function extractPubMedDoi(article) {
   return match ? normalizeDoi(xmlText(match[1])) : "";
 }
 
-export function extractPubMedAuthors(article, limit = 8) {
+export function extractPubMedAuthors(article, limit = Number.MAX_SAFE_INTEGER) {
   return [...String(article).matchAll(/<Author\b[^>]*>([\s\S]*?)<\/Author>/gi)]
     .slice(0, limit)
     .map(([, block]) => [xmlTag(block, "LastName"), xmlTag(block, "ForeName")].filter(Boolean).join(" "))
@@ -60,6 +60,7 @@ export function compareBibliography(anchor, other) {
     if (normalizeAuthorList(anchor.authors) !== normalizeAuthorList(other.authors)) conflicts.push("authors");
   }
   if (anchor.year && other.year && String(anchor.year) !== String(other.year)) conflicts.push("year");
-  if (anchor.journal && other.journal && normalizeText(anchor.journal) !== normalizeText(other.journal)) conflicts.push("journal");
+  const normalizeJournal = value => normalizeText(String(value).replace(/\\s*\\((?:19|20)\\d{2}\\)\\s*$/, ""));
+  if (anchor.journal && other.journal && normalizeJournal(anchor.journal) !== normalizeJournal(other.journal)) conflicts.push("journal");
   return conflicts;
 }
