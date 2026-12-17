@@ -532,13 +532,19 @@ describe("Meta-analysis extraction account isolation", () => {
   it("recovers unsaved extraction work when switching away and back to the same account", async () => {
     render(<MetaAnalysisWorkbench studies={[study]} step="data" onStep={vi.fn()} />);
 
-    fireEvent.change(await screen.findByLabelText("Outcome name — 123456"), { target: { value: "Pain score" } });
+    const outcome = await screen.findByLabelText("Outcome name — 123456");
+    // The form is rendered before account-scoped storage hydration completes.
+    // Wait for the actual user-editable state instead of dispatching change to a
+    // disabled control (fireEvent bypasses the browser's disabled-control guard).
+    await waitFor(() => expect(outcome).toBeEnabled());
+    fireEvent.change(outcome, { target: { value: "Pain score" } });
     expect(screen.getByRole("status").textContent).toContain("unsaved extraction changes");
 
     act(() => {
       authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } });
     });
     await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue(""));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save extraction draft" })).toBeEnabled());
 
     expect(localStorage.getItem("medresearch.extraction.v1.account-a.recovery")).not.toBeNull();
 
@@ -547,7 +553,8 @@ describe("Meta-analysis extraction account isolation", () => {
     });
 
     await waitFor(() => expect(screen.getByLabelText("Outcome name — 123456")).toHaveValue("Pain score"));
-    expect(await screen.findByRole("status")).toHaveTextContent("unsaved extraction changes");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save extraction draft" })).toBeEnabled());
+    expect(screen.getByRole("status")).toHaveTextContent("unsaved extraction changes");
     expect(localStorage.getItem("medresearch.extraction.v1.account-a")).toBeNull();
   });
 
