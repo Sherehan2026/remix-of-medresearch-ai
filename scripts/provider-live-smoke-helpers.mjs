@@ -1,21 +1,21 @@
 export function normalizeText(value) {
-  return String(value ?? "").normalize("NFKC").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+  return String(value ?? "").normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
 export function normalizeDoi(value) {
   return String(value ?? "").trim().toLowerCase()
-    .replace(/^https?:\\/\\/(?:dx\\.)?doi\\.org\\//i, "")
+    .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "")
     .replace(/^doi:/i, "");
 }
 
 export function isValidPmid(value) {
-  return /^[1-9]\\d*$/.test(String(value));
+  return /^[1-9]\d*$/.test(String(value));
 }
 
 function decodeXmlCodePoint(value, radix) {
   const point = Number.parseInt(value, radix);
   if (!Number.isInteger(point) || point < 0 || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)) {
-    return "\\uFFFD";
+    return "\uFFFD";
   }
   return String.fromCodePoint(point);
 }
@@ -25,18 +25,19 @@ export function xmlText(value) {
     .replace(/<[^>]*>/g, " ")
     .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-    .replace(/&#(\\d+);/g, (_, n) => decodeXmlCodePoint(n, 10))
+    .replace(/&#(\d+);/g, (_, n) => decodeXmlCodePoint(n, 10))
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => decodeXmlCodePoint(n, 16))
-    .replace(/\\s+/g, " ").trim();
+    .replace(/\s+/g, " ").trim();
 }
 
 export function xmlTag(xml, tag) {
-  const safeTag = String(tag).replace(/[.*+?^\${}()|[\\]\\\\]/g, "\\\\$&");
-  const match = String(xml).match(new RegExp(`<${safeTag}\\\\b[^>]*>([\\\\s\\\\S]*?)<\\\\/${safeTag}>`, "i"));
+  if (!/^[A-Za-z][A-Za-z0-9]*$/.test(tag)) return "";
+  const pattern = "<" + tag + "\\b[^>]*>([\\s\\S]*?)<\\/" + tag + ">";
+  const match = String(xml).match(new RegExp(pattern, "i"));
   return match ? xmlText(match[1]) : "";
 }
 
 export function extractPubMedDoi(article) {
-  const match = String(article).match(/<ArticleId\\b(?=[^>]*\\bIdType=["']doi["'])[^>]*>([\\s\\S]*?)<\\/ArticleId>/i);
+  const match = String(article).match(/<ArticleId\b(?=[^>]*\bIdType=["']doi["'])[^>]*>([\s\S]*?)<\/ArticleId>/i);
   return match ? normalizeDoi(xmlText(match[1])) : "";
 }
