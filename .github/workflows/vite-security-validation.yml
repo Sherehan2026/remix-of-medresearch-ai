@@ -86,8 +86,7 @@ jobs:
           bun audit fix --latest --dry-run --json > security-artifacts/bun-audit-fix-latest-plan.json 2> security-artifacts/bun-audit-fix-latest-plan.stderr
           echo $? > security-artifacts/bun-audit-fix-latest-plan.exit
           for package in js-yaml semver seroval source-map-js zod brace-expansion cross-spawn esbuild launch-editor minimatch shell-quote ws @vitest/mocker; do
-            safe_name="${package//@/scope-}"
-            safe_name="${safe_name//\\//-}"
+            safe_name="$(printf "%s" "$package" | tr "/@" "--")"
             bun why "$package" > "security-artifacts/why-$safe_name.txt" 2>&1
           done
           exit 0
