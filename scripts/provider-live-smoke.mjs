@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { compareBibliography, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { compareBibliography, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -211,21 +211,36 @@ for (let index = 0; index < sampleCandidates.length; index += 1) {
     report.samples.push({ pubmed: candidate, openAlex: openAlexResult, crossref: crossProvider[0], europePmc: crossProvider[1] });
   }
 }
+const openAlexSummary = summarizeIdentityChecks(openAlexChecks.map(check => check.status));
+const europePmcChecks = report.samples.map(sample => ({
+  pmid: sample.pubmed.pmid,
+  status: sample.europePmc.status,
+  diagnostics: sample.europePmc.diagnostics,
+}));
+const europePmcSummary = summarizeIdentityChecks(europePmcChecks.map(check => check.status));
+const crossrefChecks = report.samples.map(sample => ({
+  pmid: sample.pubmed.pmid,
+  doi: sample.pubmed.doi,
+  status: sample.crossref.status,
+  metadataConflicts: sample.crossref.record?.metadataConflicts ?? [],
+}));
+const crossrefSummary = summarizeIdentityChecks(crossrefChecks.map(check => check.status));
+
 report.providers.OpenAlex = {
-  status: openAlexChecks.some(check => check.status === "identity-verified") ? "identity-verified" : "not-verified",
+  ...openAlexSummary,
   candidatesTested: openAlexChecks.length,
-  exactIdentityMatches: openAlexChecks.filter(check => check.status === "identity-verified").length,
+  exactIdentityMatches: openAlexSummary.successfulIdentityMatches,
   checks: openAlexChecks,
 };
 report.providers["Europe PMC"] = {
-  status: report.samples.some(sample => sample.europePmc.status === "identity-verified") ? "identity-verified" : "not-verified",
-  successfulIdentityMatches: report.samples.filter(sample => sample.europePmc.status === "identity-verified").length,
+  ...europePmcSummary,
   attempts: report.samples.map(sample => ({ pmid: sample.pubmed.pmid, ...sample.europePmc.diagnostics })),
+  checks: europePmcChecks,
 };
 report.providers.Crossref = {
-  status: report.samples.some(sample => sample.crossref.status === "identity-verified") ? "identity-verified" : "not-verified",
-  successfulIdentityMatches: report.samples.filter(sample => sample.crossref.status === "identity-verified").length,
-  metadataConflicts: report.samples.flatMap(sample => (sample.crossref.record?.metadataConflicts ?? []).map(field => ({ pmid: sample.pubmed.pmid, doi: sample.pubmed.doi, field }))),
+  ...crossrefSummary,
+  checks: crossrefChecks,
+  metadataConflicts: crossrefChecks.flatMap(check => check.metadataConflicts.map(field => ({ pmid: check.pmid, doi: check.doi, field }))),
 };
 report.crossProviderIdentity = {
   rule: "Provider connection is not identity verification. Identity requires exact DOI and normalized title; OpenAlex additionally requires a fetched Work detail whose ID and DOI match. Crossref bibliographic disagreements are reported as conflicts and never overwrite PubMed values.",
@@ -239,13 +254,17 @@ report.crossProviderIdentity = {
 };
 
 await writeFile("provider-identity-report.json", JSON.stringify(report, null, 2) + "\n");
-const connected = Object.values(report.providers).filter(value => value.status === "connected").length;
-const identityVerified = Object.values(report.providers).filter(value => value.status === "identity-verified").length;
-const failed = Object.values(report.providers).filter(value => ["failed", "not-verified"].includes(value.status)).length;
+const pubmedRequestChecks = [report.providers["PubMed ESearch"], report.providers["PubMed EFetch"]];
+const connected = pubmedRequestChecks.filter(check => check.status === "connected").length;
+const identityProviderSummaries = [openAlexSummary, europePmcSummary, crossrefSummary];
+const identityVerified = identityProviderSummaries.reduce((total, summary) => total + summary.successfulIdentityMatches, 0);
+const failed = pubmedRequestChecks.filter(check => check.status !== "connected").length
+  + identityProviderSummaries.reduce((total, summary) => total + summary.failedOrUnverifiedChecks, 0);
 console.log("Provider smoke summary: " + JSON.stringify({
   connectedProviderChecks: connected,
   identityVerifiedProviderChecks: identityVerified,
   failedOrUnverifiedProviderChecks: failed,
+  partialProviders: Object.entries(report.providers).filter(([, provider]) => provider.status === "partial").map(([name]) => name),
   PubMedDoiCandidates: pubmedCandidates.length,
   OpenAlexCandidatesTested: openAlexChecks.length,
   OpenAlexExactIdentityMatches: report.providers.OpenAlex.exactIdentityMatches,
