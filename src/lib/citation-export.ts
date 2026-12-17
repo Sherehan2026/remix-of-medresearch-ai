@@ -112,6 +112,25 @@ export function toRis(studies: Study[]): string {
       lines.push(`N1  - Source record: ${risValue(reference.provider)}:${risValue(reference.identifierType)}:${risValue(reference.identifier)}`);
       lines.push(`N1  - Source record URL: ${risValue(reference.provider)}: ${risValue(verifiedUrl)}`);
     }
+    for (const [provider, dates] of Object.entries(study.publicationDates ?? {})) {
+      if (provider === "pubmed") {
+        if (dates?.journalIssue) {
+          const date = [dates.journalIssue.year, dates.journalIssue.month, dates.journalIssue.day].filter(Boolean).join(" ") || dates.journalIssue.medlineDate || "Date not supplied";
+          lines.push(`N1  - PubMed journal issue date: ${risValue(date)}`);
+        }
+        for (const date of dates?.articleDates ?? []) {
+          const value = [date.year, date.month, date.day].filter(Boolean).join(" ") || date.medlineDate || "Date not supplied";
+          lines.push(`N1  - PubMed article date: ${risValue(value)}`);
+        }
+      } else if (dates) {
+        for (const [kind, parts] of Object.entries(dates)) {
+          for (const part of parts ?? []) lines.push(`N1  - Crossref ${risValue(kind)} date: ${risValue(part.join("-"))}`);
+        }
+      }
+    }
+    if (hasMetadataConflict(study, "year")) {
+      lines.push("N1  - Publication year conflict: source years disagree; no authoritative year selected.");
+    }
     if (study.identityStatus === "unresolved") lines.push("N1  - Identity unresolved; verify before citation.");
     lines.push("ER  - ");
     return lines.join("\n");
