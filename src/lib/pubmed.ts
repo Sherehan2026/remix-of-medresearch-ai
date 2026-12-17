@@ -114,6 +114,33 @@ export type StudyPublicationDates = {
   crossref?: { published?: number[][]; publishedOnline?: number[][]; publishedPrint?: number[][]; issued?: number[][] };
 };
 
+function mergePublicationDateMetadata(
+  existing: StudyPublicationDates | undefined,
+  incoming: StudyPublicationDates | undefined,
+): StudyPublicationDates {
+  const existingPubMed = existing?.pubmed;
+  const incomingPubMed = incoming?.pubmed;
+  const articleDates = [...(existingPubMed?.articleDates ?? []), ...(incomingPubMed?.articleDates ?? [])];
+  const uniqueArticleDates = [...new Map(articleDates.map((date) => [JSON.stringify(date), date])).values()];
+  const pubmed = existingPubMed || incomingPubMed ? {
+    ...((existingPubMed?.journalIssue ?? incomingPubMed?.journalIssue)
+      ? { journalIssue: existingPubMed?.journalIssue ?? incomingPubMed?.journalIssue }
+      : {}),
+    ...(uniqueArticleDates.length ? { articleDates: uniqueArticleDates } : {}),
+  } : undefined;
+
+  const crossref: NonNullable<StudyPublicationDates["crossref"]> = {};
+  for (const field of ["published", "publishedOnline", "publishedPrint", "issued"] as const) {
+    const parts = [...(existing?.crossref?.[field] ?? []), ...(incoming?.crossref?.[field] ?? [])];
+    const uniqueParts = [...new Map(parts.map((part) => [JSON.stringify(part), part])).values()];
+    if (uniqueParts.length) crossref[field] = uniqueParts;
+  }
+  return {
+    ...(pubmed ? { pubmed } : {}),
+    ...(Object.keys(crossref).length ? { crossref } : {}),
+  };
+}
+
 export type StudyField = "title" | "authors" | "journal" | "journalFull" | "year" | "volume" | "issue" | "pages" | "doi" | "pubTypes";
 
 const FIELD_SOURCE_PRIORITY: Record<SourceProvider, SourceIdentifierType[]> = {
@@ -1168,6 +1195,7 @@ export function applyCrossrefWorkMetadata(
     yearFromDate(work.published),
     yearFromDate(work["published-print"]),
     yearFromDate(work["published-online"]),
+    yearFromDate((work as { issued?: unknown }).issued),
   ].filter(Boolean);
   const distinctCrossrefYears = [...new Set(crossrefYears)];
   const year = distinctCrossrefYears[0] ?? "";
@@ -1190,7 +1218,7 @@ export function applyCrossrefWorkMetadata(
     ...(dateParts((work as { issued?: unknown }).issued).length ? { issued: dateParts((work as { issued?: unknown }).issued) } : {}),
   };
   if (Object.keys(crossrefPublicationDates).length) {
-    study.publicationDates = { ...(study.publicationDates ?? {}), crossref: crossrefPublicationDates };
+    study.publicationDates = mergePublicationDateMetadata(study.publicationDates, { crossref: crossrefPublicationDates });
   }
   const yearConflict = Boolean(study.year && distinctCrossrefYears.some((candidate) => candidate !== study.year))
     || distinctCrossrefYears.length > 1;
@@ -1571,17 +1599,7 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
       (target.editorialRelations ??= []).push(relation);
     }
   }
-  const existingPublicationDates = target.publicationDates ?? {};
-  const mergedPublicationDates: StudyPublicationDates = {
-    ...(incoming.publicationDates ?? {}),
-    ...existingPublicationDates,
-    ...(existingPublicationDates.pubmed
-      ? { pubmed: existingPublicationDates.pubmed }
-      : incoming.publicationDates?.pubmed ? { pubmed: incoming.publicationDates.pubmed } : {}),
-    ...(existingPublicationDates.crossref
-      ? { crossref: existingPublicationDates.crossref }
-      : incoming.publicationDates?.crossref ? { crossref: incoming.publicationDates.crossref } : {}),
-  };
+  const mergedPublicationDates = mergePublicationDateMetadata(target.publicationDates, incoming.publicationDates);
   if (Object.keys(mergedPublicationDates).length) target.publicationDates = mergedPublicationDates;
   else delete target.publicationDates;
   target.sourceReferences = mergeSourceReferences(target.sourceReferences, incoming.sourceReferences);
