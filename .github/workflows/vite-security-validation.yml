@@ -1,0 +1,135 @@
+name: Temporary Vite security validation
+
+on:
+  push:
+    branches:
+      - security/vite-cve-2026-140097-validation
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vite-security-validation
+  cancel-in-progress: false
+
+jobs:
+  validate-and-patch:
+    if: github.ref == 'refs/heads/security/vite-cve-2026-140097-validation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout isolated validation branch
+        uses: actions/checkout@v4
+        with:
+          ref: security/vite-cve-2026-140097-validation
+          fetch-depth: 0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install the baseline lockfile exactly
+        run: bun install --frozen-lockfile
+
+      - name: Upgrade only Vite and the required Rolldown security fix
+        run: |
+          bun add --dev --exact vite@8.3.7
+          bun pm pkg set "overrides.rolldown=1.2.17"
+          bun install
+
+      - name: Verify resolved toolchain versions
+        id: versions
+        run: |
+          set -euo pipefail
+          bunx vite --version | tee security-artifacts-vite-version.txt
+          bun pm ls --all | tee security-artifacts-dependency-tree.txt
+          bun why vite | tee security-artifacts-why-vite.txt
+          bun why rolldown | tee security-artifacts-why-rolldown.txt
+          grep -q '"vite": "8.3.7"' package.json
+          grep -q '"rolldown": "1.2.17"' package.json
+          grep -q 'vite@8.3.7' bun.lock
+          grep -q 'rolldown@1.2.17' bun.lock
+
+      - name: Audit all dependencies
+        id: audit_all
+        continue-on-error: true
+        run: |
+          mkdir -p security-artifacts
+          bun audit --json > security-artifacts/bun-audit-all.json
+
+      - name: Audit production dependencies
+        id: audit_prod
+        continue-on-error: true
+        run: |
+          bun audit --prod --json > security-artifacts/bun-audit-production.json
+
+      - name: Build production output
+        id: build
+        continue-on-error: true
+        run: bun run build
+
+      - name: TypeScript
+        id: types
+        continue-on-error: true
+        run: bunx tsc --noEmit
+
+      - name: Unit and regression tests
+        id: tests
+        continue-on-error: true
+        run: bun run test
+
+      - name: Lint
+        id: lint
+        continue-on-error: true
+        run: bun run lint
+
+      - name: Scan browser bundle for server-only markers and secrets
+        id: bundle_scan
+        continue-on-error: true
+        run: node scripts/check-client-bundle.mjs
+
+      - name: Capture production dependency and asset inventory
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p security-artifacts
+          if [ -d .output ]; then
+            find .output -type f -printf '%p %s bytes\n' | sort > security-artifacts/production-file-inventory.txt
+            find .output/public/assets -type f -print0 2>/dev/null | sort -z | xargs -0 -r sha256sum > security-artifacts/browser-asset-sha256.txt
+            tar -czf security-artifacts/browser-assets.tar.gz .output/public/assets 2>/dev/null || true
+            tar -czf security-artifacts/server-output.tar.gz .output/server 2>/dev/null || true
+          fi
+          cp package.json bun.lock security-artifacts/ 2>/dev/null || true
+          cp security-artifacts-*.txt security-artifacts/ 2>/dev/null || true
+          git status --short > security-artifacts/git-status.txt
+
+      - name: Upload security evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vite-security-validation-${{ github.sha }}
+          path: security-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Commit Bun-generated dependency update
+        if: steps.versions.outcome == 'success' && steps.build.outcome == 'success' && steps.types.outcome == 'success' && steps.tests.outcome == 'success' && steps.lint.outcome == 'success' && steps.bundle_scan.outcome == 'success'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json bun.lock
+          if git diff --cached --quiet; then
+            echo "No dependency changes to commit."
+          else
+            git commit -m "fix(security): patch Vite dev-server RCE dependency"
+            git push origin "HEAD:security/vite-cve-2026-140097-validation"
+          fi
+
+      - name: Enforce validation gate
+        if: always()
+        run: |
+          test "${{ steps.versions.outcome }}" = success
+          test "${{ steps.build.outcome }}" = success
+          test "${{ steps.types.outcome }}" = success
+          test "${{ steps.tests.outcome }}" = success
+          test "${{ steps.lint.outcome }}" = success
+          test "${{ steps.bundle_scan.outcome }}" = success
