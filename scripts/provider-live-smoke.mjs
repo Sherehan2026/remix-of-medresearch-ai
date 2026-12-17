@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, uniquePubMedRecordsByPmid, findUniqueOpenAlexDoiCandidate, classifyProviderFailure, shouldRetryProviderError, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, uniquePubMedRecordsByPmid, findUniqueOpenAlexDoiCandidate, classifyProviderFailure, providerFailureDiagnostics, shouldRetryProviderError, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -60,8 +60,7 @@ async function request(name, url, parse, { captureRaw = false } = {}) {
       const retryable = shouldRetryProviderError(error, failureStage, attempt, maxAttempts);
       attempts.push({
         attempt,
-        status: classifyProviderFailure(error),
-        failureType: classifyProviderFailure(error, failureStage),
+        ...providerFailureDiagnostics(error, failureStage),
         failureStage,
         httpStatus: error?.status ?? null,
         error: error instanceof Error ? error.message : String(error),
