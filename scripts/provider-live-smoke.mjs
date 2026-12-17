@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { compareBibliography, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -170,19 +170,6 @@ async function verifyEuropePmc(record) {
   return { status: result.result ? "identity-verified" : "failed", record: result.result, diagnostics: result.diagnostics };
 }
 
-function compareBibliography(anchor, other) {
-  const conflicts = [];
-  if (normalizeText(anchor.title) !== normalizeText(other.title)) conflicts.push("title");
-  if (anchor.authors?.length && other.authors?.length) {
-    const normalizeAuthorList = names => names.map(name => normalizeText(name).split(" ").sort().join(" ")).join("|");
-    const a = normalizeAuthorList(anchor.authors);
-    const b = normalizeAuthorList(other.authors);
-    if (a !== b) conflicts.push("authors");
-  }
-  if (anchor.year && other.year && String(anchor.year) !== String(other.year)) conflicts.push("year");
-  if (anchor.journal && other.journal && normalizeText(anchor.journal) !== normalizeText(other.journal)) conflicts.push("journal");
-  return conflicts;
-}
 
 async function verifyCrossref(record) {
   const url = "https://api.crossref.org/works/" + encodeURIComponent(record.doi);
