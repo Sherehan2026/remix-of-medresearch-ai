@@ -2,7 +2,7 @@ export function normalizeText(value) {
   const decoded = String(value ?? "")
     .replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'");
-  return decoded.normalize("NFKC").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+  return decoded.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 export function normalizeDoi(value) {
   return String(value ?? "").trim().toLowerCase()
