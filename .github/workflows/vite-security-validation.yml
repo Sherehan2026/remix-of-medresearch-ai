@@ -108,7 +108,9 @@ jobs:
           bun pm ls --all 2>&1 | tee security-artifacts/dependency-tree-after-fix.txt
           for package in @vitest/mocker brace-expansion cross-spawn esbuild js-yaml launch-editor minimatch semver seroval shell-quote source-map-js ws zod; do
             safe_name="${package//\//-}"
-            bun why "$package" > "security-artifacts/why-after-$safe_name.txt" 2>&1
+            if ! bun why "$package" > "security-artifacts/why-after-$safe_name.txt" 2>&1; then
+              printf "Package is absent from the resolved dependency graph: %s\\n" "$package" > "security-artifacts/why-after-$safe_name.txt"
+            fi
           done
 
       - name: Audit all dependencies
