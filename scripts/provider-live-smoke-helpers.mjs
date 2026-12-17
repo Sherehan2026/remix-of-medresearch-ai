@@ -35,6 +35,11 @@ export function classifyProviderFailure(error, stage = "fetch") {
   return "request-failed";
 }
 
+export function providerFailureDiagnostics(error, stage = "fetch") {
+  const failureType = classifyProviderFailure(error, stage);
+  return { status: failureType, failureType };
+}
+
 export function shouldRetryHttpStatus(status, attempt, maxAttempts) {
   return (status === 429 || status >= 500) && attempt < maxAttempts;
 }
