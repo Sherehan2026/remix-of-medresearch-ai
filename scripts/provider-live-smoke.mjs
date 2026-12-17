@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { buildOpenAlexTitleSearchUrl, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -108,7 +108,7 @@ if (searchResponse.result) {
     db: "pubmed", id: searchResponse.result.pmids.join(","), retmode: "xml", tool: "medresearch-ai",
   }).toString();
   const detailResponse = await request("PubMed EFetch", efetch, raw => {
-  const articles = [...raw.matchAll(/<PubmedArticle\b[\s\S]*?<\/PubmedArticle>/gi)].map(match => match[0]);
+  const articles = extractPubMedArticleBlocks(raw);
     const records = articles.map(article => parsePubMedArticle(article, searchResponse.result.pmids)).filter(Boolean);
     ensure(records.length > 0, "EFetch returned no requested records with a valid PMID, DOI, title and journal");
     ensure(new Set(records.map(record => record.pmid)).size === records.length, "EFetch returned duplicate PMIDs");
@@ -249,7 +249,7 @@ targetedEfetch.search = new URLSearchParams({
   db: "pubmed", id: targetedStudies.map(study => study.pmid).join(","), retmode: "xml", tool: "medresearch-ai",
 }).toString();
 const targetedResponse = await request("PubMed targeted EFetch", targetedEfetch, raw => {
-  const articles = [...raw.matchAll(/<PubmedArticle\\b[\\s\\S]*?<\\/PubmedArticle>/gi)].map(match => match[0]);
+  const articles = extractPubMedArticleBlocks(raw);
   const records = articles.map(article => parsePubMedArticle(article, targetedStudies.map(study => study.pmid))).filter(Boolean);
   ensure(records.length === targetedStudies.length, "Targeted PubMed EFetch did not return both requested PMID records with valid DOI/title/journal");
   for (const study of targetedStudies) {

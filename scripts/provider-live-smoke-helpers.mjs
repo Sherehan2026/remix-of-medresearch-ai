@@ -134,3 +134,9 @@ export function buildOpenAlexTitleSearchUrl(title) {
   url.searchParams.set("per_page", "100");
   return url;
 }
+
+/** Extract complete PubMedArticle XML elements from an EFetch response. */
+export function extractPubMedArticleBlocks(xml) {
+  return [...String(xml ?? "").matchAll(/<PubmedArticle\\b[\\s\\S]*?<\\/PubmedArticle>/gi)]
+    .map(match => match[0]);
+}

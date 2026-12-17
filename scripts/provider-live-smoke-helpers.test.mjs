@@ -1,8 +1,20 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildOpenAlexTitleSearchUrl, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
+  it("extracts every complete PubMedArticle block from targeted EFetch XML", () => {
+    const xml = '<?xml version="1.0"?><PubmedArticleSet>'
+      + '<PubmedArticle><MedlineCitation><PMID>43200610</PMID></MedlineCitation></PubmedArticle>'
+      + '<PubmedArticle><MedlineCitation><PMID>43200230</PMID></MedlineCitation></PubmedArticle>'
+      + '</PubmedArticleSet>';
+    const articles = extractPubMedArticleBlocks(xml);
+    assert.equal(articles.length, 2);
+    assert.ok(articles[0].includes("<PMID>43200610</PMID>"));
+    assert.ok(articles[1].includes("<PMID>43200230</PMID>"));
+    assert.deepEqual(extractPubMedArticleBlocks(""), []);
+  });
+
   it("marks mixed exact-match and failed provider checks as partial instead of fully verified", () => {
     assert.deepEqual(summarizeIdentityChecks(["identity-verified", "failed", "no-exact-match"]), {
       status: "partial",
