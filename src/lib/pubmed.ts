@@ -1571,15 +1571,19 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
       (target.editorialRelations ??= []).push(relation);
     }
   }
-  target.publicationDates = {
+  const existingPublicationDates = target.publicationDates ?? {};
+  const mergedPublicationDates: StudyPublicationDates = {
     ...(incoming.publicationDates ?? {}),
-    ...(target.publicationDates ?? {}),
-    ...((target.publicationDates?.pubmed || incoming.publicationDates?.pubmed)
-      ? { pubmed: target.publicationDates?.pubmed ?? incoming.publicationDates?.pubmed } : {}),
-    ...((target.publicationDates?.crossref || incoming.publicationDates?.crossref)
-      ? { crossref: target.publicationDates?.crossref ?? incoming.publicationDates?.crossref } : {}),
+    ...existingPublicationDates,
+    ...(existingPublicationDates.pubmed
+      ? { pubmed: existingPublicationDates.pubmed }
+      : incoming.publicationDates?.pubmed ? { pubmed: incoming.publicationDates.pubmed } : {}),
+    ...(existingPublicationDates.crossref
+      ? { crossref: existingPublicationDates.crossref }
+      : incoming.publicationDates?.crossref ? { crossref: incoming.publicationDates.crossref } : {}),
   };
-  if (!Object.keys(target.publicationDates).length) delete target.publicationDates;
+  if (Object.keys(mergedPublicationDates).length) target.publicationDates = mergedPublicationDates;
+  else delete target.publicationDates;
   target.sourceReferences = mergeSourceReferences(target.sourceReferences, incoming.sourceReferences);
   if (conflicts.has("doi")) {
     // A conflicted DOI must not re-enter through generic provenance or URL
