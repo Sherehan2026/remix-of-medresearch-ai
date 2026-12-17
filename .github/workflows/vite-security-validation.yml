@@ -74,6 +74,24 @@ jobs:
           grep -q 'vite@8.3.7' bun.lock
           grep -Eq 'rolldown@1\.2\.(1[8-9]|[2-9][0-9])' bun.lock
 
+      - name: Plan minimal security dependency remediation
+        id: audit_plan
+        continue-on-error: true
+        run: |
+          mkdir -p security-artifacts
+          bun --version > security-artifacts/bun-version.txt
+          set +e
+          bun audit fix --dry-run --json > security-artifacts/bun-audit-fix-plan.json 2> security-artifacts/bun-audit-fix-plan.stderr
+          echo $? > security-artifacts/bun-audit-fix-plan.exit
+          bun audit fix --latest --dry-run --json > security-artifacts/bun-audit-fix-latest-plan.json 2> security-artifacts/bun-audit-fix-latest-plan.stderr
+          echo $? > security-artifacts/bun-audit-fix-latest-plan.exit
+          for package in js-yaml semver seroval source-map-js zod brace-expansion cross-spawn esbuild launch-editor minimatch shell-quote ws @vitest/mocker; do
+            safe_name="${package//@/scope-}"
+            safe_name="${safe_name//\\//-}"
+            bun why "$package" > "security-artifacts/why-$safe_name.txt" 2>&1
+          done
+          exit 0
+
       - name: Audit all dependencies
         id: audit_all
         continue-on-error: true
