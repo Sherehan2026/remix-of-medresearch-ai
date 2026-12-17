@@ -60,7 +60,11 @@ export function compareBibliography(anchor, other) {
     if (normalizeAuthorList(anchor.authors) !== normalizeAuthorList(other.authors)) conflicts.push("authors");
   }
   if (anchor.year && other.year && String(anchor.year) !== String(other.year)) conflicts.push("year");
-  const normalizeJournal = value => normalizeText(String(value).replace(/\s*\((?:19|20)\d{2}\)\s*$/, ""));
+  const normalizeJournal = value => normalizeText(String(value)
+    // NLM appends a parenthesized city/state qualifier to some journal titles.
+    // Strip only the narrow geographic form; retain other parenthetical title text.
+    .replace(/\s*\([^(),]+,\s*(?:[A-Z]{2}|(?:[A-Z]\.){2,3})\)\s*$/, "")
+    .replace(/\s*\((?:19|20)\d{2}\)\s*$/, ""));
   if (anchor.journal && other.journal && normalizeJournal(anchor.journal) !== normalizeJournal(other.journal)) conflicts.push("journal");
   return conflicts;
 }
