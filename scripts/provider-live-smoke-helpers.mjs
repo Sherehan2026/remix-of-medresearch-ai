@@ -41,3 +41,10 @@ export function extractPubMedDoi(article) {
   const match = String(article).match(/<ArticleId\b(?=[^>]*\bIdType=["']doi["'])[^>]*>([\s\S]*?)<\/ArticleId>/i);
   return match ? normalizeDoi(xmlText(match[1])) : "";
 }
+
+export function extractPubMedAuthors(article, limit = 8) {
+  return [...String(article).matchAll(/<Author\\b[^>]*>([\\s\\S]*?)<\\/Author>/gi)]
+    .slice(0, limit)
+    .map(([, block]) => [xmlTag(block, "LastName"), xmlTag(block, "ForeName")].filter(Boolean).join(" "))
+    .filter(Boolean);
+}
