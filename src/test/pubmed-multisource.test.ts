@@ -562,8 +562,10 @@ describe("Crossref metadata enrichment provenance", () => {
       journalFull: "Indexed Journal",
       year: "2022",
     });
-    expect(original.metadataSources).toBeUndefined();
-    expect(original.fieldSources).toBeUndefined();
+    expect(original.metadataSources).toEqual(expect.arrayContaining(["PubMed", "Crossref"]));
+    expect(original.metadataConflicts).toContain("year");
+    expect(original.sourceReferences?.some((reference) => reference.provider === "Crossref")).toBe(true);
+    expect(original.fieldSources?.year).toBeUndefined();
   });
 });
 
