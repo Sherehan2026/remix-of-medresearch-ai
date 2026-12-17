@@ -1,88 +1,164 @@
-const timeoutMs = 30_000;
-const query = "malaria";
+import { writeFile } from "node:fs/promises";
 
-async function requestJson(name, url, validate) {
-  const maxAttempts = 3;
+const timeoutMs = 30_000;
+const query = "malaria[Title/Abstract] AND hasdoi";
+const maxAttempts = 3;
+const report = {
+  generatedAt: new Date().toISOString(),
+  query,
+  providers: {},
+  crossProviderIdentity: {},
+};
+
+function normalizeText(value) {
+  return String(value ?? "").normalize("NFKC").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+}
+function normalizeDoi(value) {
+  return String(value ?? "").trim().toLowerCase().replace(/^https?:\\/\\/(?:dx\\.)?doi\\.org\\//i, "").replace(/^doi:/i, "");
+}
+function xmlText(value) {
+  return value
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&#(\\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/\\s+/g, " ").trim();
+}
+function xmlTag(xml, tag) {
+  const match = xml.match(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i"));
+  return match ? xmlText(match[1]) : "";
+}
+function xmlAttribute(xml, tag, attribute) {
+  const match = xml.match(new RegExp(`<${tag}\\b[^>]*\\b${attribute}=["']([^"']+)["']`, "i"));
+  return match?.[1] ?? "";
+}
+function ensure(condition, message) {
+  if (!condition) throw new Error(message);
+}
+async function request(name, url, parse) {
   let lastError;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetch(url, {
         signal: controller.signal,
-        headers: {
-          Accept: "application/json",
-          "User-Agent": "MedResearchAI-provider-smoke/1.0",
-        },
+        headers: { Accept: "application/json, application/xml;q=0.9, */*;q=0.8", "User-Agent": "MedResearchAI-provider-identity-audit/1.0 (research-integrity validation)" },
       });
       if (!response.ok) {
         const error = new Error(`HTTP ${response.status}`);
+        error.status = response.status;
         error.retryable = response.status === 429 || response.status >= 500;
         throw error;
       }
-      const payload = await response.json();
-      const result = validate(payload);
-      if (!result.ok) throw new Error(result.reason);
-      if (attempt > 1) console.log(`RECOVERED ${name}: valid response on attempt ${attempt}/${maxAttempts}.`);
-      console.log(`PASS ${name}: ${result.count} matching records reported; response envelope valid.`);
-      return { name, count: result.count };
+      const raw = await response.text();
+      const result = parse(raw, response.headers.get("content-type") ?? "");
+      report.providers[name] = { status: "verified", httpStatus: response.status, ...result };
+      console.log(`PASS ${name}: ${JSON.stringify(report.providers[name])}`);
+      return result;
     } catch (error) {
       lastError = error;
       const retryable = error?.name === "AbortError" || error instanceof TypeError || error?.retryable === true;
       if (!retryable || attempt === maxAttempts) break;
-      console.warn(`RETRY ${name}: transient request failure on attempt ${attempt}/${maxAttempts}; retrying.`);
+      console.warn(`RETRY ${name}: attempt ${attempt}/${maxAttempts}; ${error.message}`);
     } finally {
-      clearTimeout(timeout);
+      clearTimeout(timer);
     }
-    await new Promise((resolve) => setTimeout(resolve, attempt * 1_000));
+    await new Promise(resolve => setTimeout(resolve, attempt * 1000));
   }
-  const reason = lastError instanceof Error ? lastError.message : String(lastError);
-  console.error(`FAIL ${name}: ${reason}`);
-  throw new Error(`${name}: ${reason}`);
+  const message = lastError instanceof Error ? lastError.message : String(lastError);
+  report.providers[name] = { status: "failed", error: message, httpStatus: lastError?.status ?? null };
+  console.error(`FAIL ${name}: ${message}`);
+  throw new Error(`${name}: ${message}`);
 }
 
-const params = new URLSearchParams({ db: "pubmed", term: query, retmode: "json", retmax: "1", tool: "medresearch-ai" });
-const europeParams = new URLSearchParams({ query, format: "json", pageSize: "1" });
-const openAlexParams = new URLSearchParams({ search: query, per_page: "1", select: "id,title" });
-const crossrefParams = new URLSearchParams({ "query.bibliographic": query, rows: "1", select: "DOI,title" });
+const esearch = new URL("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi");
+esearch.search = new URLSearchParams({ db: "pubmed", term: query, retmode: "json", retmax: "5", tool: "medresearch-ai" }).toString();
 
-const checks = [
-  requestJson("PubMed", `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?${params}`, (data) => {
-    const result = data?.esearchresult;
-    const count = Number(result?.count);
-    return Array.isArray(result?.idlist) && result.idlist.length > 0
-      && result.idlist.every((id) => /^[1-9]\d*$/.test(String(id)))
-      && Number.isSafeInteger(count) && count > 0
-      ? { ok: true, count }
-      : { ok: false, reason: "Invalid ESearch envelope or no matching records" };
-  }),
-  requestJson("Europe PMC", `https://www.ebi.ac.uk/europepmc/webservices/rest/search?${europeParams}`, (data) => {
-    const count = Number(data?.hitCount);
-    return Array.isArray(data?.resultList?.result) && data.resultList.result.length > 0
-      && data.resultList.result.every((record) => typeof record?.id === "string" && record.id.trim() && typeof record?.source === "string" && record.source.trim())
-      && Number.isSafeInteger(count) && count > 0
-      ? { ok: true, count }
-      : { ok: false, reason: "Invalid search envelope or no matching records" };
-  }),
-  requestJson("OpenAlex", `https://api.openalex.org/works?${openAlexParams}`, (data) => {
-    const count = Number(data?.meta?.count);
-    return Array.isArray(data?.results) && data.results.length > 0
-      && data.results.every((work) => typeof work?.id === "string" && work.id.startsWith("https://openalex.org/W") && /^[1-9]\d*$/i.test(work.id.slice("https://openalex.org/W".length)) && typeof work?.title === "string" && work.title.trim())
-      && Number.isSafeInteger(count) && count > 0
-      ? { ok: true, count }
-      : { ok: false, reason: "Invalid works envelope or no matching records" };
-  }),
-  requestJson("Crossref", `https://api.crossref.org/works?${crossrefParams}`, (data) => {
-    const count = Number(data?.message?.["total-results"]);
-    return Array.isArray(data?.message?.items) && data.message.items.length > 0
-      && data.message.items.every((work) => typeof work?.DOI === "string" && /^10\.\d{4,9}\/\S+$/i.test(work.DOI) && Array.isArray(work.title) && typeof work.title[0] === "string" && work.title[0].trim())
-      && Number.isSafeInteger(count) && count > 0
-      ? { ok: true, count }
-      : { ok: false, reason: "Invalid works envelope or no matching records" };
-  }),
-];
+let pubmedRecord;
+try {
+  const search = await request("PubMed ESearch", esearch, raw => {
+    const data = JSON.parse(raw)?.esearchresult;
+    const ids = data?.idlist;
+    ensure(Array.isArray(ids) && ids.length > 0 && ids.every(id => /^[1-9]\\d*$/.test(String(id))), "ESearch returned no valid PMID");
+    return { count: Number(data.count), pmids: ids.map(String) };
+  });
+  const efetch = new URL("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi");
+  efetch.search = new URLSearchParams({ db: "pubmed", id: search.pmids[0], retmode: "xml", tool: "medresearch-ai" }).toString();
+  const detail = await request("PubMed EFetch", efetch, raw => {
+    const article = raw.match(/<PubmedArticle\\b[\\s\\S]*?<\\/PubmedArticle>/i)?.[0];
+    ensure(article, "EFetch did not return a PubmedArticle");
+    const pmid = xmlTag(article, "PMID");
+    const title = xmlTag(article, "ArticleTitle");
+    const doiMatch = article.match(/<ArticleId\\b[^>]*IdType=["']doi["'][^>]*>([\\s\\S]*?)<\\/ArticleId>/i);
+    const doi = doiMatch ? xmlText(doiMatch[1]) : "";
+    const journal = xmlTag(article, "Title");
+    const year = xmlTag(article, "Year") || xmlTag(article, "MedlineDate").match(/\\b(?:19|20)\\d{2}\\b/)?.[0] || "";
+    const authors = [...article.matchAll(/<Author\\b[^>]*>([\\s\\S]*?)<\\/Author>/gi)].slice(0, 3).map(([, block]) => [xmlTag(block, "LastName"), xmlTag(block, "ForeName")].filter(Boolean).join(" "));
+    ensure(pmid && title && journal, "EFetch record is missing PMID, title, or journal");
+    ensure(pmid === search.pmids[0], `ESearch/EFetch PMID mismatch: ${search.pmids[0]} vs ${pmid}`);
+    ensure(/^10\\.\\d{4,9}\\/\\S+$/i.test(normalizeDoi(doi)), "The selected PubMed record has no valid DOI for cross-provider identity checks");
+    return { pmid, title, doi: normalizeDoi(doi), journal, year, authors, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` };
+  });
+  pubmedRecord = detail;
+  report.sample = { ...detail };
+} catch (error) {
+  report.providers.pubmedIdentity = { status: "failed", error: error.message };
+  console.error(`FAIL PubMed identity chain: ${error.message}`);
+}
 
-const results = await Promise.allSettled(checks);
-const failed = results.filter((result) => result.status === "rejected");
-console.log(`Provider smoke summary: ${results.length - failed.length}/${results.length} passed.`);
-if (failed.length) process.exitCode = 1;
+const identity = pubmedRecord;
+if (identity) {
+  const doiPath = encodeURIComponent(identity.doi);
+  const checks = [
+    request("Europe PMC", `https://www.ebi.ac.uk/europepmc/webservices/rest/search?${new URLSearchParams({ query: `EXT_ID:${identity.pmid}`, format: "json", pageSize: "5" })}`, raw => {
+      const data = JSON.parse(raw);
+      const rows = data?.resultList?.result;
+      ensure(Array.isArray(rows) && rows.length > 0, "No Europe PMC record found for PubMed PMID");
+      const exact = rows.find(row => String(row.pmid ?? "") === identity.pmid || normalizeDoi(row.doi) === identity.doi);
+      ensure(exact, "Europe PMC results did not contain the matching PMID or DOI");
+      ensure(normalizeText(exact.title) === normalizeText(identity.title), "Europe PMC title differs from PubMed anchor");
+      ensure(normalizeDoi(exact.doi) === identity.doi, "Europe PMC DOI differs from PubMed anchor");
+      return { id: exact.id, source: exact.source, pmid: String(exact.pmid ?? ""), doi: normalizeDoi(exact.doi), title: exact.title, identityMatch: "PMID + DOI + normalized title" };
+    }),
+    request("OpenAlex search/detail", `https://api.openalex.org/works?${new URLSearchParams({ filter: `doi:${identity.doi}`, per_page: "5" })}`, async raw => {
+      const data = JSON.parse(raw);
+      const work = data?.results?.find(item => normalizeDoi(item.doi) === identity.doi);
+      ensure(work?.id && work.title, "OpenAlex did not return an exact DOI match with a title");
+      const workId = work.id.split("/").pop();
+      const detailResponse = await fetch(`https://api.openalex.org/works/${workId}`, { headers: { Accept: "application/json", "User-Agent": "MedResearchAI-provider-identity-audit/1.0" } });
+      ensure(detailResponse.ok, `OpenAlex detail lookup returned HTTP ${detailResponse.status}`);
+      const detail = await detailResponse.json();
+      ensure(detail.id === work.id && normalizeDoi(detail.doi) === identity.doi, "OpenAlex detail identity does not match search record / DOI");
+      ensure(normalizeText(detail.title) === normalizeText(identity.title), "OpenAlex title differs from PubMed anchor");
+      return { id: detail.id, doi: normalizeDoi(detail.doi), title: detail.title, publicationYear: detail.publication_year, authorships: detail.authorships?.slice(0, 3).map(a => a.author?.display_name) ?? [], identityMatch: "DOI + work ID + normalized title" };
+    }),
+    request("Crossref DOI lookup", `https://api.crossref.org/works/${doiPath}`, raw => {
+      const item = JSON.parse(raw)?.message;
+      ensure(item?.DOI && normalizeDoi(item.DOI) === identity.doi, "Crossref returned a different DOI");
+      const title = item.title?.[0] ?? "";
+      ensure(title && normalizeText(title) === normalizeText(identity.title), "Crossref title differs from PubMed anchor");
+      return { doi: normalizeDoi(item.DOI), title, publisher: item.publisher ?? "", journal: item["container-title"]?.[0] ?? "", year: item.published?.["date-parts"]?.[0]?.[0] ?? null, authors: item.author?.slice(0, 3).map(a => [a.family, a.given].filter(Boolean).join(" ")) ?? [], identityMatch: "exact DOI + normalized title", role: "supplemental bibliographic registry; not a medical-specialty database" };
+    }),
+  ];
+  const settled = await Promise.allSettled(checks);
+  for (let i = 0; i < settled.length; i += 1) {
+    if (settled[i].status === "rejected") {
+      const name = ["Europe PMC", "OpenAlex search/detail", "Crossref DOI lookup"][i];
+      report.providers[name] = { status: "failed", error: settled[i].reason instanceof Error ? settled[i].reason.message : String(settled[i].reason) };
+      console.error(`FAIL ${name}: ${report.providers[name].error}`);
+    }
+  }
+  report.crossProviderIdentity = {
+    anchor: { pmid: identity.pmid, doi: identity.doi, title: identity.title },
+    checks: Object.fromEntries(Object.entries(report.providers).filter(([name]) => ["Europe PMC", "OpenAlex search/detail", "Crossref DOI lookup"].includes(name)).map(([name, value]) => [name, value.status === "verified" ? value.identityMatch : "not verified"])),
+    rule: "Only exact DOI plus normalized title (and PMID when supplied) is treated as a cross-provider identity match; failures are never inferred as matches."
+  };
+}
+
+await writeFile("provider-identity-report.json", JSON.stringify(report, null, 2) + "\\n");
+const failed = Object.values(report.providers).filter(value => value.status === "failed").length;
+const passed = Object.values(report.providers).filter(value => value.status === "verified").length;
+console.log(`Provider identity audit summary: ${passed} verified checks, ${failed} failed checks.`);
+if (failed || !identity) process.exitCode = 1;
