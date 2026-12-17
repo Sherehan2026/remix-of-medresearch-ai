@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { compareBibliography, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { compareBibliography, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
   it("accepts only positive numeric PMIDs", () => {
@@ -95,5 +95,26 @@ describe("provider live smoke parsing helpers", () => {
   it("normalizes titles without collapsing distinct word boundaries", () => {
     assert.equal(normalizeText("Immediate dentine-sealing"), "immediate dentine sealing");
     assert.notEqual(normalizeText("AB C"), normalizeText("A BC"));
+  });
+  it("preserves PubMed journal and article publication date fields separately", () => {
+    const xml = "<Article><Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month></PubDate></JournalIssue></Journal><ArticleDate DateType=\"Electronic\"><Year>2026</Year><Month>11</Month><Day>30</Day></ArticleDate></Article>";
+    assert.deepEqual(extractPubMedPublicationDates(xml), {
+      pubDate: { year: "2026", month: "Dec", day: "", medlineDate: "" },
+      articleDates: [{ year: "2026", month: "11", day: "30", medlineDate: "" }],
+    });
+  });
+
+  it("preserves Crossref published, print, online and issued date-parts independently", () => {
+    assert.deepEqual(extractCrossrefPublicationDates({
+      published: { "date-parts": [[2027, 1, 1]] },
+      "published-print": { "date-parts": [[2027, 2]] },
+      "published-online": { "date-parts": [[2026, 12, 15]] },
+      issued: { "date-parts": [[2027]] },
+    }), {
+      published: [[2027, 1, 1]],
+      publishedPrint: [[2027, 2]],
+      publishedOnline: [[2026, 12, 15]],
+      issued: [[2027]],
+    });
   });
 });
