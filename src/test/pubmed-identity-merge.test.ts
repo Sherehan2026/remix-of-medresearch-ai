@@ -808,6 +808,74 @@ describe("safe Crossref metadata application", () => {
     });
   });
 
+  it("treats a conflicting Crossref issued year as unresolved metadata", () => {
+    const study: Study = {
+      ...record("43198481", "10.1016/socscimed.2026.120098"),
+      title: "Intermediation by product development partnerships",
+      year: "2026",
+    };
+    expect(applyCrossrefWorkMetadata(study, {
+      DOI: "10.1016/socscimed.2026.120098",
+      title: "Intermediation by product development partnerships",
+      issued: { "date-parts": [[2027, 2]] },
+    })).toBe(true);
+    expect(study.year).toBe("2026");
+    expect(study.metadataConflicts).toContain("year");
+    expect(study.fieldSources?.year).toBeUndefined();
+    expect(study.publicationDates?.crossref?.issued).toEqual([[2027, 2]]);
+  });
+
+  it("unions provider-specific publication dates across repeated identity merges", () => {
+    const doi = "10.1016/socscimed.2026.120098";
+    const title = "Intermediation by product development partnerships";
+    const pubmed = {
+      ...record("43198481", doi),
+      title,
+      year: "2026",
+      publicationDates: {
+        pubmed: {
+          journalIssue: { year: "2026", month: "Dec" },
+          articleDates: [{ year: "2026", month: "12", day: "8" }],
+        },
+      },
+    } satisfies Study;
+    const crossrefPublished = {
+      ...record("43198481", doi, "Crossref"),
+      title,
+      publicationDates: { crossref: { published: [[2027, 2]] } },
+    } satisfies Study;
+    const crossrefOnlineAndIssued = {
+      ...record("43198481", doi, "Crossref"),
+      title,
+      publicationDates: {
+        crossref: {
+          publishedOnline: [[2026, 12, 8]],
+          publishedPrint: [[2027, 2]],
+          issued: [[2027, 2, 1]],
+        },
+      },
+    } satisfies Study;
+
+    const firstMerge = mergeStudiesByIdentity([pubmed, crossrefPublished, crossrefOnlineAndIssued]);
+    expect(firstMerge).toHaveLength(1);
+    expect(firstMerge[0]?.publicationDates).toEqual({
+      pubmed: {
+        journalIssue: { year: "2026", month: "Dec" },
+        articleDates: [{ year: "2026", month: "12", day: "8" }],
+      },
+      crossref: {
+        published: [[2027, 2]],
+        publishedOnline: [[2026, 12, 8]],
+        publishedPrint: [[2027, 2]],
+        issued: [[2027, 2, 1]],
+      },
+    });
+
+    const repeatedMerge = mergeStudiesByIdentity([...firstMerge, pubmed, crossrefPublished, crossrefOnlineAndIssued]);
+    expect(repeatedMerge).toHaveLength(1);
+    expect(repeatedMerge[0]?.publicationDates).toEqual(firstMerge[0]?.publicationDates);
+  });
+
   it("flags inconsistent online and print years within Crossref itself", () => {
     const study: Study = { ...record("123", "10.1000/ABC"), title: "A Reliable Clinical Study", year: "2024" };
     expect(applyCrossrefWorkMetadata(study, {
