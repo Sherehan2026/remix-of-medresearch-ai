@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -83,10 +83,7 @@ function parsePubMedArticle(article, requestedPmids) {
   const doi = extractPubMedDoi(article);
   const journal = xmlTag(article, "Title");
   const year = xmlTag(article, "Year") || xmlTag(article, "MedlineDate").match(/\b(?:19|20)\d{2}\b/)?.[0] || "";
-  const authors = [...article.matchAll(/<Author\b[^>]*>([\s\S]*?)<\/Author>/gi)]
-    .slice(0, 8)
-    .map(([, block]) => [xmlTag(block, "LastName"), xmlTag(block, "ForeName")].filter(Boolean).join(" "))
-    .filter(Boolean);
+  const authors = extractPubMedAuthors(article, 8);
   if (!isValidPmid(pmid) || !requestedPmids.includes(pmid) || !title || !journal || !/^10\.\d{4,9}\/\S+$/i.test(doi)) return null;
   return { pmid, doi, title, journal, year, authors, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/" };
 }
