@@ -47,6 +47,11 @@ describe("provider live smoke parsing helpers", () => {
     assert.equal(normalizeText("Étude clinique — β-cells"), "étude clinique β cells");
   });
 
+  it("preserves collective author names that are explicitly present in PubMed XML", () => {
+    const xml = "<AuthorList><Author><CollectiveName>Global Research Group</CollectiveName></Author></AuthorList>";
+    assert.deepEqual(extractPubMedAuthors(xml), ["Global Research Group"]);
+  });
+
   it("extracts the complete PubMed author list instead of truncating after eight names", () => {
     const authors = Array.from({ length: 12 }, (_, index) =>
       "<Author><LastName>Family" + index + "</LastName><ForeName>Given" + index + "</ForeName></Author>"
