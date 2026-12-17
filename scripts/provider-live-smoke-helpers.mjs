@@ -26,9 +26,10 @@ export function isValidPmid(value) {
 
 export function classifyProviderFailure(error, stage = "fetch") {
   if (error?.name === "AbortError" || Number(error?.status ?? error?.httpStatus) === 408) return "timeout";
+  if (error?.code === "provider-record-not-found") return "provider-no-result";
   const status = Number(error?.status ?? error?.httpStatus);
   if (status === 429) return "rate-limited";
-  if (status === 404) return "provider-record-not-found";
+  if (status === 404) return "http-not-found";
   if (status >= 500 && status <= 599) return "server-error";
   if (stage === "fetch" && error instanceof TypeError) return "connection-error";
   return "request-failed";
