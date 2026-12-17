@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, uniquePubMedRecordsByPmid, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -11,6 +11,7 @@ const report = {
   query,
   limits: { timeoutMs, maxAttempts, maxPubMedCandidates, maxSamplesToCrossCheck },
   providers: {},
+  rawResponses: {},
   samples: [],
   crossProviderIdentity: {},
 };
@@ -19,7 +20,7 @@ function ensure(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-async function request(name, url, parse) {
+async function request(name, url, parse, { captureRaw = false } = {}) {
   let lastError;
   const attempts = [];
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -34,12 +35,13 @@ async function request(name, url, parse) {
           "User-Agent": "MedResearchAI-provider-identity-audit/1.0 (research-integrity validation)",
         },
       });
+      const raw = await response.text();
+      if (captureRaw) report.rawResponses[name] = { url: String(url), httpStatus: response.status, contentType: response.headers.get("content-type") ?? "", body: raw };
       if (!response.ok) {
         const error = new Error("HTTP " + response.status);
         error.status = response.status;
         throw error;
       }
-      const raw = await response.text();
       let result;
       try {
         result = await parse(raw, response.headers.get("content-type") ?? "", response.status);
@@ -258,12 +260,12 @@ const targetedResponse = await request("PubMed targeted EFetch", targetedEfetch,
     ensure(normalizeDoi(matches[0].doi) === study.doi, "PubMed DOI differs from the explicitly requested DOI for PMID " + study.pmid);
   }
   return { requestedRecords: targetedStudies.length, returnedArticles: articles.length, records };
-});
+}, { captureRaw: true });
 report.providers["PubMed targeted EFetch"] = targetedResponse.diagnostics;
 const targetedRecords = targetedResponse.result?.records ?? [];
 
 const openAlexChecks = [];
-const sampleCandidates = [...pubmedCandidates.slice(0, maxPubMedCandidates), ...targetedRecords];
+const sampleCandidates = uniquePubMedRecordsByPmid([...pubmedCandidates.slice(0, maxPubMedCandidates), ...targetedRecords]);
 const crossProviderPmids = new Set([
   ...pubmedCandidates.slice(0, maxSamplesToCrossCheck).map(record => record.pmid),
   ...targetedRecords.map(record => record.pmid),
