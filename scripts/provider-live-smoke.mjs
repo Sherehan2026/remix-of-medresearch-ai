@@ -83,7 +83,7 @@ function parsePubMedArticle(article, requestedPmids) {
   const doi = extractPubMedDoi(article);
   const journal = xmlTag(article, "Title");
   const year = xmlTag(article, "Year") || xmlTag(article, "MedlineDate").match(/\b(?:19|20)\d{2}\b/)?.[0] || "";
-  const authors = extractPubMedAuthors(article, 8);
+  const authors = extractPubMedAuthors(article);
   if (!isValidPmid(pmid) || !requestedPmids.includes(pmid) || !title || !journal || !/^10\.\d{4,9}\/\S+$/i.test(doi)) return null;
   return { pmid, doi, title, journal, year, authors, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/" };
 }
