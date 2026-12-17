@@ -4,12 +4,12 @@ import { extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag } fr
 const timeoutMs = 12_000;
 const maxAttempts = 2;
 const maxPubMedCandidates = 12;
-const maxVerifiedSamples = 3;
+const maxSamplesToCrossCheck = 3;
 const query = "malaria[Title/Abstract] AND hasdoi";
 const report = {
   generatedAt: new Date().toISOString(),
   query,
-  limits: { timeoutMs, maxAttempts, maxPubMedCandidates, maxVerifiedSamples },
+  limits: { timeoutMs, maxAttempts, maxPubMedCandidates, maxSamplesToCrossCheck },
   providers: {},
   samples: [],
   crossProviderIdentity: {},
@@ -205,17 +205,14 @@ async function verifyCrossref(record) {
 }
 
 const openAlexChecks = [];
-for (const candidate of pubmedCandidates.slice(0, maxPubMedCandidates)) {
-  const result = await verifyOpenAlex(candidate);
-  openAlexChecks.push({ pmid: candidate.pmid, doi: candidate.doi, status: result.status, result });
-  if (result.status === "identity-verified") {
-    report.samples.push({
-      pubmed: candidate,
-      openAlex: result,
-      crossref: await verifyCrossref(candidate),
-      europePmc: await verifyEuropePmc(candidate),
-    });
-    if (report.samples.length >= maxVerifiedSamples) break;
+const sampleCandidates = pubmedCandidates.slice(0, maxPubMedCandidates);
+for (let index = 0; index < sampleCandidates.length; index += 1) {
+  const candidate = sampleCandidates[index];
+  const openAlexResult = await verifyOpenAlex(candidate);
+  openAlexChecks.push({ pmid: candidate.pmid, doi: candidate.doi, status: openAlexResult.status, result: openAlexResult });
+  if (index < maxSamplesToCrossCheck) {
+    const crossProvider = await Promise.all([verifyCrossref(candidate), verifyEuropePmc(candidate)]);
+    report.samples.push({ pubmed: candidate, openAlex: openAlexResult, crossref: crossProvider[0], europePmc: crossProvider[1] });
   }
 }
 report.providers.OpenAlex = {
