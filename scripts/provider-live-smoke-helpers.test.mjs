@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { uniquePubMedRecordsByPmid, buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { uniquePubMedRecordsByPmid, classifyProviderFailure, buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
   it("extracts every complete PubMedArticle block from targeted EFetch XML", () => {
@@ -73,6 +73,16 @@ describe("provider live smoke parsing helpers", () => {
       successfulIdentityMatches: 0,
       failedOrUnverifiedChecks: 1,
     });
+  });
+
+  it("classifies provider outages separately from record lookup misses", () => {
+    assert.equal(classifyProviderFailure({ status: 404 }), "provider-record-not-found");
+    assert.equal(classifyProviderFailure({ status: 429 }), "rate-limited");
+    assert.equal(classifyProviderFailure({ status: 503 }), "server-error");
+    assert.equal(classifyProviderFailure({ status: 408 }), "timeout");
+    assert.equal(classifyProviderFailure({ name: "AbortError" }), "timeout");
+    assert.equal(classifyProviderFailure(new TypeError("fetch failed")), "connection-error");
+    assert.equal(classifyProviderFailure(new Error("No exact DOI match"), "identity"), "request-failed");
   });
 
   it("retries HTTP 429 and 503 only while attempts remain", () => {
