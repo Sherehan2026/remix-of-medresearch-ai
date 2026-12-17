@@ -87,3 +87,21 @@ export function extractCrossrefPublicationDates(item) {
     issued: read(item?.issued),
   };
 }
+
+
+export function summarizeIdentityChecks(statuses) {
+  const checks = Array.isArray(statuses) ? statuses : [];
+  const successfulIdentityMatches = checks.filter(status => status === "identity-verified").length;
+  // A provider is fully verified only when every attempted record check matched.
+  // Timeouts, HTTP failures, malformed/mismatched responses and no-exact-match
+  // outcomes remain unverified even if another record from the same provider matched.
+  const failedOrUnverifiedChecks = checks.length
+    ? checks.length - successfulIdentityMatches
+    : 1;
+  const status = successfulIdentityMatches === checks.length && checks.length > 0
+    ? "identity-verified"
+    : successfulIdentityMatches > 0
+      ? "partial"
+      : "not-verified";
+  return { status, successfulIdentityMatches, failedOrUnverifiedChecks };
+}
