@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { compareBibliography, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { compareBibliography, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -82,10 +82,11 @@ function parsePubMedArticle(article, requestedPmids) {
   const title = xmlTag(article, "ArticleTitle");
   const doi = extractPubMedDoi(article);
   const journal = xmlTag(article, "Title");
+  const publicationDates = extractPubMedPublicationDates(article);
   const year = xmlTag(article, "Year") || xmlTag(article, "MedlineDate").match(/\b(?:19|20)\d{2}\b/)?.[0] || "";
   const authors = extractPubMedAuthors(article);
   if (!isValidPmid(pmid) || !requestedPmids.includes(pmid) || !title || !journal || !/^10\.\d{4,9}\/\S+$/i.test(doi)) return null;
-  return { pmid, doi, title, journal, year, authors, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/" };
+  return { pmid, doi, title, journal, year, publicationDates, authors, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/" };
 }
 
 const esearch = new URL("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi");
@@ -181,6 +182,7 @@ async function verifyCrossref(record) {
       title: item.title?.[0] ?? "",
       authors: item.author?.map(author => [author.given, author.family].filter(Boolean).join(" ")).filter(Boolean) ?? [],
       year: item.published?.["date-parts"]?.[0]?.[0] ?? item["published-print"]?.["date-parts"]?.[0]?.[0] ?? item["published-online"]?.["date-parts"]?.[0]?.[0] ?? "",
+      publicationDates: extractCrossrefPublicationDates(item),
       journal: item["container-title"]?.[0] ?? "",
     };
     ensure(other.title && normalizeText(other.title) === normalizeText(record.title),
