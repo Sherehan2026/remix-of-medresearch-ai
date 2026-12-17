@@ -64,3 +64,26 @@ export function compareBibliography(anchor, other) {
   if (anchor.journal && other.journal && normalizeJournal(anchor.journal) !== normalizeJournal(other.journal)) conflicts.push("journal");
   return conflicts;
 }
+
+export function extractPubMedPublicationDates(article) {
+  const blocks = (tag) => [...String(article).matchAll(new RegExp("<" + tag + "\\b[^>]*>([\\s\\S]*?)<\\/" + tag + ">", "gi"))]
+    .map(([, block]) => ({
+      year: xmlTag(block, "Year"),
+      month: xmlTag(block, "Month"),
+      day: xmlTag(block, "Day"),
+      medlineDate: xmlTag(block, "MedlineDate"),
+    }));
+  return { pubDate: blocks("PubDate")[0] ?? null, articleDates: blocks("ArticleDate") };
+}
+
+export function extractCrossrefPublicationDates(item) {
+  const read = (value) => Array.isArray(value?.["date-parts"])
+    ? value["date-parts"].filter(Array.isArray).map(parts => parts.slice(0, 3))
+    : [];
+  return {
+    published: read(item?.published),
+    publishedPrint: read(item?.["published-print"]),
+    publishedOnline: read(item?.["published-online"]),
+    issued: read(item?.issued),
+  };
+}
