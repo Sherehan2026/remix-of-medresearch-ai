@@ -1,7 +1,9 @@
 export function normalizeText(value) {
-  return String(value ?? "").normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const decoded = String(value ?? "")
+    .replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'");
+  return decoded.normalize("NFKC").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
 }
-
 export function normalizeDoi(value) {
   return String(value ?? "").trim().toLowerCase()
     .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "")
