@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { buildOpenAlexTitleSearchUrl, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
   it("marks mixed exact-match and failed provider checks as partial instead of fully verified", () => {
@@ -187,4 +187,14 @@ describe("provider live smoke parsing helpers", () => {
       issued: [[2027]],
     });
   });
+  it("builds a title-only exact unstemmed OpenAlex fallback query with safe URL encoding", () => {
+    const title = 'A study of "R&D" \ in clinical medicine';
+    const url = buildOpenAlexTitleSearchUrl(title);
+    assert.equal(url.origin, "https://api.openalex.org");
+    assert.equal(url.pathname, "/works");
+    assert.equal(url.searchParams.get("filter"), 'title.search.exact:"' + title.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"');
+    assert.equal(url.searchParams.get("per_page"), "100");
+    assert.equal(url.searchParams.has("search"), false);
+  });
+
 });
