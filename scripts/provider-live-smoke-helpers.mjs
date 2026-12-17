@@ -39,6 +39,13 @@ export function shouldRetryHttpStatus(status, attempt, maxAttempts) {
   return (status === 429 || status >= 500) && attempt < maxAttempts;
 }
 
+export function shouldRetryProviderError(error, stage, attempt, maxAttempts) {
+  if (attempt >= maxAttempts) return false;
+  if (error?.name === "AbortError" || Number(error?.status ?? error?.httpStatus) === 408) return true;
+  if (stage === "fetch" && error instanceof TypeError) return true;
+  return shouldRetryHttpStatus(Number(error?.status ?? error?.httpStatus), attempt, maxAttempts);
+}
+
 function decodeXmlCodePoint(value, radix) {
   const point = Number.parseInt(value, radix);
   if (!Number.isInteger(point) || point < 0 || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)) {
