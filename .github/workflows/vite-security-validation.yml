@@ -40,52 +40,87 @@ jobs:
         id: versions
         run: |
           set -euo pipefail
-          bunx vite --version | tee security-artifacts-vite-version.txt
-          bun pm ls --all | tee security-artifacts-dependency-tree.txt
-          bun why vite | tee security-artifacts-why-vite.txt
-          bun why rolldown | tee security-artifacts-why-rolldown.txt
-          grep -q '"vite": "8.3.7"' package.json
-          ! grep -q '"rolldown"' package.json
+          mkdir -p security-artifacts
+          set -o pipefail
+          bunx vite --version 2>&1 | tee security-artifacts/vite-version.log
+          bun pm ls --all 2>&1 | tee security-artifacts/dependency-tree.txt
+          bun why vite 2>&1 | tee security-artifacts/why-vite.txt
+          bun why rolldown 2>&1 | tee security-artifacts/why-rolldown.txt
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const read = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
+          const pkg = read('package.json');
+          const vite = read('node_modules/vite/package.json');
+          const rolldownCandidates = ['node_modules/rolldown/package.json', 'node_modules/vite/node_modules/rolldown/package.json'];
+          const rolldownPath = rolldownCandidates.find((p) => fs.existsSync(p));
+          if (!rolldownPath) throw new Error('Resolved Rolldown package.json not found');
+          const rolldown = read(rolldownPath);
+          const nitro = read('node_modules/nitro/package.json');
+          const tanstack = read('node_modules/@tanstack/react-start/package.json');
+          const lovable = read('node_modules/@lovable.dev/vite-tanstack-config/package.json');
+          const version = (v) => v.split('.').map(Number);
+          const atLeast = (a, b) => {
+            const x = version(a), y = version(b);
+            for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+            return true;
+          };
+          if (pkg.devDependencies?.vite !== '8.3.7' || vite.version !== '8.3.7') throw new Error('Vite is not exactly 8.3.7');
+          if (!atLeast(rolldown.version, '1.2.18')) throw new Error('Rolldown is below Vite 8.3.7 compatible security fix: ' + rolldown.version);
+          if (pkg.overrides?.rolldown) throw new Error('Stale Rolldown override remains');
+          const result = { vite: vite.version, rolldown: rolldown.version, rolldownPath, nitro: nitro.version, tanstackReactStart: tanstack.version, lovableConfig: lovable.version, peerDependencies: { nitro: nitro.peerDependencies, tanstack: tanstack.peerDependencies, lovable: lovable.peerDependencies } };
+          fs.writeFileSync('security-artifacts/resolved-toolchain.json', JSON.stringify(result, null, 2));
+          console.log(JSON.stringify(result, null, 2));
+          NODE
           grep -q 'vite@8.3.7' bun.lock
-          grep -Eq 'rolldown@1\.2\.(1[7-9]|[2-9][0-9])' bun.lock
+          grep -Eq 'rolldown@1\.2\.(1[8-9]|[2-9][0-9])' bun.lock
 
       - name: Audit all dependencies
         id: audit_all
         continue-on-error: true
         run: |
           mkdir -p security-artifacts
-          bun audit --json > security-artifacts/bun-audit-all.json
+          bun audit --json > security-artifacts/bun-audit-all.json 2> security-artifacts/bun-audit-all.stderr
 
       - name: Audit production dependencies
         id: audit_prod
         continue-on-error: true
         run: |
-          bun audit --prod --json > security-artifacts/bun-audit-production.json
+          bun audit --prod --json > security-artifacts/bun-audit-production.json 2> security-artifacts/bun-audit-production.stderr
 
       - name: Build production output
         id: build
         continue-on-error: true
-        run: bun run build
+        run: |
+          set -o pipefail
+          bun run build 2>&1 | tee security-artifacts/build.log
 
       - name: TypeScript
         id: types
         continue-on-error: true
-        run: bunx tsc --noEmit
+        run: |
+          set -o pipefail
+          bunx tsc --noEmit 2>&1 | tee security-artifacts/typescript.log
 
       - name: Unit and regression tests
         id: tests
         continue-on-error: true
-        run: bun run test
+        run: |
+          set -o pipefail
+          bun run test 2>&1 | tee security-artifacts/tests.log
 
       - name: Lint
         id: lint
         continue-on-error: true
-        run: bun run lint
+        run: |
+          set -o pipefail
+          bun run lint 2>&1 | tee security-artifacts/lint.log
 
       - name: Scan browser bundle for server-only markers and secrets
         id: bundle_scan
         continue-on-error: true
-        run: node scripts/check-client-bundle.mjs
+        run: |
+          set -o pipefail
+          node scripts/check-client-bundle.mjs 2>&1 | tee security-artifacts/client-bundle-scan.log
 
       - name: Capture production dependency and asset inventory
         if: always()
@@ -112,7 +147,7 @@ jobs:
           retention-days: 14
 
       - name: Commit Bun-generated dependency update
-        if: steps.versions.outcome == 'success' && steps.build.outcome == 'success' && steps.types.outcome == 'success' && steps.tests.outcome == 'success' && steps.lint.outcome == 'success' && steps.bundle_scan.outcome == 'success'
+        if: steps.versions.outcome == 'success' && steps.audit_all.outcome == 'success' && steps.audit_prod.outcome == 'success' && steps.build.outcome == 'success' && steps.types.outcome == 'success' && steps.tests.outcome == 'success' && steps.lint.outcome == 'success' && steps.bundle_scan.outcome == 'success'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -128,6 +163,8 @@ jobs:
         if: always()
         run: |
           test "${{ steps.versions.outcome }}" = success
+          test "${{ steps.audit_all.outcome }}" = success
+          test "${{ steps.audit_prod.outcome }}" = success
           test "${{ steps.build.outcome }}" = success
           test "${{ steps.types.outcome }}" = success
           test "${{ steps.tests.outcome }}" = success
