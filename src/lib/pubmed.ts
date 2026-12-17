@@ -100,10 +100,18 @@ export type Study = {
   abstractSource?: SourceReference;
   /** Provider record retained separately because its DOI conflicts with a verified PMID association. */
   identityStatus?: "unresolved";
+  /** Provider-specific publication dates retained independently from the selected citation year. */
+  publicationDates?: StudyPublicationDates;
   /** Bibliographic fields whose non-empty values disagree across records merged under one verified identity. */
   metadataConflicts?: StudyField[];
   /** Exact provider record responsible for each populated bibliographic field. */
   fieldSources?: Partial<Record<StudyField, SourceReference>>;
+};
+
+export type PublicationDatePart = { year: string; month?: string; day?: string; medlineDate?: string };
+export type StudyPublicationDates = {
+  pubmed?: { journalIssue?: PublicationDatePart; articleDates?: PublicationDatePart[] };
+  crossref?: { published?: number[][]; publishedOnline?: number[][]; publishedPrint?: number[][]; issued?: number[][] };
 };
 
 export type StudyField = "title" | "authors" | "journal" | "journalFull" | "year" | "volume" | "issue" | "pages" | "doi" | "pubTypes";
@@ -577,6 +585,21 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
       throw new Error("PubMed returned malformed study details.");
     }
     const pd = selectPubMedXml(art, "JournalIssue PubDate")[0];
+    const pubDatePart = (node: PubMedXmlNode | null | undefined): PublicationDatePart | undefined => {
+      if (!node) return undefined;
+      const value = {
+        year: txt(node, "Year"),
+        month: txt(node, "Month"),
+        day: txt(node, "Day"),
+        medlineDate: txt(node, "MedlineDate"),
+      };
+      return Object.values(value).some(Boolean) ? value : undefined;
+    };
+    const journalIssueDate = pubDatePart(pd);
+    const articleDates = selectPubMedXml(art, "ArticleDate").map(pubDatePart).filter((value): value is PublicationDatePart => Boolean(value));
+    const publicationDates: StudyPublicationDates | undefined = journalIssueDate || articleDates.length
+      ? { pubmed: { ...(journalIssueDate ? { journalIssue: journalIssueDate } : {}), ...(articleDates.length ? { articleDates } : {}) } }
+      : undefined;
     const year = normalizePubMedPublicationYear(txt(pd, "Year"), txt(pd, "MedlineDate"));
     const authors = selectPubMedXml(art, "AuthorList Author").map((au) => {
       const coll = txt(au, "CollectiveName");
@@ -614,6 +637,7 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
     return {
       pmid, title, authors, journal, journalFull, year, volume, issue, pages, doi,
       abstract, pubTypes, editorialStatusChecked, ...editorialMetadata,
+      ...(publicationDates ? { publicationDates } : {}),
       source: "PubMed" as const, sourceUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, metadataSources: ["PubMed"],
       sourceReferences, fieldSources,
       ...(abstractParagraphs.some((entry) => Boolean(pubMedXmlText(entry).trim()))
@@ -1146,6 +1170,27 @@ export function applyCrossrefWorkMetadata(
   ].filter(Boolean);
   const distinctCrossrefYears = [...new Set(crossrefYears)];
   const year = distinctCrossrefYears[0] ?? "";
+  const dateParts = (date: unknown): number[][] => {
+    if (!date || typeof date !== "object" || !("date-parts" in date)) return [];
+    const parts = (date as { "date-parts"?: unknown })["date-parts"];
+    if (!Array.isArray(parts)) return [];
+    return parts.filter((part): part is number[] => Array.isArray(part)
+      && part.length >= 1 && part.length <= 3
+      && part.every((value) => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 9999)
+      && part[0]! >= 1000 && part[0]! <= 9999
+      && (part[1] === undefined || (part[1] >= 1 && part[1] <= 12))
+      && (part[2] === undefined || (part[2] >= 1 && part[2] <= 31))
+    ).map((part) => [...part]);
+  };
+  const crossrefPublicationDates: NonNullable<StudyPublicationDates["crossref"]> = {
+    ...(dateParts(work.published).length ? { published: dateParts(work.published) } : {}),
+    ...(dateParts(work["published-online"]).length ? { publishedOnline: dateParts(work["published-online"]) } : {}),
+    ...(dateParts(work["published-print"]).length ? { publishedPrint: dateParts(work["published-print"]) } : {}),
+    ...(dateParts((work as { issued?: unknown }).issued).length ? { issued: dateParts((work as { issued?: unknown }).issued) } : {}),
+  };
+  if (Object.keys(crossrefPublicationDates).length) {
+    study.publicationDates = { ...(study.publicationDates ?? {}), crossref: crossrefPublicationDates };
+  }
   const yearConflict = Boolean(study.year && distinctCrossrefYears.some((candidate) => candidate !== study.year))
     || distinctCrossrefYears.length > 1;
   const volume = safeField(work.volume);
@@ -1163,6 +1208,8 @@ export function applyCrossrefWorkMetadata(
     study.metadataConflicts = [...new Set<StudyField>([...(study.metadataConflicts ?? []), "year"])];
     enriched = true;
   }
+  // Preserve the source-specific date record even when the selected year does not change.
+  if (Object.keys(crossrefPublicationDates).length) enriched = true;
   const assignCrossrefField = (field: StudyField, value: string) => {
     if (value && !study.metadataConflicts?.includes(field) && !String(study[field] ?? "").trim()) {
       (study as unknown as Record<StudyField, unknown>)[field] = value;
@@ -1522,6 +1569,15 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
       (target.editorialRelations ??= []).push(relation);
     }
   }
+  target.publicationDates = {
+    ...(incoming.publicationDates ?? {}),
+    ...(target.publicationDates ?? {}),
+    ...((target.publicationDates?.pubmed || incoming.publicationDates?.pubmed)
+      ? { pubmed: target.publicationDates?.pubmed ?? incoming.publicationDates?.pubmed } : {}),
+    ...((target.publicationDates?.crossref || incoming.publicationDates?.crossref)
+      ? { crossref: target.publicationDates?.crossref ?? incoming.publicationDates?.crossref } : {}),
+  };
+  if (!Object.keys(target.publicationDates).length) delete target.publicationDates;
   target.sourceReferences = mergeSourceReferences(target.sourceReferences, incoming.sourceReferences);
   if (conflicts.has("doi")) {
     // A conflicted DOI must not re-enter through generic provenance or URL
