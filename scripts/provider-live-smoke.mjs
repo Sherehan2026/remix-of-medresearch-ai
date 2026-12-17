@@ -91,7 +91,7 @@ try {
     ensure(article, "EFetch did not return a PubmedArticle");
     const pmid = xmlTag(article, "PMID");
     const title = xmlTag(article, "ArticleTitle");
-    const doiMatch = article.match(/<ArticleId\\b[^>]*IdType=["']doi["'][^>]*>([\\s\\S]*?)<\\/ArticleId>/i);
+    const doiMatch = article.match(/<ArticleId\b[^>]*IdType=["']doi["'][^>]*>([\s\S]*?)<\/ArticleId>/i);
     const doi = doiMatch ? xmlText(doiMatch[1]) : "";
     const journal = xmlTag(article, "Title");
     const year = xmlTag(article, "Year") || xmlTag(article, "MedlineDate").match(/\b(?:19|20)\d{2}\b/)?.[0] || "";
