@@ -132,10 +132,11 @@ if (identity) {
     }),
     request("OpenAlex search/detail", `https://api.openalex.org/works?${new URLSearchParams({ filter: `doi:${identity.doi}`, per_page: "5" })}`, async raw => {
       const data = JSON.parse(raw);
-      const work = data?.results?.find(item => normalizeDoi(item.doi) === identity.doi);
-      ensure(work?.id && work.title, "OpenAlex did not return an exact DOI match with a title");
+      const candidates = Array.isArray(data?.results) ? data.results : [];
+      const work = candidates.find(item => normalizeDoi(item.doi) === identity.doi);
+      ensure(work?.id && work.title, `OpenAlex returned no exact DOI match; HTTP=200; resultCount=${candidates.length}; candidates=${JSON.stringify(candidates.slice(0, 5).map(item => ({ id: item.id, doi: item.doi, title: item.title }))) }`);
       const workId = work.id.split("/").pop();
-      const detailResponse = await fetch(`https://api.openalex.org/works/${workId}`, { headers: { Accept: "application/json", "User-Agent": "MedResearchAI-provider-identity-audit/1.0" } });
+      const detailResponse = await fetch(`https://api.openalex.org/works/${workId}`, { headers: { Accept: "application/json", "User-Agent": "MedResearchAI-provider-identity-audit/1.0" }, signal: AbortSignal.timeout(timeoutMs) });
       ensure(detailResponse.ok, `OpenAlex detail lookup returned HTTP ${detailResponse.status}`);
       const detail = await detailResponse.json();
       ensure(detail.id === work.id && normalizeDoi(detail.doi) === identity.doi, "OpenAlex detail identity does not match search record / DOI");
