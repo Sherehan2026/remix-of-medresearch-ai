@@ -2,7 +2,9 @@ name: Live provider smoke
 
 on:
   push:
-    branches: ["integration/verified-search-fallback-with-identity-guards"]
+    branches:
+      - integration/verified-search-fallback-with-identity-guards
+      - security/vite-cve-2026-140097-validation
   pull_request:
     branches: ["main"]
     paths:
