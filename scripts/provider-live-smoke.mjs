@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, uniquePubMedRecordsByPmid, findUniqueOpenAlexDoiCandidate, classifyProviderFailure, providerFailureDiagnostics, shouldRetryProviderError, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { buildOpenAlexTitleSearchUrl, buildOpenAlexTitleAuthorSearchUrl, extractPubMedArticleBlocks, compareBibliography, uniquePubMedRecordsByPmid, findUniqueOpenAlexDoiCandidate, classifyProviderFailure, providerFailureDiagnostics, shouldRetryProviderError, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -149,10 +149,10 @@ async function verifyOpenAlex(record) {
     // Search by the PubMed title, but still require a unique exact DOI and then
     // independently verify the fetched Work ID, DOI and normalized title.
     const titleUrl = buildOpenAlexTitleSearchUrl(record.title);
-    const titleSearch = await request("OpenAlex title fallback " + record.pmid, titleUrl, raw => {
+    const titleSearch = await request("OpenAlex exact title fallback " + record.pmid, titleUrl, raw => {
       const data = JSON.parse(raw);
       const candidates = Array.isArray(data?.results) ? data.results : [];
-      ensure(data?.meta?.timed_out !== true, "OpenAlex title-scoped search timed out; result set is incomplete");
+      ensure(data?.meta?.timed_out !== true, "OpenAlex exact title search timed out; result set is incomplete");
       const exact = findUniqueOpenAlexDoiCandidate(candidates, record.doi);
       return {
         lookupMethod: "title.search.exact-filter-exact-doi-fallback",
@@ -163,18 +163,50 @@ async function verifyOpenAlex(record) {
         exact: exact ? { id: exact.id, doi: normalizeDoi(exact.doi), title: exact.title } : null,
       };
     }, { captureRaw: captureTargetedRaw });
-    if (titleSearch.result) {
-      search = {
-        ...titleSearch,
-        diagnostics: { doiFilter: doiSearch.diagnostics, titleFallback: titleSearch.diagnostics },
-        result: titleSearch.result,
-      };
-    } else {
-      return {
-        status: "failed",
-        search: { doiFilter: doiSearch.result, titleFallback: null },
-        diagnostics: { doiFilter: doiSearch.diagnostics, titleFallback: titleSearch.diagnostics },
-      };
+    if (!titleSearch.result) {
+      return { status: "failed", search: { doiFilter: doiSearch.result, titleFallback: null },
+        diagnostics: { doiFilter: doiSearch.diagnostics, titleFallback: titleSearch.diagnostics } };
+    }
+    search = { ...titleSearch,
+      diagnostics: { doiFilter: doiSearch.diagnostics, titleFallback: titleSearch.diagnostics },
+      result: titleSearch.result };
+
+    // Broader discovery is deliberately limited to the two requested studies.
+    // A title/byline candidate is never accepted without exact DOI + Work detail.
+    if (!search.result.exact && captureTargetedRaw) {
+      const broadTitleUrl = new URL("https://api.openalex.org/works");
+      broadTitleUrl.search = new URLSearchParams({
+        filter: 'title.search:"' + record.title.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"',
+        per_page: "100",
+      }).toString();
+      const broadTitle = await request("OpenAlex broad title search " + record.pmid, broadTitleUrl, raw => {
+        const data = JSON.parse(raw);
+        ensure(data?.meta?.timed_out !== true, "OpenAlex broad title search timed out; result set is incomplete");
+        const candidates = Array.isArray(data?.results) ? data.results : [];
+        return { lookupMethod: "title.search", totalMatchingResults: Number(data?.meta?.count ?? candidates.length),
+          candidates: candidates.map(item => ({ id: item.id, doi: item.doi, title: item.title,
+            authors: item.authorships?.map(entry => entry.author?.display_name).filter(Boolean) ?? [] })) };
+      }, { captureRaw: true });
+
+      const titleAuthorUrl = buildOpenAlexTitleAuthorSearchUrl(record.title, record.authors?.[0] ?? "");
+      const titleAuthor = await request("OpenAlex title and author search " + record.pmid, titleAuthorUrl, raw => {
+        const data = JSON.parse(raw);
+        ensure(data?.meta?.timed_out !== true, "OpenAlex title+author search timed out; result set is incomplete");
+        const candidates = Array.isArray(data?.results) ? data.results : [];
+        return { lookupMethod: "title.search+raw_author_name.search",
+          totalMatchingResults: Number(data?.meta?.count ?? candidates.length),
+          candidates: candidates.map(item => ({ id: item.id, doi: item.doi, title: item.title,
+            authors: item.authorships?.map(entry => entry.author?.display_name).filter(Boolean) ?? [] })) };
+      }, { captureRaw: true });
+
+      const discovered = [...(broadTitle.result?.candidates ?? []), ...(titleAuthor.result?.candidates ?? [])];
+      const uniqueById = [...new Map(discovered.filter(item => item?.id).map(item => [item.id, item])).values()];
+      const exact = findUniqueOpenAlexDoiCandidate(uniqueById, record.doi);
+      search = { result: { lookupMethod: "doi-filter.title.search.exact.title.search.title+author",
+        resultCount: uniqueById.length, totalMatchingResults: discovered.length, timedOut: false,
+        candidates: uniqueById, exact: exact ? { id: exact.id, doi: normalizeDoi(exact.doi), title: exact.title } : null },
+        diagnostics: { doiFilter: doiSearch.diagnostics, exactTitle: titleSearch.diagnostics,
+          broadTitle: broadTitle.diagnostics, titleAndAuthor: titleAuthor.diagnostics } };
     }
   }
 
