@@ -25,5 +25,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22.x
+      - name: Check provider smoke JavaScript syntax
+        run: node --check scripts/provider-live-smoke.mjs
       - name: Verify live research provider APIs
         run: node scripts/provider-live-smoke.mjs
