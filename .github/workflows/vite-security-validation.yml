@@ -175,6 +175,12 @@ jobs:
           cp package.json bun.lock security-artifacts/ 2>/dev/null || true
           cp security-artifacts-*.txt security-artifacts/ 2>/dev/null || true
           git status --short > security-artifacts/git-status.txt
+          # Preserve the exact generated route-tree diff so CI-only mutations are diagnosable.
+          git diff --no-ext-diff -- src/routeTree.gen.ts > security-artifacts/routeTree-generated.diff
+          git diff --no-ext-diff --stat -- src/routeTree.gen.ts > security-artifacts/routeTree-generated-stat.txt
+          git show HEAD:src/routeTree.gen.ts > security-artifacts/routeTree.gen.ts.committed
+          cp src/routeTree.gen.ts security-artifacts/routeTree.gen.ts.after-build
+          sha256sum security-artifacts/routeTree.gen.ts.committed security-artifacts/routeTree.gen.ts.after-build > security-artifacts/routeTree-generated-sha256.txt
 
       - name: Upload security evidence
         if: always()
