@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { uniquePubMedRecordsByPmid, classifyProviderFailure, providerFailureDiagnostics, buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, shouldRetryProviderError, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { uniquePubMedRecordsByPmid, classifyProviderFailure, providerFailureDiagnostics, buildOpenAlexTitleSearchUrl, buildOpenAlexTitleAuthorSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, shouldRetryProviderError, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
   it("extracts every complete PubMedArticle block from targeted EFetch XML", () => {
@@ -277,4 +277,13 @@ describe("provider live smoke parsing helpers", () => {
     assert.equal(url.searchParams.has("search"), false);
   });
 
+  it("builds a title-plus-published-author OpenAlex discovery filter", () => {
+    const title = 'Malaria test positivity, reported fever and socioeconomic inequalities';
+    const author = 'Chibuzor P Emmanuel';
+    const url = buildOpenAlexTitleAuthorSearchUrl(title, author);
+    assert.equal(url.origin, "https://api.openalex.org");
+    assert.equal(url.pathname, "/works");
+    assert.equal(url.searchParams.get("filter"), 'title.search:"' + title + '",raw_author_name.search:"' + author + '"');
+    assert.equal(url.searchParams.get("per_page"), "100");
+  });
 });
