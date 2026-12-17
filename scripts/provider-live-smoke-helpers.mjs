@@ -43,7 +43,7 @@ export function extractPubMedDoi(article) {
 }
 
 export function extractPubMedAuthors(article, limit = 8) {
-  return [...String(article).matchAll(/<Author\\b[^>]*>([\\s\\S]*?)<\\/Author>/gi)]
+  return [...String(article).matchAll(/<Author\b[^>]*>([\s\S]*?)<\/Author>/gi)]
     .slice(0, limit)
     .map(([, block]) => [xmlTag(block, "LastName"), xmlTag(block, "ForeName")].filter(Boolean).join(" "))
     .filter(Boolean);
