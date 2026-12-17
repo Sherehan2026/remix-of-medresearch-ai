@@ -1,4 +1,4 @@
-import { describe, expect, it } from "node:test";
+import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
@@ -18,9 +18,10 @@ describe("provider live smoke parsing helpers", () => {
       "Study in vitro & ex vivo — test");
   });
 
-  it("matches a requested XML tag boundary and does not accept a similarly prefixed tag", () => {
+  it("matches a requested XML tag boundary and rejects unsafe tag names", () => {
     assert.equal(xmlTag("<ArticleTitleExtra>Wrong</ArticleTitleExtra>", "ArticleTitle"), "");
     assert.equal(xmlTag("<ArticleTitle>Right</ArticleTitle>", "ArticleTitle"), "Right");
+    assert.equal(xmlTag("<ArticleTitle>Wrong</ArticleTitle>", "ArticleTitle>"), "");
   });
 
   it("extracts DOI regardless of attribute order and ignores non-DOI ArticleId values", () => {
