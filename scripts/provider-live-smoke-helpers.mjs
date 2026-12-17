@@ -50,3 +50,16 @@ export function extractPubMedAuthors(article, limit = 8) {
     .map(([, block]) => [xmlTag(block, "LastName"), xmlTag(block, "ForeName")].filter(Boolean).join(" "))
     .filter(Boolean);
 }
+
+export function compareBibliography(anchor, other) {
+  const conflicts = [];
+  if (anchor.doi && other.doi && normalizeDoi(anchor.doi) !== normalizeDoi(other.doi)) conflicts.push("doi");
+  if (anchor.title && other.title && normalizeText(anchor.title) !== normalizeText(other.title)) conflicts.push("title");
+  if (anchor.authors?.length && other.authors?.length) {
+    const normalizeAuthorList = names => names.map(name => normalizeText(name).split(" ").sort().join(" ")).join("|");
+    if (normalizeAuthorList(anchor.authors) !== normalizeAuthorList(other.authors)) conflicts.push("authors");
+  }
+  if (anchor.year && other.year && String(anchor.year) !== String(other.year)) conflicts.push("year");
+  if (anchor.journal && other.journal && normalizeText(anchor.journal) !== normalizeText(other.journal)) conflicts.push("journal");
+  return conflicts;
+}
