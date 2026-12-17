@@ -5,7 +5,7 @@ const timeoutMs = 12_000;
 const maxAttempts = 2;
 const maxPubMedCandidates = 12;
 const maxSamplesToCrossCheck = 3;
-const query = "malaria[Title/Abstract] AND hasdoi";
+const query = "malaria[Title/Abstract]";
 const report = {
   generatedAt: new Date().toISOString(),
   query,
@@ -41,7 +41,13 @@ async function request(name, url, parse) {
         throw error;
       }
       const raw = await response.text();
-      const result = await parse(raw, response.headers.get("content-type") ?? "", response.status);
+      let result;
+      try {
+        result = await parse(raw, response.headers.get("content-type") ?? "", response.status);
+      } catch (error) {
+        if (error && typeof error === "object" && error.status === undefined) error.status = response.status;
+        throw error;
+      }
       const success = { status: "connected", httpStatus: response.status, durationMs: Date.now() - startedAt, attempt, ...result };
       attempts.push({ attempt, status: "connected", httpStatus: response.status, durationMs: success.durationMs });
       return { result, diagnostics: { status: "connected", attempts } };
@@ -61,6 +67,7 @@ async function request(name, url, parse) {
     }
     await new Promise(resolve => setTimeout(resolve, attempt * 350));
   }
+  console.error("FAIL " + name + ": " + (lastError instanceof Error ? lastError.message : String(lastError)));
   const diagnostics = {
     status: "failed",
     attempts,
