@@ -181,3 +181,16 @@ export function extractPubMedArticleBlocks(xml) {
   return [...String(xml ?? "").matchAll(/<PubmedArticle\b[\s\S]*?<\/PubmedArticle>/gi)]
     .map(match => match[0]);
 }
+
+/** OpenAlex discovery by title phrase plus exact published first-author byline.
+ * This is diagnostic only; callers must still require unique DOI and Work detail.
+ */
+export function buildOpenAlexTitleAuthorSearchUrl(title, authorName = "") {
+  const url = new URL("https://api.openalex.org/works");
+  const escapePhrase = value => String(value ?? "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  const filters = ['title.search:"' + escapePhrase(title) + '"'];
+  if (String(authorName ?? "").trim()) filters.push('raw_author_name.search:"' + escapePhrase(authorName) + '"');
+  url.searchParams.set("filter", filters.join(","));
+  url.searchParams.set("per_page", "100");
+  return url;
+}
