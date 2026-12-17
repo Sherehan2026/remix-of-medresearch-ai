@@ -76,7 +76,8 @@ describe("provider live smoke parsing helpers", () => {
   });
 
   it("classifies provider outages separately from record lookup misses", () => {
-    assert.equal(classifyProviderFailure({ status: 404 }), "provider-record-not-found");
+    assert.equal(classifyProviderFailure({ status: 404 }), "http-not-found");
+    assert.equal(classifyProviderFailure(Object.assign(new Error("No Europe PMC result"), { code: "provider-record-not-found" })), "provider-no-result");
     assert.equal(classifyProviderFailure({ status: 429 }), "rate-limited");
     assert.equal(classifyProviderFailure({ status: 503 }), "server-error");
     assert.equal(classifyProviderFailure({ status: 408 }), "timeout");
