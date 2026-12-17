@@ -63,13 +63,14 @@ describe("StudyCard metadata conflict disclosure", () => {
       metadataConflicts: ["year"],
       publicationDates: {
         pubmed: { journalIssue: { year: "2026", month: "Dec", day: "8" }, articleDates: [{ year: "2026", month: "12", day: "8" }] },
-        crossref: { published: [[2027, 2]], publishedOnline: [[2026, 12, 8]], publishedPrint: [[2027, 2]] },
+        crossref: { published: [[2027, 2]], publishedOnline: [[2026, 12, 8]], publishedPrint: [[2027, 2]], issued: [[2027, 2, 1]] },
       },
     }} />);
     expect(screen.getByText(/PubMed journal issue date: 2026 Dec 8/)).toBeInTheDocument();
     expect(screen.getByText(/PubMed article date: 2026 12 8/)).toBeInTheDocument();
     expect(screen.getByText(/Crossref online publication date: 2026-12-8/)).toBeInTheDocument();
     expect(screen.getByText(/Crossref print publication date: 2027-2/)).toBeInTheDocument();
+    expect(screen.getByText(/Crossref issued date: 2027-2-1/)).toBeInTheDocument();
     expect(screen.getByText(/Publication year conflict: sources disagree/)).toBeInTheDocument();
     expect(screen.queryByText((_, node) => node?.textContent === "Candidate Journal Full Name · 2099")).not.toBeInTheDocument();
   });
