@@ -92,6 +92,27 @@ jobs:
           done
           exit 0
 
+      - name: Apply Bun security fixes and update blocked parent dependencies
+        id: remediate
+        run: |
+          set -uo pipefail
+          mkdir -p security-artifacts
+          set +e
+          bun audit fix --latest > security-artifacts/bun-audit-fix-apply.log 2>&1
+          fix_status=$?
+          set -e
+          echo "$fix_status" > security-artifacts/bun-audit-fix-apply.exit
+          # Update only the three parent packages blocking fixed transitive releases.
+          bun add --dev --exact vitest@4.1.12 typescript-eslint@8.76.0 drizzle-kit@1.0.0-rc.6
+          bun install
+          bun install --frozen-lockfile 2>&1 | tee security-artifacts/frozen-install-after-fix.log
+          bun pm ls --all 2>&1 | tee security-artifacts/dependency-tree-after-fix.txt
+          for package in @vitest/mocker brace-expansion cross-spawn esbuild js-yaml launch-editor minimatch semver seroval shell-quote source-map-js ws zod; do
+            safe_name="${package//@/scope-}"
+            safe_name="${safe_name//\\//-}"
+            bun why "$package" > "security-artifacts/why-after-$safe_name.txt" 2>&1
+          done
+
       - name: Audit all dependencies
         id: audit_all
         continue-on-error: true
