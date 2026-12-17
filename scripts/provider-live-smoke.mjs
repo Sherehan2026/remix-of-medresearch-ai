@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { buildOpenAlexTitleSearchUrl, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -140,16 +140,18 @@ async function verifyOpenAlex(record) {
     // A DOI-filter miss is not proof that the title is absent from OpenAlex.
     // Search by the PubMed title, but still require a unique exact DOI and then
     // independently verify the fetched Work ID, DOI and normalized title.
-    const titleUrl = new URL("https://api.openalex.org/works");
-    titleUrl.search = new URLSearchParams({ search: record.title, per_page: "25" }).toString();
+    const titleUrl = buildOpenAlexTitleSearchUrl(record.title);
     const titleSearch = await request("OpenAlex title fallback " + record.pmid, titleUrl, raw => {
       const data = JSON.parse(raw);
       const candidates = Array.isArray(data?.results) ? data.results : [];
+      ensure(data?.meta?.timed_out !== true, "OpenAlex title-scoped search timed out; result set is incomplete");
       const exact = findUniqueOpenAlexDoiCandidate(candidates, record.doi);
       return {
-        lookupMethod: "title-search-exact-doi-fallback",
+        lookupMethod: "title.search.exact-filter-exact-doi-fallback",
         resultCount: candidates.length,
-        candidates: candidates.slice(0, 25).map(item => ({ id: item.id, doi: item.doi, title: item.title })),
+        totalMatchingResults: Number(data?.meta?.count ?? candidates.length),
+        timedOut: Boolean(data?.meta?.timed_out),
+        candidates: candidates.map(item => ({ id: item.id, doi: item.doi, title: item.title })),
         exact: exact ? { id: exact.id, doi: normalizeDoi(exact.doi), title: exact.title } : null,
       };
     });
