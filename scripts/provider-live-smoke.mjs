@@ -81,7 +81,7 @@ try {
   const search = await request("PubMed ESearch", esearch, raw => {
     const data = JSON.parse(raw)?.esearchresult;
     const ids = data?.idlist;
-    ensure(Array.isArray(ids) && ids.length > 0 && ids.every(id => /^[1-9]\d*$/.test(String(id))), "ESearch returned no valid PMID");
+    ensure(Array.isArray(ids) && ids.length > 0 && ids.every(id => /^[1-9]\\d*$/.test(String(id))), `ESearch returned no valid PMID; count=${data?.count ?? "missing"}; queryTranslation=${data?.querytranslation ?? "missing"}; errors=${JSON.stringify(data?.errorlist ?? null)}`);
     return { count: Number(data.count), pmids: ids.map(String) };
   });
   const efetch = new URL("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi");
@@ -101,7 +101,7 @@ try {
     });
     const selected = candidates.find(record => record.pmid && search.pmids.includes(record.pmid) && record.title && record.journal && /^10\.\d{4,9}\/\S+$/i.test(record.doi));
     ensure(selected, "EFetch returned no record with a valid PMID, title, journal, and DOI among ESearch IDs");
-    return { ...selected, recordUrl: \`https://pubmed.ncbi.nlm.nih.gov/\${selected.pmid}/\`, efetchRecords: articles.length };
+    return { ...selected, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${selected.pmid}/`, efetchRecords: articles.length };
   });
   pubmedRecord = detail;
   report.sample = { ...detail };
@@ -159,7 +159,7 @@ if (identity) {
   };
 }
 
-await writeFile("provider-identity-report.json", JSON.stringify(report, null, 2) + "\\n");
+await writeFile("provider-identity-report.json", JSON.stringify(report, null, 2) + "\n");
 const failed = Object.values(report.providers).filter(value => value.status === "failed").length;
 const passed = Object.values(report.providers).filter(value => value.status === "verified").length;
 console.log(`Provider identity audit summary: ${passed} verified checks, ${failed} failed checks.`);
