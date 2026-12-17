@@ -117,6 +117,24 @@ describe("provider live smoke parsing helpers", () => {
     ), []);
   });
 
+  it("treats the NLM city and state journal qualifier as a location, not a title conflict", () => {
+    assert.deepEqual(compareBibliography(
+      { journal: "Vector borne and zoonotic diseases (Larchmont, N.Y.)" },
+      { journal: "Vector-Borne and Zoonotic Diseases" },
+    ), []);
+  });
+
+  it("removes only a terminal parenthesized geographic qualifier from journal names", () => {
+    assert.deepEqual(compareBibliography(
+      { journal: "Journal of Clinical Research (London, UK)" },
+      { journal: "Journal of Clinical Research" },
+    ), []);
+    assert.deepEqual(compareBibliography(
+      { journal: "Journal of Clinical Research (special issue)" },
+      { journal: "Journal of Clinical Research" },
+    ), ["journal"]);
+  });
+
   it("normalizes titles without collapsing distinct word boundaries", () => {
     assert.equal(normalizeText("Immediate dentine-sealing"), "immediate dentine sealing");
     assert.notEqual(normalizeText("AB C"), normalizeText("A BC"));
