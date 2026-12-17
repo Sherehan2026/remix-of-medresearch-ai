@@ -1,0 +1,39 @@
+import { describe, expect, it } from "node:test";
+import assert from "node:assert/strict";
+import { extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+
+describe("provider live smoke parsing helpers", () => {
+  it("accepts only positive numeric PMIDs", () => {
+    assert.equal(isValidPmid("43198728"), true);
+    for (const value of ["0", "-1", " 123", "123x", "1,2", ""]) assert.equal(isValidPmid(value), false);
+  });
+
+  it("normalizes DOI resolver and doi: prefixes without changing the DOI", () => {
+    assert.equal(normalizeDoi("https://doi.org/10.1000/ABC"), "10.1000/abc");
+    assert.equal(normalizeDoi("doi:10.1000/ABC"), "10.1000/abc");
+  });
+
+  it("extracts nested PubMed XML text and decodes named and numeric entities", () => {
+    assert.equal(xmlTag("<ArticleTitle>Study <i>in vitro</i> &amp; ex vivo &#x2014; test</ArticleTitle>", "ArticleTitle"),
+      "Study in vitro & ex vivo — test");
+  });
+
+  it("matches a requested XML tag boundary and does not accept a similarly prefixed tag", () => {
+    assert.equal(xmlTag("<ArticleTitleExtra>Wrong</ArticleTitleExtra>", "ArticleTitle"), "");
+    assert.equal(xmlTag("<ArticleTitle>Right</ArticleTitle>", "ArticleTitle"), "Right");
+  });
+
+  it("extracts DOI regardless of attribute order and ignores non-DOI ArticleId values", () => {
+    const xml = '<ArticleId IdType="pubmed">123</ArticleId><ArticleId Version="1" IdType="doi">10.1000/ABC</ArticleId>';
+    assert.equal(extractPubMedDoi(xml), "10.1000/abc");
+  });
+
+  it("does not crash on invalid numeric XML character references", () => {
+    assert.equal(xmlText("bad &#x110000; value"), "bad � value");
+  });
+
+  it("normalizes titles without collapsing distinct word boundaries", () => {
+    assert.equal(normalizeText("Immediate dentine-sealing"), "immediate dentine sealing");
+    assert.notEqual(normalizeText("AB C"), normalizeText("A BC"));
+  });
+});
