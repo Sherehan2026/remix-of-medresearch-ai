@@ -83,7 +83,7 @@ function parsePubMedArticle(article, requestedPmids) {
   const doi = extractPubMedDoi(article);
   const journal = xmlTag(article, "Title");
   const year = xmlTag(article, "Year") || xmlTag(article, "MedlineDate").match(/\b(?:19|20)\d{2}\b/)?.[0] || "";
-  const authors = [...article.matchAll(/<Author\b[\s\S]*?<\/Author>/gi)]
+  const authors = [...article.matchAll(/<Author\b[^>]*>([\s\S]*?)<\/Author>/gi)]
     .slice(0, 8)
     .map(([, block]) => [xmlTag(block, "LastName"), xmlTag(block, "ForeName")].filter(Boolean).join(" "))
     .filter(Boolean);
@@ -177,8 +177,9 @@ function compareBibliography(anchor, other) {
   const conflicts = [];
   if (normalizeText(anchor.title) !== normalizeText(other.title)) conflicts.push("title");
   if (anchor.authors?.length && other.authors?.length) {
-    const a = normalizeText(anchor.authors.join("|"));
-    const b = normalizeText(other.authors.join("|"));
+    const normalizeAuthorList = names => names.map(name => normalizeText(name).split(" ").sort().join(" ")).join("|");
+    const a = normalizeAuthorList(anchor.authors);
+    const b = normalizeAuthorList(other.authors);
     if (a !== b) conflicts.push("authors");
   }
   if (anchor.year && other.year && String(anchor.year) !== String(other.year)) conflicts.push("year");
@@ -198,7 +199,9 @@ async function verifyCrossref(record) {
       year: item.published?.["date-parts"]?.[0]?.[0] ?? item["published-print"]?.["date-parts"]?.[0]?.[0] ?? item["published-online"]?.["date-parts"]?.[0]?.[0] ?? "",
       journal: item["container-title"]?.[0] ?? "",
     };
-    ensure(other.title && normalizeText(other.title) === normalizeText(record.title), "Crossref title differs from PubMed anchor");
+    ensure(other.title && normalizeText(other.title) === normalizeText(record.title),
+      "Crossref title differs from PubMed anchor; DOI=" + other.doi + "; Crossref title=" + JSON.stringify(other.title)
+      + "; PubMed title=" + JSON.stringify(record.title) + "; potential metadata conflict=title");
     const metadataConflicts = compareBibliography(record, other);
     return {
       ...other,
