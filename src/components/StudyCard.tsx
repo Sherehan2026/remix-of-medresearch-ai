@@ -5,6 +5,11 @@ import { formatPublicationTypeLabel, studyIdentifierLabel, verifiedStudyFieldSou
 import { toggleSaved, useSaved } from "@/lib/library";
 import { Button } from "@/components/ui/button";
 
+function formatPubMedPublicationDate(date: { year: string; month?: string; day?: string; medlineDate?: string }): string {
+  const calendarDate = [date.year, date.month, date.day].filter(Boolean).join(" ");
+  return calendarDate || date.medlineDate || "Date not supplied";
+}
+
 const editorialFlagLabels: Record<PubMedEditorialFlag, string> = {
   retracted: "This publication is marked as retracted.",
   retraction_notice: "This record is a retraction notice, not the original study.",
@@ -117,8 +122,8 @@ export function StudyCard({ s }: { s: Study }) {
       <p className="mt-1 text-sm"><span className="italic">{displayJournal}</span>{s.year && !conflictedFields.has("year") && ` · ${s.year}`}</p>
       {s.publicationDates && <div role="note" aria-label="Provider publication dates" className="mt-2 space-y-1 text-xs text-muted-foreground">
         <p>Publication dates by source (not interchangeable):</p>
-        {s.publicationDates.pubmed?.journalIssue && <p>PubMed journal issue date: {formatDate(s.publicationDates.pubmed.journalIssue)}</p>}
-        {(s.publicationDates.pubmed?.articleDates ?? []).map((date, index) => <p key={`pm-date-${index}`}>PubMed article date: {formatDate(date)}</p>)}
+        {s.publicationDates.pubmed?.journalIssue && <p>PubMed journal issue date: {formatPubMedPublicationDate(s.publicationDates.pubmed.journalIssue)}</p>}
+        {(s.publicationDates.pubmed?.articleDates ?? []).map((date, index) => <p key={`pm-date-${index}`}>PubMed article date: {formatPubMedPublicationDate(date)}</p>)}
         {(Object.entries(s.publicationDates.crossref ?? {}) as Array<[string, number[][]]>).map(([kind, dates]) => dates.map((parts, index) => <p key={`${kind}-${index}`}>Crossref {({published:"general publication date",publishedOnline:"online publication date",publishedPrint:"print publication date",issued:"issued date"} as Record<string,string>)[kind] ?? kind}: {parts.join("-")}</p>))}
         {conflictedFields.has("year") && <p role="alert">Publication year conflict: sources disagree. No single year is asserted as authoritative.</p>}
       </div>}
