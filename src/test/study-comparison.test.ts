@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getComparisonAbstractAttributionLabel, getComparisonAbstractSourceUrl, getComparisonBibliographicValue, getPublishedAbstractFallback } from "@/components/StudyComparison";
+import { getComparisonAbstractAttributionLabel, getComparisonAbstractSourceUrl, getComparisonBibliographicAttribution, getComparisonBibliographicValue, getPublishedAbstractFallback } from "@/components/StudyComparison";
 import type { Study } from "@/lib/pubmed";
 
 describe("comparison bibliographic conflict guards", () => {
@@ -14,6 +14,76 @@ describe("comparison bibliographic conflict guards", () => {
     expect(getComparisonBibliographicValue(base, "doi")).toBe("10.1000/test");
   });
 });
+describe("comparison bibliographic field attribution", () => {
+  const pubmedReference = {
+    provider: "PubMed" as const,
+    identifierType: "pmid" as const,
+    identifier: "123",
+    recordUrl: "https://pubmed.ncbi.nlm.nih.gov/123/",
+  };
+  const crossrefReference = {
+    provider: "Crossref" as const,
+    identifierType: "doi" as const,
+    identifier: "10.1000/test",
+    recordUrl: "https://api.crossref.org/works/10.1000%2Ftest",
+  };
+  const attributed: Study = {
+    pmid: "123",
+    title: "Verified title",
+    authors: ["Author AB"],
+    journal: "J Test",
+    journalFull: "Journal Test",
+    year: "2024",
+    volume: "1",
+    issue: "2",
+    pages: "3-4",
+    doi: "10.1000/test",
+    abstract: [],
+    pubTypes: ["Journal Article"],
+    sourceReferences: [pubmedReference, crossrefReference],
+    fieldSources: {
+      title: pubmedReference,
+      authors: pubmedReference,
+      journal: pubmedReference,
+      journalFull: pubmedReference,
+      year: pubmedReference,
+      doi: crossrefReference,
+      pubTypes: pubmedReference,
+    },
+  };
+
+  it("returns the exact verified provider record for each displayed bibliographic field", () => {
+    expect(getComparisonBibliographicAttribution(attributed, "title")).toEqual({
+      provider: "PubMed", identifierType: "pmid", identifier: "123", url: pubmedReference.recordUrl,
+    });
+    expect(getComparisonBibliographicAttribution(attributed, "doi")).toEqual({
+      provider: "Crossref", identifierType: "doi", identifier: "10.1000/test", url: crossrefReference.recordUrl,
+    });
+  });
+
+  it("uses the full-journal field provenance when that is the displayed journal value", () => {
+    expect(getComparisonBibliographicAttribution(attributed, "journal")?.identifier).toBe("123");
+    const missingFullJournalSource = {
+      ...attributed,
+      fieldSources: { ...attributed.fieldSources, journalFull: undefined },
+    };
+    expect(getComparisonBibliographicAttribution(missingFullJournalSource, "journal")).toBeNull();
+  });
+
+  it("does not claim attribution when a field source is missing or belongs to another record", () => {
+    expect(getComparisonBibliographicAttribution({ ...attributed, fieldSources: {} }, "title")).toBeNull();
+    expect(getComparisonBibliographicAttribution({
+      ...attributed,
+      fieldSources: { ...attributed.fieldSources, title: { ...pubmedReference, identifier: "999", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/999/" } },
+    }, "title")).toBeNull();
+  });
+
+  it("withholds field attribution for conflicted or unresolved records", () => {
+    expect(getComparisonBibliographicAttribution({ ...attributed, metadataConflicts: ["title"] }, "title")).toBeNull();
+    expect(getComparisonBibliographicAttribution({ ...attributed, identityStatus: "unresolved" }, "title")).toBeNull();
+  });
+});
+
 describe("published abstract fallback labels", () => {
   it("never treats a Background paragraph as the research objective", () => {
     const abstract = [
