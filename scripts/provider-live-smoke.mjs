@@ -53,7 +53,7 @@ async function request(name, url, parse) {
         throw error;
       }
       const raw = await response.text();
-      const result = await parse(raw, response.headers.get("content-type") ?? "");
+      const result = await parse(raw, response.headers.get("content-type") ?? "", response.status);
       report.providers[name] = { status: "verified", httpStatus: response.status, ...result };
       console.log(`PASS ${name}: ${JSON.stringify(report.providers[name])}`);
       return result;
@@ -78,10 +78,16 @@ esearch.search = new URLSearchParams({ db: "pubmed", term: query, retmode: "json
 
 let pubmedRecord;
 try {
-  const search = await request("PubMed ESearch", esearch, raw => {
-    const data = JSON.parse(raw)?.esearchresult;
+  const search = await request("PubMed ESearch", esearch, (raw, _contentType, httpStatus) => {
+    const payload = JSON.parse(raw);
+    const data = payload?.esearchresult;
     const ids = data?.idlist;
-    ensure(Array.isArray(ids) && ids.length > 0 && ids.every(id => /^[1-9]\\d*$/.test(String(id))), `ESearch returned no valid PMID; count=${data?.count ?? "missing"}; queryTranslation=${data?.querytranslation ?? "missing"}; errors=${JSON.stringify(data?.errorlist ?? null)}`);
+    report.providers["PubMed ESearch response"] = {
+      status: "received", httpStatus, topLevelKeys: Object.keys(payload ?? {}),
+      count: data?.count ?? null, idlist: Array.isArray(ids) ? ids : null,
+      errorlist: data?.errorlist ?? null, querytranslation: data?.querytranslation ?? null,
+    };
+    ensure(Array.isArray(ids) && ids.length > 0 && ids.every(id => /^[1-9]\d*$/.test(String(id))), `ESearch returned no valid PMID; HTTP=${httpStatus}; count=${data?.count ?? "missing"}; idlist=${JSON.stringify(ids ?? null)}; queryTranslation=${data?.querytranslation ?? "missing"}; errors=${JSON.stringify(data?.errorlist ?? null)}`);
     return { count: Number(data.count), pmids: ids.map(String) };
   });
   const efetch = new URL("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi");
