@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, uniquePubMedRecordsByPmid, findUniqueOpenAlexDoiCandidate, classifyProviderFailure, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, uniquePubMedRecordsByPmid, findUniqueOpenAlexDoiCandidate, classifyProviderFailure, shouldRetryProviderError, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -23,7 +23,9 @@ function ensure(condition, message) {
 async function request(name, url, parse, { captureRaw = false } = {}) {
   let lastError;
   const attempts = [];
+  let failureStage = "fetch";
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    failureStage = "fetch";
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const startedAt = Date.now();
@@ -44,6 +46,7 @@ async function request(name, url, parse, { captureRaw = false } = {}) {
       }
       let result;
       try {
+        failureStage = "parse";
         result = await parse(raw, response.headers.get("content-type") ?? "", response.status);
       } catch (error) {
         if (error && typeof error === "object" && error.status === undefined) error.status = response.status;
@@ -55,11 +58,12 @@ async function request(name, url, parse, { captureRaw = false } = {}) {
     } catch (error) {
       lastError = error;
       const timedOut = error?.name === "AbortError";
-      const retryable = timedOut || error instanceof TypeError || shouldRetryHttpStatus(error?.status, attempt, maxAttempts);
+      const retryable = shouldRetryProviderError(error, failureStage, attempt, maxAttempts);
       attempts.push({
         attempt,
         status: classifyProviderFailure(error),
-        failureType: classifyProviderFailure(error),
+        failureType: classifyProviderFailure(error, failureStage),
+        failureStage,
         httpStatus: error?.status ?? null,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -72,7 +76,8 @@ async function request(name, url, parse, { captureRaw = false } = {}) {
   console.error("FAIL " + name + ": " + (lastError instanceof Error ? lastError.message : String(lastError)));
   const diagnostics = {
     status: "failed",
-    failureType: classifyProviderFailure(lastError),
+    failureType: classifyProviderFailure(lastError, failureStage),
+    failureStage,
     attempts,
     error: lastError instanceof Error ? lastError.message : String(lastError),
     httpStatus: lastError?.status ?? null,
