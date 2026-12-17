@@ -26,6 +26,25 @@ describe("citation export", () => {
     expect(ris).toContain("ER  - ");
   });
 
+  it("preserves source-specific publication dates and year conflicts in RIS notes", () => {
+    const record: Study = {
+      ...study,
+      year: "2026",
+      metadataConflicts: ["year"],
+      publicationDates: {
+        pubmed: { journalIssue: { year: "2026", month: "Dec", day: "8" }, articleDates: [{ year: "2026", month: "12", day: "8" }] },
+        crossref: { published: [[2027, 2]], publishedOnline: [[2026, 12, 8]], publishedPrint: [[2027, 2]] },
+      },
+    };
+    const ris = toRis([record]);
+    expect(ris).toContain("PubMed journal issue date: 2026 Dec 8");
+    expect(ris).toContain("PubMed article date: 2026 12 8");
+    expect(ris).toContain("Crossref publishedOnline date: 2026-12-8");
+    expect(ris).toContain("Crossref publishedPrint date: 2027-2");
+    expect(ris).toContain("Publication year conflict: source years disagree; no authoritative year selected.");
+    expect(ris).not.toContain("PY  - 2026");
+  });
+
   it("maps only explicit recognized publication types to RIS and BibTeX item types", () => {
     const cases: Array<{ type: string[]; ris: string; bib: string }> = [
       { type: ["journal-article"], ris: "JOUR", bib: "@article{" },
