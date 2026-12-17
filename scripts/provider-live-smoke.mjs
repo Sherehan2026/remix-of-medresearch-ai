@@ -3,7 +3,7 @@ import { extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, xmlTag } fr
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
-const maxPubMedCandidates = 12;
+const maxPubMedCandidates = 6;
 const maxSamplesToCrossCheck = 3;
 const query = "malaria[Title/Abstract]";
 const report = {
