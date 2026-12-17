@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { uniquePubMedRecordsByPmid, classifyProviderFailure, buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { uniquePubMedRecordsByPmid, classifyProviderFailure, buildOpenAlexTitleSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, shouldRetryProviderError, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
   it("extracts every complete PubMedArticle block from targeted EFetch XML", () => {
@@ -84,6 +84,20 @@ describe("provider live smoke parsing helpers", () => {
     assert.equal(classifyProviderFailure({ name: "AbortError" }), "timeout");
     assert.equal(classifyProviderFailure(new TypeError("fetch failed")), "connection-error");
     assert.equal(classifyProviderFailure(new Error("No exact DOI match"), "identity"), "request-failed");
+  });
+
+  it("does not misclassify or retry parser TypeErrors as network failures", () => {
+    const parseError = new TypeError("malformed provider payload");
+    assert.equal(classifyProviderFailure(parseError, "parse"), "request-failed");
+    assert.equal(classifyProviderFailure(parseError, "fetch"), "connection-error");
+    assert.equal(shouldRetryProviderError(parseError, "parse", 1, 2), false);
+    assert.equal(shouldRetryProviderError(new TypeError("fetch failed"), "fetch", 1, 2), true);
+  });
+
+  it("retries timeout and server failures only while attempts remain", () => {
+    assert.equal(shouldRetryProviderError({ name: "AbortError" }, "fetch", 1, 2), true);
+    assert.equal(shouldRetryProviderError({ status: 503 }, "fetch", 1, 2), true);
+    assert.equal(shouldRetryProviderError({ status: 503 }, "fetch", 2, 2), false);
   });
 
   it("retries HTTP 429 and 503 only while attempts remain", () => {
