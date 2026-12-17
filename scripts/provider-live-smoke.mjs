@@ -125,6 +125,7 @@ if (searchResponse.result) {
 async function verifyOpenAlex(record) {
   const url = new URL("https://api.openalex.org/works");
   url.search = new URLSearchParams({ filter: "doi:" + record.doi, per_page: "5" }).toString();
+  const captureTargetedRaw = record.pmid === "43200610" || record.pmid === "43200230";
   const doiSearch = await request("OpenAlex DOI search " + record.doi, url, raw => {
     const data = JSON.parse(raw);
     const candidates = Array.isArray(data?.results) ? data.results : [];
@@ -135,7 +136,7 @@ async function verifyOpenAlex(record) {
       candidates: candidates.slice(0, 5).map(item => ({ id: item.id, doi: item.doi, title: item.title })),
       exact: exact ? { id: exact.id, doi: normalizeDoi(exact.doi), title: exact.title } : null,
     };
-  });
+  }, { captureRaw: captureTargetedRaw });
 
   let search = doiSearch;
   if (doiSearch.result && !doiSearch.result.exact) {
@@ -156,7 +157,7 @@ async function verifyOpenAlex(record) {
         candidates: candidates.map(item => ({ id: item.id, doi: item.doi, title: item.title })),
         exact: exact ? { id: exact.id, doi: normalizeDoi(exact.doi), title: exact.title } : null,
       };
-    });
+    }, { captureRaw: captureTargetedRaw });
     if (titleSearch.result) {
       search = {
         ...titleSearch,
@@ -192,7 +193,7 @@ async function verifyOpenAlex(record) {
       journal: item.primary_location?.source?.display_name ?? "",
       identityMatch: "exact DOI + work ID + normalized title",
     };
-  });
+  }, { captureRaw: captureTargetedRaw });
   return detail.result
     ? { status: "identity-verified", search: search.result, detail: detail.result, diagnostics: { search: search.diagnostics, detail: detail.diagnostics } }
     : { status: "failed", search: search.result, diagnostics: { search: search.diagnostics, detail: detail.diagnostics } };
@@ -209,7 +210,7 @@ async function verifyEuropePmc(record) {
     ensure(exact, "Europe PMC response did not contain the exact PMID + DOI pair");
     ensure(normalizeText(exact.title) === normalizeText(record.title), "Europe PMC title differs from PubMed");
     return { id: exact.id, source: exact.source, pmid: String(exact.pmid), doi: normalizeDoi(exact.doi), title: exact.title, identityMatch: "PMID + DOI + normalized title" };
-  });
+  }, { captureRaw: record.pmid === "43200610" || record.pmid === "43200230" });
   return { status: result.result ? "identity-verified" : "failed", record: result.result, diagnostics: result.diagnostics };
 }
 
@@ -238,7 +239,7 @@ async function verifyCrossref(record) {
       metadataConflicts,
       role: "supplemental bibliographic registry; not a medical-specialty database",
     };
-  });
+  }, { captureRaw: record.pmid === "43200610" || record.pmid === "43200230" });
   return { status: result.result ? "identity-verified" : "failed", record: result.result, diagnostics: result.diagnostics };
 }
 
