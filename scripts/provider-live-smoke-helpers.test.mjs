@@ -22,6 +22,12 @@ describe("provider live smoke parsing helpers", () => {
     assert.deepEqual(uniquePubMedRecordsByPmid(null), []);
     assert.throws(() => uniquePubMedRecordsByPmid([first, { ...first, doi: "10.1177/different" }]), /Conflicting PubMed metadata for PMID 43200610: doi/);
   });
+  it("deduplicates equivalent DOI resolver forms for the same PMID", () => {
+    const canonical = { pmid: "43200610", doi: "10.1017/s0950268826102647", title: "A verified study" };
+    const resolverForm = { ...canonical, doi: "https://doi.org/10.1017/S0950268826102647" };
+    assert.deepEqual(uniquePubMedRecordsByPmid([canonical, resolverForm]), [canonical]);
+  });
+
   it("rejects duplicate PMID records when any populated bibliographic identity field conflicts", () => {
     const anchor = { pmid: "43200610", doi: "10.1017/s0950268826102647", title: "A verified study", journal: "Journal A", year: "2026", authors: ["Jane Doe"] };
     const conflicts = [
