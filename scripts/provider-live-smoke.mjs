@@ -11,19 +11,19 @@ const report = {
 };
 
 function normalizeText(value) {
-  return String(value ?? "").normalize("NFKC").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+  return String(value ?? "").normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 function normalizeDoi(value) {
-  return String(value ?? "").trim().toLowerCase().replace(/^https?:\\/\\/(?:dx\\.)?doi\\.org\\//i, "").replace(/^doi:/i, "");
+  return String(value ?? "").trim().toLowerCase().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "").replace(/^doi:/i, "");
 }
 function xmlText(value) {
   return value
     .replace(/<[^>]*>/g, " ")
     .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-    .replace(/&#(\\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/\\s+/g, " ").trim();
+    .replace(/\s+/g, " ").trim();
 }
 function xmlTag(xml, tag) {
   const match = xml.match(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i"));
@@ -81,24 +81,24 @@ try {
   const search = await request("PubMed ESearch", esearch, raw => {
     const data = JSON.parse(raw)?.esearchresult;
     const ids = data?.idlist;
-    ensure(Array.isArray(ids) && ids.length > 0 && ids.every(id => /^[1-9]\\d*$/.test(String(id))), "ESearch returned no valid PMID");
+    ensure(Array.isArray(ids) && ids.length > 0 && ids.every(id => /^[1-9]\d*$/.test(String(id))), "ESearch returned no valid PMID");
     return { count: Number(data.count), pmids: ids.map(String) };
   });
   const efetch = new URL("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi");
   efetch.search = new URLSearchParams({ db: "pubmed", id: search.pmids[0], retmode: "xml", tool: "medresearch-ai" }).toString();
   const detail = await request("PubMed EFetch", efetch, raw => {
-    const article = raw.match(/<PubmedArticle\\b[\\s\\S]*?<\\/PubmedArticle>/i)?.[0];
+    const article = raw.match(/<PubmedArticle\b[\s\S]*?<\/PubmedArticle>/i)?.[0];
     ensure(article, "EFetch did not return a PubmedArticle");
     const pmid = xmlTag(article, "PMID");
     const title = xmlTag(article, "ArticleTitle");
     const doiMatch = article.match(/<ArticleId\\b[^>]*IdType=["']doi["'][^>]*>([\\s\\S]*?)<\\/ArticleId>/i);
     const doi = doiMatch ? xmlText(doiMatch[1]) : "";
     const journal = xmlTag(article, "Title");
-    const year = xmlTag(article, "Year") || xmlTag(article, "MedlineDate").match(/\\b(?:19|20)\\d{2}\\b/)?.[0] || "";
-    const authors = [...article.matchAll(/<Author\\b[^>]*>([\\s\\S]*?)<\\/Author>/gi)].slice(0, 3).map(([, block]) => [xmlTag(block, "LastName"), xmlTag(block, "ForeName")].filter(Boolean).join(" "));
+    const year = xmlTag(article, "Year") || xmlTag(article, "MedlineDate").match(/\b(?:19|20)\d{2}\b/)?.[0] || "";
+    const authors = [...article.matchAll(/<Author\b[^>]*>([\s\S]*?)<\/Author>/gi)].slice(0, 3).map(([, block]) => [xmlTag(block, "LastName"), xmlTag(block, "ForeName")].filter(Boolean).join(" "));
     ensure(pmid && title && journal, "EFetch record is missing PMID, title, or journal");
     ensure(pmid === search.pmids[0], `ESearch/EFetch PMID mismatch: ${search.pmids[0]} vs ${pmid}`);
-    ensure(/^10\\.\\d{4,9}\\/\\S+$/i.test(normalizeDoi(doi)), "The selected PubMed record has no valid DOI for cross-provider identity checks");
+    ensure(/^10\.\d{4,9}\/\S+$/i.test(normalizeDoi(doi)), "The selected PubMed record has no valid DOI for cross-provider identity checks");
     return { pmid, title, doi: normalizeDoi(doi), journal, year, authors, recordUrl: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` };
   });
   pubmedRecord = detail;
@@ -110,7 +110,7 @@ try {
 
 const identity = pubmedRecord;
 if (identity) {
-  const doiPath = encodeURI(identity.doi);
+  const doiPath = encodeURIComponent(identity.doi);
   const checks = [
     request("Europe PMC", `https://www.ebi.ac.uk/europepmc/webservices/rest/search?${new URLSearchParams({ query: `EXT_ID:${identity.pmid}`, format: "json", pageSize: "5" })}`, raw => {
       const data = JSON.parse(raw);
