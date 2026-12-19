@@ -357,7 +357,7 @@ async function main() {
     const expired = await fetch(`${supabaseUrl}/auth/v1/user`, {
       headers: { apikey: anonKey, Authorization: `Bearer ${createExpiredJwt(userA.id)}` },
     });
-    assert.equal(expired.status, 401, "an expired local JWT must be rejected by Supabase Auth");
+    assert.equal(expired.status, 403, "Supabase Auth must reject an expired local JWT with HTTP 403 Forbidden");
 
     const anonymous = createClient(supabaseUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const anonymousRows = await anonymous.from("saved_studies").select("id");
