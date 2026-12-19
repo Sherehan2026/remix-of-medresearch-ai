@@ -295,7 +295,19 @@ export function decodeStudy(row: SavedStudyRow): Study {
 async function loadSaved() {
   const version = ++loadVersion;
   const { data: auth, error: authError } = await supabase.auth.getUser();
-  if (authError) throw authError;
+  if (authError) {
+    // Supabase reports a missing local session as AuthSessionMissingError.
+    // After sign-out this is an unauthenticated state, not a network failure.
+    if (authError.name === "AuthSessionMissingError") {
+      if (version !== loadVersion) return;
+      cache = [];
+      loadError = null;
+      loaded = true;
+      emit();
+      return;
+    }
+    throw authError;
+  }
   if (version !== loadVersion) return;
   if (!auth.user) { cache = []; loadError = null; loaded = true; emit(); return; }
   const { data, error } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
@@ -303,7 +315,17 @@ async function loadSaved() {
   // A slower response from a previous account must never overwrite the current account cache.
   if (version !== loadVersion) return;
   const { data: currentAuth, error: currentAuthError } = await supabase.auth.getUser();
-  if (currentAuthError) throw currentAuthError;
+  if (currentAuthError) {
+    if (currentAuthError.name === "AuthSessionMissingError") {
+      if (version !== loadVersion) return;
+      cache = [];
+      loadError = null;
+      loaded = true;
+      emit();
+      return;
+    }
+    throw currentAuthError;
+  }
   if (version !== loadVersion || currentAuth.user?.id !== auth.user.id) return;
   cache = (data ?? []).map(decodeStudy).filter((study) => study.pmid);
   loadError = null;
