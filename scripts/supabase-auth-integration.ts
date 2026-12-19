@@ -95,18 +95,37 @@ try {
     "a token containing plausible exp claims without a valid signature must be rejected as 401",
   );
 
-  const originalUrl = process.env.SUPABASE_URL;
+  const originalFetch = globalThis.fetch;
   try {
-    process.env.SUPABASE_URL = "http://127.0.0.1:1";
+    // RS256 forces getClaims() to resolve the signing key through the JWKS endpoint.
+    // Simulate that network dependency failing; do not use a locally verifiable HS256 token.
+    const header = Buffer.from(JSON.stringify({
+      alg: "RS256",
+      kid: "unavailable-network-test-key",
+      typ: "JWT",
+    })).toString("base64url");
+    const payload = Buffer.from(JSON.stringify({
+      aud: "authenticated",
+      exp: Math.floor(Date.now() / 1000) + 3600,
+      iat: Math.floor(Date.now() / 1000),
+      iss: new URL(url).origin + "/auth/v1",
+      role: "authenticated",
+      sub: userId,
+    })).toString("base64url");
+    const unavailableNetworkToken = `${header}.${payload}.c2ltdWxhdGVkLW5ldHdvcms`;
+
+    globalThis.fetch = async () => {
+      throw new TypeError("simulated Auth JWKS network outage");
+    };
     await assert.rejects(
       verifySupabaseRequest(new Request("http://localhost/protected", {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${unavailableNetworkToken}` },
       })),
       (error: unknown) => (error as { statusCode?: number }).statusCode === 503,
-      "an unreachable Auth service must remain a 503, not be misclassified as an invalid credential",
+      "an Auth JWKS network failure must remain a 503, not be misclassified as an invalid credential",
     );
   } finally {
-    process.env.SUPABASE_URL = originalUrl;
+    globalThis.fetch = originalFetch;
   }
 
   console.log("PASS: production verifier accepted a real local authenticated JWT; rejected missing, expired, invalid-signature, and exp-only credentials with 401; and classified Auth network unavailability as 503.");
