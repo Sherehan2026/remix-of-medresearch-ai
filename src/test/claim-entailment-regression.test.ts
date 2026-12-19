@@ -23,10 +23,10 @@ function baseOutput(studies: EvidenceStudy[] = [first, second]) {
       evidenceType: "unclear" as const,
       evidenceQuote: null,
     })),
-    agreements: [],
-    disagreements: [],
-    limitations: [],
-    clinicalImplications: [],
+    agreements: [] as { text: string; sources: { pmid: string; quote: string }[] }[],
+    disagreements: [] as { text: string; sources: { pmid: string; quote: string }[] }[],
+    limitations: [] as { kind: "reported" | "not_reported_in_abstract" | "ai_appraisal"; text: string; sources: { pmid: string; quote?: string }[] }[],
+    clinicalImplications: [] as { text: string; sources: { pmid: string; quote: string }[] }[],
   };
 }
 
