@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getStudyBibliographicValue, interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, assertUniquePubMedDetailRecords, assertValidRequestedPubMedIds, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, normalizePubMedEditorialMetadata, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyFieldSourceUrl, verifiedStudyPrimarySourceUrl, type Study } from "@/lib/pubmed";
+import { getStudyBibliographicValue, interleaveStudiesBySource, formatPublicationTypeLabel, applyCrossrefWorkMetadata, buildDoiResolverUrl, countMissingPubMedDetails, assertUniquePubMedDetailRecords, assertValidRequestedPubMedIds, isMatchingCrossrefWork, mergeStudiesByIdentity, filterRequestedPubMedStudies, hasEuropePmcSourceIdentity, mapEuropePmcRecord, mapOpenAlexRecord, reconstructOpenAlexAbstract, hasValidOpenAlexWorkIdentity, hasValidCrossrefWorkIdentity, normalizeCrossrefPublicationYear, normalizePubMedPublicationYear, normalizeEuropePmcSearchResponse, normalizeOpenAlexSearchResponse, normalizeCrossrefSearchResponse, normalizeCrossrefWorkType, normalizePubMedEditorialMetadata, verifiedSourceRecordUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyFieldSourceUrl, verifiedStudyPrimarySourceUrl, verifyOpenAlexStudyIdentities, type Study } from "@/lib/pubmed";
 
 describe("PubMed editorial relationship direction", () => {
   it("marks the original publication as retracted for RetractionIn, not RetractionOf", () => {
@@ -137,6 +137,68 @@ describe("OpenAlex abstract reconstruction integrity", () => {
     expect(reconstructOpenAlexAbstract({ word: [] })).toBe("");
     expect(reconstructOpenAlexAbstract({ "": [0] })).toBe("");
     expect(reconstructOpenAlexAbstract(undefined)).toBe("");
+  });
+});
+
+describe("OpenAlex PMID identity verification in the application pipeline", () => {
+  const candidate = mapOpenAlexRecord({
+    id: "https://openalex.org/W1234567890",
+    title: "Verified clinical study",
+    doi: "https://doi.org/10.1000/example",
+    ids: { pmid: "https://pubmed.ncbi.nlm.nih.gov/12345/" },
+    authorships: [{ author: { display_name: "Author One" } }],
+  })!;
+
+  const pubmedRecord = (overrides: Partial<Study> = {}): Study => ({
+    pmid: "12345", title: "Verified clinical study", authors: ["One Author"],
+    journal: "Journal", journalFull: "Journal", year: "2024", volume: "", issue: "",
+    pages: "", doi: "10.1000/example", abstract: [], pubTypes: [], source: "PubMed",
+    sourceReferences: [{ provider: "PubMed", identifierType: "pmid", identifier: "12345", recordUrl: "https://pubmed.ncbi.nlm.nih.gov/12345/" }],
+    ...overrides,
+  });
+
+  it("promotes an OpenAlex PMID only after independent PubMed PMID, DOI and title verification", async () => {
+    const result = await verifyOpenAlexStudyIdentities([candidate], async (ids, _signal, capture) => {
+      expect(ids).toEqual(["12345"]);
+      if (capture) { capture.httpStatus = 200; capture.rawResponse = "<PubmedArticleSet/>"; }
+      return [pubmedRecord()];
+    });
+    expect(result.studies[0]?.pmid).toBe("12345");
+    expect(result.studies[0]?.identityVerification?.status).toBe("identity-verified");
+    expect(result.studies[0]?.sourceReferences).toContainEqual(expect.objectContaining({ provider: "OpenAlex", identifierType: "pmid", identifier: "12345" }));
+    expect(result.diagnostics.rawPubMedResponse).toBe("<PubmedArticleSet/>");
+  });
+
+  it("quarantines a PMID when the independently retrieved PubMed DOI or title conflicts", async () => {
+    for (const mismatch of [
+      pubmedRecord({ doi: "10.1000/different" }),
+      pubmedRecord({ title: "Different publication" }),
+    ]) {
+      const result = await verifyOpenAlexStudyIdentities([{ ...candidate }], async () => [mismatch]);
+      expect(result.studies[0]?.pmid).toBe("DOI:10.1000/example");
+      expect(result.studies[0]?.identityVerification?.status).toBe("identity-mismatch");
+      expect(result.studies[0]?.sourceReferences?.some((ref) => ref.identifierType === "pmid")).toBe(false);
+    }
+  });
+
+  it("distinguishes a successful PubMed lookup with no requested record from a provider outage", async () => {
+    const missing = await verifyOpenAlexStudyIdentities([{ ...candidate }], async () => []);
+    expect(missing.studies[0]?.identityVerification?.status).toBe("source-record-not-found");
+    const unavailable = await verifyOpenAlexStudyIdentities([{ ...candidate }], async () => { throw new Error("PubMed HTTP 503"); });
+    expect(unavailable.studies[0]?.identityVerification?.status).toBe("source-unavailable");
+  });
+
+  it("marks incomplete metadata as unverified and does not promote the candidate PMID", async () => {
+    const result = await verifyOpenAlexStudyIdentities([{ ...candidate }], async () => [pubmedRecord({ doi: "" })]);
+    expect(result.studies[0]?.identityVerification?.status).toBe("metadata-incomplete");
+    expect(result.studies[0]?.pmid).toBe("DOI:10.1000/example");
+  });
+
+  it("records missing OpenAlex PMID as metadata-incomplete without blocking the OpenAlex record", async () => {
+    const noCandidate = mapOpenAlexRecord({ id: "https://openalex.org/W1234567890", title: "OpenAlex-only publication" })!;
+    const result = await verifyOpenAlexStudyIdentities([noCandidate], async () => []);
+    expect(result.studies[0]?.identityVerification?.status).toBe("metadata-incomplete");
+    expect(result.studies[0]?.pmid).toBe("OPENALEX:W1234567890");
   });
 });
 
