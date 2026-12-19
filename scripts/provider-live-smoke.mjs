@@ -133,12 +133,22 @@ async function verifyOpenAlex(record) {
   const captureTargetedRaw = true;
   // Resolve the PubMed identifier directly before DOI/title discovery. A
   // direct PMID hit is still checked against PubMed's DOI and normalized title.
-  const pmidUrl = "https://api.openalex.org/works/pmid:" + encodeURIComponent(record.pmid);
+  const pmidUrl = new URL("https://api.openalex.org/works");
+  pmidUrl.search = new URLSearchParams({ filter: "ids.pmid:" + record.pmid, per_page: "5" }).toString();
   const pmidLookup = await request("OpenAlex PMID lookup " + record.pmid, pmidUrl, raw => {
-    const item = JSON.parse(raw);
-    ensure(item?.id && item?.ids?.pmid, "OpenAlex PMID endpoint returned no identifiable Work");
+    const data = JSON.parse(raw);
+    const rows = Array.isArray(data?.results) ? data.results : [];
+    const exactRows = rows.filter(item => String(item?.ids?.pmid ?? "").split("/").pop() === record.pmid);
+    if (!exactRows.length) {
+      const error = new Error("OpenAlex returned no Work for the exact PubMed PMID");
+      error.code = "provider-record-not-found";
+      throw error;
+    }
+    ensure(exactRows.length === 1, "OpenAlex PMID filter returned ambiguous duplicate Work records");
+    const item = exactRows[0];
     const conflicts = openAlexWorkIdentityConflicts(item, record);
     return {
+      resultCount: rows.length,
       id: item.id,
       pmid: String(item.ids.pmid).split("/").pop(),
       doi: normalizeDoi(item.doi),
