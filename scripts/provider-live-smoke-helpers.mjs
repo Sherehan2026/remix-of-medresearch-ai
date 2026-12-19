@@ -16,7 +16,7 @@ export function normalizeDoi(value) {
 /** Compare a direct OpenAlex PMID Work against the authoritative PubMed identity. */
 export function openAlexWorkIdentityConflicts(work, record) {
   const conflicts = [];
-  const openAlexPmid = String(work?.ids?.pmid ?? "").split("/").pop();
+  const openAlexPmid = String(work?.ids?.pmid ?? "").split("/").filter(Boolean).pop() ?? "";
   if (openAlexPmid !== String(record?.pmid ?? "")) conflicts.push("pmid");
   if (!normalizeDoi(work?.doi) || normalizeDoi(work.doi) !== normalizeDoi(record?.doi)) conflicts.push("doi");
   if (!normalizeText(work?.title) || normalizeText(work.title) !== normalizeText(record?.title)) conflicts.push("title");
