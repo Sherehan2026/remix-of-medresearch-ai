@@ -1,4 +1,5 @@
 name: Browser E2E research workflow
+# Keep this workflow path-triggered so research-provider parser fixes receive a fresh Chromium gate.
 
 on:
   push:
