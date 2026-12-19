@@ -52,6 +52,25 @@ describe("Supabase function authentication middleware", () => {
     await expect(invoke()).rejects.toMatchObject({ statusCode: 503 });
   });
 
+  it("classifies expired or invalid JWT errors without an HTTP status as unauthorized", async () => {
+    mocks.getRequest.mockReturnValue({ headers: new Headers({ authorization: "Bearer a.b.c" }) });
+    for (const error of [
+      { name: "AuthInvalidJwtError", message: "Invalid JWT" },
+      { name: "JWTExpired", message: "JWT expired" },
+      { code: "bad_jwt", message: "Invalid token" },
+      { message: "JWT expired" },
+    ]) {
+      mocks.getClaims.mockResolvedValueOnce({ data: null, error });
+      await expect(invoke()).rejects.toMatchObject({ statusCode: 401 });
+    }
+  });
+
+  it("keeps unknown verification failures as service unavailable", async () => {
+    mocks.getRequest.mockReturnValue({ headers: new Headers({ authorization: "Bearer a.b.c" }) });
+    mocks.getClaims.mockResolvedValueOnce({ data: null, error: { message: "network connection reset" } });
+    await expect(invoke()).rejects.toMatchObject({ statusCode: 503 });
+  });
+
   it("rejects verified claims without a subject or with a non-authenticated role", async () => {
     mocks.getRequest.mockReturnValue({ headers: new Headers({ authorization: "Bearer a.b.c" }) });
     for (const claims of [{ role: "authenticated" }, { sub: "user-123", role: "anon" }]) {

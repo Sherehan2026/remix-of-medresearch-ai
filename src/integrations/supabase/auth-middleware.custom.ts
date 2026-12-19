@@ -7,6 +7,18 @@ function authFailure(message: string, statusCode: number): Error & { statusCode:
   return Object.assign(new Error(message), { statusCode });
 }
 
+function isRejectedCredentialError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { name?: unknown; code?: unknown; message?: unknown };
+  const name = typeof candidate.name === "string" ? candidate.name : "";
+  const code = typeof candidate.code === "string" ? candidate.code.toLowerCase() : "";
+  const message = typeof candidate.message === "string" ? candidate.message : "";
+  return name === "AuthInvalidJwtError"
+    || name === "JWTExpired"
+    || ["bad_jwt", "jwt_expired", "invalid_token"].includes(code)
+    || /\\b(jwt|token)\\b.*\\b(expired|invalid|malformed)\\b|\\b(expired|invalid|malformed)\\b.*\\b(jwt|token)\\b/i.test(message);
+}
+
 /** Shared production verifier, also exercised against isolated local Supabase in CI. */
 export async function verifySupabaseRequest(request: Request) {
   const supabaseUrl = process.env['SUPABASE_URL'];
@@ -30,9 +42,11 @@ export async function verifySupabaseRequest(request: Request) {
   const { data, error } = await supabase.auth.getClaims(token);
   if (error) {
     const providerStatus = typeof error.status === "number" ? error.status : 503;
+    const rejectedCredential = providerStatus === 401 || providerStatus === 403
+      || isRejectedCredentialError(error);
     throw authFailure(
-      "Authentication could not be verified. Please try again.",
-      providerStatus === 401 || providerStatus === 403 ? 401 : 503,
+      rejectedCredential ? "Unauthorized." : "Authentication could not be verified. Please try again.",
+      rejectedCredential ? 401 : 503,
     );
   }
 
