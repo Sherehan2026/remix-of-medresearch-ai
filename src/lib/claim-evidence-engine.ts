@@ -133,12 +133,14 @@ export function verifyClaimAgainstEvidence(
       };
     }
 
-    if (contradictions.length > 0 && support.length === 0) {
+    if (contradictions.length > 0) {
       contradictingExcerpts.push(...contradictions);
+      supportingExcerpts.push(...support);
       return {
         claim: part, status: "CONTRADICTED",
-        supportingSources: [], contradictingSources: [...new Set(contradictions.map((source) => source.pmid))],
-        reason: "A source contains a narrowly matched statement with opposite polarity.",
+        supportingSources: [...new Set(support.map((source) => source.pmid))],
+        contradictingSources: [...new Set(contradictions.map((source) => source.pmid))],
+        reason: "The retrieved evidence contains both supporting and/or opposite-polarity source statements; the conflict is preserved rather than averaged away.",
       };
     }
 
