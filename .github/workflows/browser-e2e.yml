@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/browser-e2e.yml"
       - "scripts/e2e-browser.mjs"
+      - "scripts/supabase-auth-integration.ts"
       - "src/**"
       - "supabase/**"
   workflow_dispatch:
