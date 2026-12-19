@@ -1,0 +1,227 @@
+import assert from "node:assert/strict";
+import { createHmac, randomUUID } from "node:crypto";
+import { mkdir, readFile } from "node:fs/promises";
+import { createClient } from "@supabase/supabase-js";
+import { chromium } from "playwright";
+
+const baseUrl = process.env.E2E_BASE_URL ?? "http://127.0.0.1:4173";
+const supabaseUrl = process.env.SUPABASE_URL;
+const anonKey = process.env.SUPABASE_ANON_KEY;
+const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const jwtSecret = process.env.JWT_SECRET;
+
+assert.ok(supabaseUrl && anonKey && serviceRoleKey && jwtSecret, "E2E requires ephemeral local Supabase credentials");
+assert.ok(["127.0.0.1", "localhost", "::1"].includes(new URL(supabaseUrl).hostname), "E2E must never target a hosted Supabase project");
+assert.ok(["127.0.0.1", "localhost", "::1"].includes(new URL(baseUrl).hostname), "E2E must use a local application server");
+
+const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+const userAEmail = `e2e-a-${randomUUID()}@example.test`;
+const userBEmail = `e2e-b-${randomUUID()}@example.test`;
+const password = `E2E-Local-${randomUUID()}-Aa1!`;
+const userIds = [];
+const titles = [
+  "Impact of environmental determinants on malaria incidence: a systematic review",
+  "Seasonal Variation and Abundance of Mosquito Fauna in Poultry Farms in Peninsular Malaysia",
+];
+const pmids = ["43212500", "43200230"];
+
+const pubmedXml = `<?xml version="1.0" encoding="UTF-8"?>
+<PubmedArticleSet>
+  <PubmedArticle>
+    <MedlineCitation><PMID Version="1">43212500</PMID><Article PubModel="Electronic">
+      <Journal><ISSN IssnType="Electronic">1471-2458</ISSN><JournalIssue CitedMedium="Internet"><Volume>26</Volume><Issue>1</Issue><PubDate><Year>2026</Year><Month>Sep</Month><Day>30</Day></PubDate></JournalIssue><Title>BMC public health</Title><ISOAbbreviation>BMC Public Health</ISOAbbreviation></Journal>
+      <ArticleTitle>Impact of environmental determinants on malaria incidence: a systematic review</ArticleTitle>
+      <Pagination></Pagination>
+      <ELocationID EIdType="doi" ValidYN="Y">10.1186/s12889-026-29225-9</ELocationID>
+      <AuthorList CompleteYN="Y">
+        <Author ValidYN="Y"><LastName>Hossain</LastName><ForeName>Md Rasel</ForeName><Initials>MR</Initials></Author>
+        <Author ValidYN="Y"><LastName>Faruk</LastName><ForeName>Mohammad Omar</ForeName><Initials>MO</Initials></Author>
+        <Author ValidYN="Y"><LastName>Hossain</LastName><ForeName>Kabir</ForeName><Initials>K</Initials></Author>
+        <Author ValidYN="Y"><LastName>Bhuiyan</LastName><ForeName>Md Eftayar Jahan</ForeName><Initials>MEJ</Initials></Author>
+      </AuthorList>
+      <Language>eng</Language>
+      <PublicationTypeList><PublicationType UI="D016428">Journal Article</PublicationType></PublicationTypeList>
+      <Abstract>
+        <AbstractText Label="BACKGROUND AND AIMS">Malaria remains a major mosquito-borne infectious disease, transmitted primarily by female Anopheles mosquitoes, with its transmission strongly influenced by environmental conditions. This systematic review synthesizes the existing evidence on the relationship between environmental factors and malaria transmission. It identifies the environmental determinants most frequently investigated, evaluates the direction and consistency of their associations with malaria outcomes, and summarizes the analytical methods used in previous studies.</AbstractText>
+        <AbstractText Label="METHODS">The included studies retrieved data from major bibliographic databases, including Web of Science, PubMed, and Scopus, to investigate the relationship between environmental factors and malaria transmission. A total of 53 studies met the eligibility criteria and were included in this systematic review. The most frequently examined environmental variables were temperature, precipitation, humidity, wind speed, air pressure, air pollution, and sky clarity. Regression- and correlation-based analyses were the predominant statistical approaches used to assess the associations between these environmental factors and malaria transmission.</AbstractText>
+        <AbstractText Label="RESULTS">Most studies reported positive associations between temperature, humidity, and malaria transmission. The minimum temperature thresholds for Plasmodium falciparum (~ 18 °C) and Plasmodium vivax (~ 15 °C) were found to be crucial for transmission. Mosquito survival was shown to be enhanced by humidity levels above 60%, although breeding was aided by precipitation, particularly in dry environments. However, several studies found negative or non-significant relationships between malaria and environmental conditions, demonstrating variation among locations and study methods.</AbstractText>
+        <AbstractText Label="CONCLUSION">This review shows that environmental determinants, notably temperature, humidity, and precipitation, have a major influence on malaria transmission, while their effects vary depending on the situation. These findings highlight the importance of incorporating environmental determinants into malaria surveillance and prediction models to improve early warning systems and support evidence-based malaria control strategies.</AbstractText>
+      </Abstract>
+    </Article></MedlineCitation>
+    <PubmedData><ArticleIdList><ArticleId IdType="pubmed">43212500</ArticleId><ArticleId IdType="doi">10.1186/s12889-026-29225-9</ArticleId></ArticleIdList></PubmedData>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation><PMID Version="1">43200230</PMID><Article PubModel="Electronic">
+      <Journal><ISSN IssnType="Electronic">1557-7759</ISSN><JournalIssue CitedMedium="Internet"><Volume>26</Volume><Issue>1</Issue><PubDate><Year>2026</Year><Month>Dec</Month><Day>16</Day></PubDate></JournalIssue><Title>Vector borne and zoonotic diseases (Larchmont, N.Y.)</Title><ISOAbbreviation>Vector Borne Zoonotic Dis</ISOAbbreviation></Journal>
+      <ArticleTitle>Seasonal Variation and Abundance of Mosquito Fauna in Poultry Farms in Peninsular Malaysia</ArticleTitle>
+      <ELocationID EIdType="doi" ValidYN="Y">10.1177/15303667261516283</ELocationID>
+      <AuthorList CompleteYN="Y">
+        <Author ValidYN="Y"><LastName>Gimba</LastName><ForeName>Fufa Ido</ForeName><Initials>FI</Initials></Author>
+        <Author ValidYN="Y"><LastName>Ola-Fadunsin</LastName><ForeName>Shola David</ForeName><Initials>SD</Initials></Author>
+        <Author ValidYN="Y"><LastName>Abdullah</LastName><ForeName>Donea Abdulrazak</ForeName><Initials>DA</Initials></Author>
+        <Author ValidYN="Y"><LastName>Zakaria</LastName><ForeName>Aida</ForeName><Initials>A</Initials></Author>
+        <Author ValidYN="Y"><LastName>Lin</LastName><ForeName>Lee Col</ForeName><Initials>LC</Initials></Author>
+        <Author ValidYN="Y"><LastName>Sani</LastName><ForeName>Rehana A</ForeName><Initials>RA</Initials></Author>
+        <Author ValidYN="Y"><LastName>Babjee</LastName><ForeName>Shaik M A</ForeName><Initials>SMA</Initials></Author>
+        <Author ValidYN="Y"><LastName>Alkateb</LastName><ForeName>Yahya Natiq Mohammed</ForeName><Initials>YNM</Initials></Author>
+        <Author ValidYN="Y"><LastName>Jeffrey</LastName><ForeName>John</ForeName><Initials>J</Initials></Author>
+        <Author ValidYN="Y"><LastName>Sharma</LastName><ForeName>Reuben S K</ForeName><Initials>RSK</Initials></Author>
+      </AuthorList>
+      <Language>eng</Language>
+      <PublicationTypeList><PublicationType UI="D016428">Journal Article</PublicationType></PublicationTypeList>
+      <Abstract><AbstractText> Aim: The aim of this study was to evaluate the seasonal variation and abundance of mosquitoes in poultry farm in Peninsular Malaysia. Material and Method: Two CDC (Center for Disease Control and Prevention) light traps, which were baited with carbon dioxide (CDC-CO2), two with ultraviolet light (CDC-UV), and two with fluorescent light (CDC-FI), were set in two selected poultry farms over a period of 1 year for capturing mosquitoes. A total of 1900 mosquitoes were collected from the 2 poultry farms. The mosquito's capture was done at the middle of each month. Three days were spent sampling the mosquitoes on each farm totaling 6 days sampling in each month. Result: The results revealed mosquito species belonging to 8 genera (Armigeres, Aedes, Anopheles, Culex Mansonia, Mimomyia, Uranotaenia, and Verrallina) with 31 different species, which are known vectors of different animal and human diseases (leucocytozoonosis, yellow fever, arboviruses, bancroftian filariasis, malaria, etc.). Armigeres subalbatus was the most common mosquito trapped 859 (45.2%), followed by Culex quinquefasciatus 434 (22.8%), Culex gelidus 177 (9.3%), Aedes albopictus 83 (4.37%), Culex vishnui 80 (4.21%), and Culex tritaeniorhynchus 58 (3.05%). The other species were represented by less than three individuals. Conclusion: There was no significant correlation between climatic variables (rainfall and temperature) and the abundance of mosquitoes on the poultry farms. This survey demonstrated that there exists a high diversity of mosquitoes in the vicinity of poultry farms comprising 31 species from 8 genera.</AbstractText></Abstract>
+    </Article></MedlineCitation>
+    <PubmedData><ArticleIdList><ArticleId IdType="pubmed">43200230</ArticleId><ArticleId IdType="doi">10.1177/15303667261516283</ArticleId></ArticleIdList></PubmedData>
+  </PubmedArticle>
+</PubmedArticleSet>`;
+
+function createExpiredJwt(subject) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ aud: "authenticated", exp: now - 60, iat: now - 120, iss: "supabase", role: "authenticated", sub: subject })).toString("base64url");
+  const unsigned = `${header}.${payload}`;
+  return `${unsigned}.${createHmac("sha256", jwtSecret).update(unsigned).digest("base64url")}`;
+}
+
+async function createUser(email) {
+  const result = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  assert.ifError(result.error);
+  assert.ok(result.data.user?.id);
+  userIds.push(result.data.user.id);
+  return { id: result.data.user.id, email };
+}
+
+async function signIn(page, user) {
+  await page.goto(`${baseUrl}/auth`);
+  await page.getByLabel("Email address").fill(user.email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.waitForURL("**/saved", { timeout: 15000 });
+}
+
+async function main() {
+  const userA = await createUser(userAEmail);
+  const userB = await createUser(userBEmail);
+  const browser = await chromium.launch({ headless: true });
+  const contextA = await browser.newContext({ acceptDownloads: true });
+  const pageA = await contextA.newPage();
+
+  await pageA.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/esearch\.fcgi/, route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ esearchresult: { count: "2", retmax: "2", retstart: "0", idlist: pmids } }),
+  }));
+  await pageA.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/efetch\.fcgi/, route => route.fulfill({
+    status: 200, contentType: "application/xml; charset=utf-8", body: pubmedXml,
+  }));
+  await pageA.route(/api\.openalex\.org|www\.ebi\.ac\.uk\/europepmc|api\.crossref\.org/, route => route.abort());
+
+  try {
+    await signIn(pageA, userA);
+    await pageA.goto(`${baseUrl}/search`);
+    await pageA.getByPlaceholder("e.g. vitamin D supplementation fracture prevention").fill("malaria");
+    await pageA.getByRole("button", { name: "Search", exact: true }).click();
+
+    for (const title of titles) await pageA.getByRole("heading", { name: title, exact: true }).waitFor({ state: "visible", timeout: 20000 });
+    assert.equal(await pageA.locator("article").count(), 2, "the two distinct source records must remain separate");
+    const sourceLink = pageA.getByRole("link", { name: /PubMed · PMID: 43212500/ }).first();
+    assert.equal(await sourceLink.getAttribute("href"), "https://pubmed.ncbi.nlm.nih.gov/43212500/");
+    assert.ok(await pageA.getByText("Abstract source record: PubMed · PMID: 43212500", { exact: false }).count(), "abstract must display its exact PubMed source attribution");
+
+    for (const title of titles) {
+      const article = pageA.locator("article").filter({ has: pageA.getByRole("heading", { name: title, exact: true }) });
+      await article.getByRole("button", { name: "Save Study", exact: true }).click();
+      await article.getByRole("button", { name: "Saved", exact: true }).waitFor({ state: "visible" });
+    }
+
+    await pageA.goto(`${baseUrl}/saved`);
+    await pageA.getByRole("heading", { name: "Saved References" }).waitFor();
+    assert.equal(await pageA.locator("ol li").count(), 2, "both saved records must be restored from the local database");
+    const savedText = await pageA.locator("ol").innerText();
+    for (const title of titles) assert.ok(savedText.includes(title), `Vancouver list must contain ${title}`);
+
+    await contextA.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await pageA.getByRole("button", { name: "Copy all (Vancouver)" }).click();
+    const vancouver = await pageA.evaluate(() => navigator.clipboard.readText());
+    for (const title of titles) assert.ok(vancouver.includes(title), "Vancouver clipboard export must preserve each study title");
+
+    const [risDownload] = await Promise.all([
+      pageA.waitForEvent("download"),
+      pageA.getByRole("button", { name: "Export RIS" }).click(),
+    ]);
+    const risPath = await risDownload.path();
+    assert.ok(risPath);
+    const ris = await readFile(risPath, "utf8");
+    assert.ok(ris.includes("TY  - JOUR"));
+    for (const pmid of pmids) {
+      assert.ok(ris.includes(`AN  - PMID: ${pmid}`), `RIS must preserve PMID ${pmid}`);
+      assert.ok(ris.includes(`https://pubmed.ncbi.nlm.nih.gov/${pmid}/`), `RIS must preserve PubMed provenance for ${pmid}`);
+    }
+
+    const [bibDownload] = await Promise.all([
+      pageA.waitForEvent("download"),
+      pageA.getByRole("button", { name: "Export BibTeX" }).click(),
+    ]);
+    const bibPath = await bibDownload.path();
+    assert.ok(bibPath);
+    const bib = await readFile(bibPath, "utf8");
+    assert.equal((bib.match(/@article\{/g) ?? []).length, 2, "BibTeX must keep two independent entries");
+    for (const pmid of pmids) assert.ok(bib.includes(`pmid = {${pmid}}`), `BibTeX must preserve PMID ${pmid}`);
+
+    await pageA.goto(`${baseUrl}/compare`);
+    await pageA.getByRole("heading", { name: "Compare Evidence" }).waitFor();
+    const checkboxes = pageA.getByRole("checkbox");
+    assert.equal(await checkboxes.count(), 2, "comparison must offer two distinct saved studies");
+    await checkboxes.nth(0).check();
+    await checkboxes.nth(1).check();
+    await pageA.getByText("2 / 4", { exact: true }).waitFor();
+    const compareText = await pageA.locator("main").innerText();
+    for (const title of titles) assert.ok(compareText.includes(title), "comparison must retain both separate study titles");
+
+    const contextB = await browser.newContext();
+    const pageB = await contextB.newPage();
+    await signIn(pageB, userB);
+    await pageB.getByText("No saved references yet.", { exact: false }).waitFor({ state: "visible" });
+    const userBRows = await admin.from("saved_studies").select("pmid").eq("user_id", userB.id);
+    assert.ifError(userBRows.error);
+    assert.deepEqual(userBRows.data, [], "second account must not inherit the first account's saved records");
+
+    await pageA.goto(`${baseUrl}/auth`);
+    await pageA.getByRole("button", { name: "Sign out", exact: true }).click();
+    await pageA.getByText("You have signed out.", { exact: true }).waitFor();
+    await pageA.goto(`${baseUrl}/saved`);
+    await pageA.getByText("No saved references yet.", { exact: false }).waitFor({ state: "visible" });
+    const userARows = await admin.from("saved_studies").select("pmid").eq("user_id", userA.id).order("pmid");
+    assert.ifError(userARows.error);
+    assert.deepEqual(userARows.data.map(row => row.pmid), [...pmids].sort(), "first account's records must persist after sign-out");
+
+    const expired = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: { apikey: anonKey, Authorization: `Bearer ${createExpiredJwt(userA.id)}` },
+    });
+    assert.equal(expired.status, 401, "an expired local JWT must be rejected by Supabase Auth");
+
+    const anonymous = createClient(supabaseUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const anonymousRows = await anonymous.from("saved_studies").select("id");
+    assert.ifError(anonymousRows.error);
+    assert.deepEqual(anonymousRows.data, [], "anonymous browser-equivalent client must not read saved references");
+
+    console.log("PASS: real Chromium browser journey covered live UI routing, PubMed result rendering and source links, separate study identities, authenticated saves and database readback, Vancouver clipboard, RIS and BibTeX downloads, comparison selection, two-account isolation, sign-out, expired JWT rejection, and anonymous RLS.");
+    await contextB.close();
+  } catch (error) {
+    await mkdir("e2e-artifacts", { recursive: true });
+    await pageA.screenshot({ path: "e2e-artifacts/failure.png", fullPage: true }).catch(() => undefined);
+    throw error;
+  } finally {
+    await contextA.close();
+    await browser.close();
+    for (const id of userIds) {
+      const removed = await admin.auth.admin.deleteUser(id);
+      if (removed.error) {
+        console.error("Could not remove local E2E user:", removed.error.message);
+        process.exitCode = 1;
+      }
+    }
+  }
+}
+
+await main();
