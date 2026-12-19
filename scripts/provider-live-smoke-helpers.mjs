@@ -151,6 +151,10 @@ export function extractCrossrefPublicationDates(item) {
 }
 
 
+export function isNonBlockingProviderOutcome(status) {
+  return ["identity-verified", "no-result", "no-exact-match"].includes(status);
+}
+
 export function summarizeIdentityChecks(statuses) {
   const checks = Array.isArray(statuses) ? statuses : [];
   const successfulIdentityMatches = checks.filter(status => status === "identity-verified").length;
