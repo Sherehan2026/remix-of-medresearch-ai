@@ -49,6 +49,56 @@ describe("independent claim-to-evidence engine", () => {
     const result = verifyClaimAgainstEvidence("Exposure X was associated with outcome Y.", [source("1", "Exposure X was associated with outcome Y."), source("2", "Exposure X was not associated with outcome Y.")], { requireAllSources: true });
     expect(result.status).toBe("PARTIALLY_SUPPORTED");
   });
+  it("extracts explicit PICO, design, sample size and follow-up without inventing missing fields", () => {
+    const result = decomposeAtomicClaims(
+      "Among adult patients receiving Drug A compared with placebo, a randomized controlled trial enrolled 240 participants and followed them for 12 months. The primary outcome was mortality.",
+    );
+    expect(result[0]?.population).toMatch(/adult patients/i);
+    expect(result[0]?.interventionOrExposure).toMatch(/Drug A/i);
+    expect(result[0]?.comparator).toMatch(/placebo/i);
+    expect(result[0]?.studyDesign).toMatch(/randomized controlled trial/i);
+    expect(result[0]?.sampleSize).toBe("240");
+    expect(result[0]?.followUpDuration).toBe("12 months");
+    expect(result[1]?.outcome).toMatch(/primary outcome/i);
+    expect(result[1]?.sampleSize).toBeNull();
+  });
+
+  it("flags coordinated clauses as compound or ambiguous instead of silently splitting them", () => {
+    const result = decomposeAtomicClaims("Treatment A increased survival and reduced recurrence.");
+    expect(result[0]?.atomicity).toBe("compound_or_ambiguous");
+  });
+
+  it("extracts explicit effect size, confidence interval and p-value", () => {
+    const result = decomposeAtomicClaims("The hazard ratio was 0.72 (95% CI 0.60 to 0.86; p=0.003).");
+    expect(result[0]?.effectSize).toMatch(/hazard ratio.*0.72/i);
+    expect(result[0]?.confidenceInterval).toMatch(/0.60 to 0.86/i);
+    expect(result[0]?.pValue).toMatch(/p=0.003/i);
+  });
+
+  it("rejects a fabricated sample size even when the same digits occur in an unrelated context", () => {
+    const result = verifyClaimNumericalIntegrity(
+      "The study enrolled 240 participants.",
+      [source("1", "The follow-up lasted 240 days.")],
+    );
+    expect(result.valid).toBe(false);
+    expect(result.unsupportedNumbers[0]?.context).toBe("sample_size");
+  });
+
+  it("rejects altered percentages, units and signed effect estimates", () => {
+    expect(verifyClaimNumericalIntegrity("The risk decreased by 25%.", [source("1", "The risk decreased by 15%.")]).valid).toBe(false);
+    expect(verifyClaimNumericalIntegrity("The concentration was 5 mg/L.", [source("1", "The concentration was 5 g/L.")]).valid).toBe(false);
+    expect(verifyClaimNumericalIntegrity("The mean difference was -2.4.", [source("1", "The mean difference was +2.4.")]).valid).toBe(false);
+  });
+
+  it("does not treat a p-value as a sample-size fact", () => {
+    const result = verifyClaimNumericalIntegrity("The study enrolled 0.03 participants.", [source("1", "p=0.03.")]);
+    expect(result.valid).toBe(false);
+  });
+
+  it("does not silently normalize ambiguous thousands and decimal separators", () => {
+    expect(verifyClaimNumericalIntegrity("The sample included 1,200 participants.", [source("1", "The sample included 1200 participants.")]).valid).toBe(false);
+  });
+
   it("returns INSUFFICIENT_EVIDENCE when no source text exists", () => {
     expect(verifyClaimAgainstEvidence("Exposure X caused outcome Y.", [source("1", "  ")]).status).toBe("INSUFFICIENT_EVIDENCE");
   });
