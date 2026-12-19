@@ -65,6 +65,14 @@ describe("Supabase function authentication middleware", () => {
     }
   });
 
+  it("classifies an expired exp claim as unauthorized when Auth omits error details", async () => {
+    const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+    const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 60 })).toString("base64url");
+    mocks.getRequest.mockReturnValue({ headers: new Headers({ authorization: `Bearer ${header}.${payload}.signature` }) });
+    mocks.getClaims.mockResolvedValueOnce({ data: null, error: {} });
+    await expect(invoke()).rejects.toMatchObject({ statusCode: 401 });
+  });
+
   it("keeps unknown verification failures as service unavailable", async () => {
     mocks.getRequest.mockReturnValue({ headers: new Headers({ authorization: "Bearer a.b.c" }) });
     mocks.getClaims.mockResolvedValueOnce({ data: null, error: { message: "network connection reset" } });

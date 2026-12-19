@@ -7,6 +7,18 @@ function authFailure(message: string, statusCode: number): Error & { statusCode:
   return Object.assign(new Error(message), { statusCode });
 }
 
+function hasExpiredJwtClaim(token: string): boolean {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return false;
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { exp?: unknown };
+    return typeof claims.exp === "number" && Number.isFinite(claims.exp)
+      && claims.exp <= Math.floor(Date.now() / 1000);
+  } catch {
+    return false;
+  }
+}
+
 function isRejectedCredentialError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const candidate = error as { name?: unknown; code?: unknown; message?: unknown };
@@ -42,8 +54,10 @@ export async function verifySupabaseRequest(request: Request) {
   const { data, error } = await supabase.auth.getClaims(token);
   if (error) {
     const providerStatus = typeof error.status === "number" ? error.status : 503;
+    // An expired exp claim is never accepted; even if Auth omits an HTTP
+    // status or error code, classify this credential as expired (401).
     const rejectedCredential = providerStatus === 401 || providerStatus === 403
-      || isRejectedCredentialError(error);
+      || isRejectedCredentialError(error) || hasExpiredJwtClaim(token);
     throw authFailure(
       rejectedCredential ? "Unauthorized." : "Authentication could not be verified. Please try again.",
       rejectedCredential ? 401 : 503,
