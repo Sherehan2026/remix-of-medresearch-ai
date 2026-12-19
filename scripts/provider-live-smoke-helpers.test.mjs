@@ -183,6 +183,13 @@ describe("provider live smoke parsing helpers", () => {
       normalizeText("Intermediation by product development partnerships, and the progression of drug R&D projects for neglected diseases"));
   });
 
+  it("does not report Crossref inline HTML and typographic punctuation as a title conflict", () => {
+    const pubmedTitle = "Multivariate Spatiotemporal Clustering of Socially Determined Diseases in Brazil: Nationwide Evidence to Inform Programa Brasil Saudável, 2014-2023.";
+    const crossrefTitle = "Multivariate Spatiotemporal Clustering of Socially Determined Diseases in Brazil: Nationwide Evidence to Inform\\n                    <i>Programa Brasil Saudável</i>\\n                    , 2014–2023";
+    assert.equal(normalizeText(crossrefTitle), normalizeText(pubmedTitle));
+    assert.deepEqual(compareBibliography({ title: pubmedTitle }, { title: crossrefTitle }), []);
+  });
+
   it("preserves Unicode letters while normalizing title punctuation", () => {
     assert.equal(normalizeText("Étude clinique — β-cells"), "étude clinique β cells");
   });
