@@ -67,6 +67,19 @@ describe("claim-to-evidence fail-closed regression cases", () => {
     expect(() => validateEvidenceAnalysis(output, [first, second])).toThrow();
   });
 
+  it("rejects an agreement when one cited abstract also contains an opposite-polarity statement", () => {
+    const output = baseOutput();
+    const conflicting = makeStudy("202", "Exposure X was associated with outcome Y. Exposure X was not associated with outcome Y.");
+    output.agreements = [{
+      text: "Exposure X was associated with outcome Y.",
+      sources: [
+        { pmid: "101", quote: first.abstract[0]!.text },
+        { pmid: "202", quote: conflicting.abstract[0]!.text },
+      ],
+    }];
+    expect(() => validateEvidenceAnalysis(output, [first, conflicting])).toThrow();
+  });
+
   it("rejects a causal claim when the cited abstract reports association only", () => {
     const output = baseOutput();
     output.clinicalImplications = [{
