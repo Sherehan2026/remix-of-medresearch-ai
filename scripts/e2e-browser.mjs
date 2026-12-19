@@ -326,6 +326,10 @@ async function main() {
     await pageA.goto(`${baseUrl}/compare`);
     await pageA.getByRole("heading", { name: "Compare Evidence" }).waitFor();
     const checkboxes = pageA.getByRole("checkbox");
+    // A full document navigation remounts the module-level saved-library store.
+    // The heading renders before its authenticated Supabase read resolves, so
+    // wait for the two saved-study controls rather than asserting on first paint.
+    await checkboxes.nth(1).waitFor({ state: "visible", timeout: 15000 });
     assert.equal(await checkboxes.count(), 2, "comparison must offer two distinct saved studies");
     await checkboxes.nth(0).check();
     await checkboxes.nth(1).check();
