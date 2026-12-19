@@ -28,7 +28,7 @@ function isRejectedCredentialError(error: unknown): boolean {
   return name === "AuthInvalidJwtError"
     || name === "JWTExpired"
     || ["bad_jwt", "jwt_expired", "invalid_token"].includes(code)
-    || /\\b(jwt|token)\\b.*\\b(expired|invalid|malformed)\\b|\\b(expired|invalid|malformed)\\b.*\\b(jwt|token)\\b/i.test(message);
+    || /\b(jwt|token)\b.*\b(expired|invalid|malformed)\b|\b(expired|invalid|malformed)\b.*\b(jwt|token)\b/i.test(message);
 }
 
 /** Shared production verifier, also exercised against isolated local Supabase in CI. */
