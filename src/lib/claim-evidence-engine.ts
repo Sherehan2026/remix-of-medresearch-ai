@@ -245,7 +245,7 @@ const firstCapture = (text: string, patterns: readonly RegExp[]): string | null 
   return null;
 };
 
-const explicitPopulation = /\b(?:among|in)\s+((?:(?:adult|older|elderly|pediatric|paediatric|child|children|infant|neonatal|pregnant|female|male|human|patients?|participants?|subjects?|volunteers?|people|individuals?)\b[^,;.!?]{0,90})/i;
+const explicitPopulation = /\b(?:among|in)\s+((?:(?:adult|older|elderly|pediatric|paediatric|child|children|infant|neonatal|pregnant|female|male|human|patients?|participants?|subjects?|volunteers?|people|individuals?)\b[^,;.!?]{0,90}))/i;
 const explicitIntervention = /\b(?:exposed to|receiving|treated with|randomi[sz]ed to|assigned to|administered|underwent|use of|taking)\s+([^,;.!?]{1,100}?)(?=\s+\b(?:compared with|versus|vs\.?|relative to)\b|[,;.!?]|$)/i;
 const explicitComparator = /\b(?:compared with|versus|vs\.?|relative to)\s+([^,;.!?]{1,100})/i;
 const explicitOutcome = /\b(?:primary|secondary)?\s*(?:outcome|endpoint)\s+(?:was|of|:)?\s*([^,;.!?]{1,100})|\b((?:incidence|prevalence|mortality|survival|recurrence|relapse|pain|infection|hospitali[sz]ation|adverse events?|complications?))\b/i;
