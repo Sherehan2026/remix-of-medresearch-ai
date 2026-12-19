@@ -28,6 +28,23 @@ function createExpiredLocalJwt(subject: string): string {
   const signature = createHmac("sha256", jwtSecret).update(unsigned).digest("base64url");
   return `${unsigned}.${signature}`;
 }
+
+function createFutureExpInvalidSignatureJwt(subject: string): string {
+  const now = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({
+    aud: "authenticated",
+    exp: now + 3600,
+    iat: now,
+    iss: "supabase",
+    role: "authenticated",
+    sub: subject,
+  })).toString("base64url");
+  const unsigned = `${header}.${payload}`;
+  // Deliberately sign with a different secret: plausible claims must not authenticate.
+  const signature = createHmac("sha256", "not-the-local-jwt-secret").update(unsigned).digest("base64url");
+  return `${unsigned}.${signature}`;
+}
 const email = `middleware-${randomUUID()}@example.test`;
 const password = `Local-Test-${randomUUID()}-aA1!`;
 let userId: string | undefined;
@@ -60,16 +77,39 @@ try {
 
   await assert.rejects(verifySupabaseRequest(new Request("http://localhost/protected")),
     (error: unknown) => (error as { statusCode?: number }).statusCode === 401);
-  await assert.rejects(verifySupabaseRequest(new Request("http://localhost/protected", {
-    headers: { Authorization: "Bearer forged.not.valid" },
-  })), (error: unknown) => {
-    const statusCode = (error as { statusCode?: number }).statusCode;
-    // Supabase may classify an unverifiable local token as an auth rejection (401)
-    // or an unavailable verification response (503); either must fail closed.
-    return statusCode === 401 || statusCode === 503;
-  });
+  const forgedFutureExpToken = createFutureExpInvalidSignatureJwt(userId);
+  await assert.rejects(
+    verifySupabaseRequest(new Request("http://localhost/protected", {
+      headers: { Authorization: `Bearer ${forgedFutureExpToken}` },
+    })),
+    (error: unknown) => (error as { statusCode?: number }).statusCode === 401,
+    "a future exp claim with an invalid signature must be rejected as 401",
+  );
 
-  console.log("PASS: production verifier accepted a real local authenticated JWT and rejected missing, forged, and expired credentials.");
+  const expOnlyToken = forgedFutureExpToken.split(".").slice(0, 2).join(".");
+  await assert.rejects(
+    verifySupabaseRequest(new Request("http://localhost/protected", {
+      headers: { Authorization: `Bearer ${expOnlyToken}.eA` },
+    })),
+    (error: unknown) => (error as { statusCode?: number }).statusCode === 401,
+    "a token containing plausible exp claims without a valid signature must be rejected as 401",
+  );
+
+  const originalUrl = process.env.SUPABASE_URL;
+  try {
+    process.env.SUPABASE_URL = "http://127.0.0.1:1";
+    await assert.rejects(
+      verifySupabaseRequest(new Request("http://localhost/protected", {
+        headers: { Authorization: `Bearer ${token}` },
+      })),
+      (error: unknown) => (error as { statusCode?: number }).statusCode === 503,
+      "an unreachable Auth service must remain a 503, not be misclassified as an invalid credential",
+    );
+  } finally {
+    process.env.SUPABASE_URL = originalUrl;
+  }
+
+  console.log("PASS: production verifier accepted a real local authenticated JWT; rejected missing, expired, invalid-signature, and exp-only credentials with 401; and classified Auth network unavailability as 503.");
 } finally {
   if (userId) {
     const removed = await admin.auth.admin.deleteUser(userId);
