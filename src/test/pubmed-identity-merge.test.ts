@@ -157,12 +157,13 @@ describe("OpenAlex full record mapping", () => {
     });
 
     expect(study).not.toBeNull();
-    expect(study?.pmid).toBe("12345");
+    expect(study?.pmid).toBe("DOI:10.1000/example");
+    expect(study?.openAlexPmidCandidate).toBe("12345");
+    expect(study?.identityVerification).toBeUndefined();
     expect(study?.doi).toBe("10.1000/example");
     expect(study?.abstract).toEqual([{ label: "", text: "Retrieved abstract text" }]);
     expect(study?.sourceReferences).toEqual(expect.arrayContaining([
       expect.objectContaining({ identifierType: "openalex", identifier: "https://openalex.org/W1234567890" }),
-      expect.objectContaining({ identifierType: "pmid", identifier: "12345" }),
       expect.objectContaining({ identifierType: "pmcid", identifier: "PMC67890" }),
       expect.objectContaining({ identifierType: "doi", identifier: "10.1000/example" }),
     ]));
