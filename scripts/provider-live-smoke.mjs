@@ -138,7 +138,7 @@ async function verifyOpenAlex(record) {
   const pmidLookup = await request("OpenAlex PMID lookup " + record.pmid, pmidUrl, raw => {
     const data = JSON.parse(raw);
     const rows = Array.isArray(data?.results) ? data.results : [];
-    const exactRows = rows.filter(item => String(item?.ids?.pmid ?? "").split("/").pop() === record.pmid);
+    const exactRows = rows.filter(item => String(item?.ids?.pmid ?? "").split("/").filter(Boolean).pop() === record.pmid);
     if (!exactRows.length) {
       const error = new Error("OpenAlex returned no Work for the exact PubMed PMID");
       error.code = "provider-record-not-found";
@@ -150,7 +150,7 @@ async function verifyOpenAlex(record) {
     return {
       resultCount: rows.length,
       id: item.id,
-      pmid: String(item.ids.pmid).split("/").pop(),
+      pmid: String(item.ids.pmid).split("/").filter(Boolean).pop(),
       doi: normalizeDoi(item.doi),
       title: item.title ?? "",
       authors: item.authorships?.map(entry => entry.author?.display_name).filter(Boolean) ?? [],
