@@ -1156,10 +1156,11 @@ export type OpenAlexIdentityDiagnostics = {
   checks: OpenAlexIdentityCheck[];
   httpStatus?: number;
   rawPubMedResponse?: string;
+  rawOpenAlexResponse?: string;
 };
 
 function normalizeIdentityTitle(value: string): string {
-  return value.normalize("NFKC").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+  return value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 }
 
 /** Cross-check OpenAlex PMID candidates against PubMed before they enter the identity merge. */
@@ -1248,14 +1249,20 @@ async function searchOpenAlex(term: string, start: number, max: number, signal?:
   const q = new URLSearchParams({ search: providerSearchTerm(term), per_page: String(Math.min(max, 25)), page: String(Math.floor(start / Math.min(max, 25)) + 1),
     select: "id,doi,title,publication_year,authorships,primary_location,ids,biblio,abstract_inverted_index,type" });
   const res = await fetchOpenAlexWithRetry(`${OPENALEX}?${q}`, signal ? { signal } : {});
+  const rawOpenAlexResponse = await res.clone().text();
   if (!res.ok) throw new Error(`OpenAlex search failed (HTTP ${res.status}).`);
-  const { records: rawRecords, total } = normalizeOpenAlexSearchResponse(await res.json());
+  const { records: rawRecords, total } = normalizeOpenAlexSearchResponse(JSON.parse(rawOpenAlexResponse));
   const mapped = rawRecords.map(mapOpenAlexRecord);
   const studies = mapped.filter((study): study is Study => study !== null);
   const verified = await verifyOpenAlexStudyIdentities(studies, fetchPubMedStudies, signal);
   return {
     total, fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length,
-    studies: verified.studies, identityDiagnostics: verified.diagnostics,
+    studies: verified.studies,
+    identityDiagnostics: {
+      ...verified.diagnostics,
+      httpStatus: res.status,
+      rawOpenAlexResponse,
+    },
   };
 }
 
