@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { verifyClaimAgainstEvidence } from "./claim-evidence-engine";
+import { verifyClaimAgainstEvidence, verifyClaimNumericalIntegrity } from "./claim-evidence-engine";
 import { verifiedStudyAbstractSourceUrl, type Study } from "./pubmed";
 
 const studySchema = z.object({
@@ -322,15 +322,17 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       if (claimVerification.status !== "SUPPORTED") fail();
       if (group.items === parsed.disagreements) fail();
       const claimSentences = normalize(item.text).split(/(?<=[.!?])\s+/).filter(Boolean);
-      // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
-      // Preserve numeric meaning when checking interpretation claims. In particular,
-      // do not let -2.4 pass merely because the source contains +2.4 or 2.4.
-      // Keep the original decimal/grouping notation and percent/per-mille suffix.
-      const numericTokens = (value: string) =>
-        value.match(/(?<![\p{L}\p{N}_])[-+−]?\d+(?:[.,]\d+)*(?:[eE][-+]?\d+)?(?:%|‰)?/gu) ?? [];
-      const citedExcerpts = interpretation.sources.map((source) => normalize(source.quote)).join(" ");
-      const quotedNumbers = new Set(interpretation.sources.flatMap((s) => numericTokens(s.quote)));
-      if (numericTokens(item.text).some((n) => !quotedNumbers.has(n))) fail();
+      // Validate numeric values with context, sign, unit and statistical role.
+      // A matching digit elsewhere in the abstract is not sufficient evidence.
+      const numericVerification = verifyClaimNumericalIntegrity(
+        item.text,
+        interpretation.sources.map((source) => ({
+          pmid: source.pmid,
+          text: source.quote,
+          evidenceLevel: "abstract" as const,
+        })),
+      );
+      if (!numericVerification.valid) fail();
       // A matching p-value alone does not establish the direction of a significance claim.
       // Compare positive and negative classifications; substring matching would wrongly
       // treat "not statistically significant" as a positive match.
