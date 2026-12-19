@@ -162,6 +162,36 @@ async function signIn(page, user) {
   await page.waitForURL(url => url.pathname === "/saved", { timeout: 10000 });
 }
 
+async function waitForReactSearchHydration(page) {
+  const probeTerm = "SGLT2 inhibitors heart failure";
+  const probe = page.getByRole("button", { name: probeTerm, exact: true });
+  let lastError;
+  // The suggestion is a React onClick control outside the search form, so a
+  // successful URL transition proves this route's client handler is active
+  // without allowing a native form GET to masquerade as a search.
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    await probe.click();
+    try {
+      await page.waitForURL(
+        url => url.pathname === "/search" && url.searchParams.get("q") === probeTerm,
+        { timeout: 750 },
+      );
+      await page.waitForFunction(
+        expected => {
+          const input = document.querySelector('input[placeholder="e.g. vitamin D supplementation fracture prevention"]');
+          return input instanceof HTMLInputElement && input.value === expected;
+        },
+        probeTerm,
+        { timeout: 3000 },
+      );
+      return probeTerm;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw new Error(`React search route did not become interactive after 12 observable probes. Last observation: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
+}
+
 async function main() {
   const userA = await createUser(userAEmail);
   const userB = await createUser(userBEmail);
@@ -206,8 +236,15 @@ async function main() {
   try {
     await signIn(pageA, userA);
     await pageA.goto(`${baseUrl}/search`);
-    await pageA.getByPlaceholder("e.g. vitamin D supplementation fracture prevention").fill("malaria");
+    await waitForReactSearchHydration(pageA);
+    const searchInput = pageA.getByPlaceholder("e.g. vitamin D supplementation fracture prevention");
+    await searchInput.fill("malaria");
+    assert.equal(await searchInput.inputValue(), "malaria", "React-controlled search input must retain the entered query");
     await pageA.getByRole("button", { name: "Search", exact: true }).click();
+    await pageA.waitForURL(
+      url => url.pathname === "/search" && url.searchParams.get("q") === "malaria",
+      { timeout: 5000 },
+    );
 
     for (const title of titles) await pageA.getByRole("heading", { name: title, exact: true }).waitFor({ state: "visible", timeout: 20000 });
     assert.equal(await pageA.locator("article").count(), 2, "the two distinct source records must remain separate");
