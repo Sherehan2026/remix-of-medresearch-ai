@@ -13,6 +13,16 @@ export function normalizeDoi(value) {
     .replace(/^doi:/i, "");
 }
 
+/** Compare a direct OpenAlex PMID Work against the authoritative PubMed identity. */
+export function openAlexWorkIdentityConflicts(work, record) {
+  const conflicts = [];
+  const openAlexPmid = String(work?.ids?.pmid ?? "").split("/").pop();
+  if (openAlexPmid !== String(record?.pmid ?? "")) conflicts.push("pmid");
+  if (!normalizeDoi(work?.doi) || normalizeDoi(work.doi) !== normalizeDoi(record?.doi)) conflicts.push("doi");
+  if (!normalizeText(work?.title) || normalizeText(work.title) !== normalizeText(record?.title)) conflicts.push("title");
+  return conflicts;
+}
+
 /** Return a candidate only when exactly one OpenAlex result carries the requested DOI. */
 export function findUniqueOpenAlexDoiCandidate(records, doi) {
   if (!Array.isArray(records)) return null;
