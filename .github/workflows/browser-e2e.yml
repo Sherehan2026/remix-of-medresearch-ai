@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   browser-e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -37,13 +37,13 @@ jobs:
       - name: Add pinned browser automation dependency
         run: bun add --dev --exact playwright@1.57.0
 
-      - name: Install Chromium
-        run: bunx playwright install --with-deps chromium
-
       - name: Set up isolated Supabase CLI
         uses: supabase/setup-cli@v3
         with:
           version: 3.6.0
+
+      - name: Install Chromium
+        run: bunx playwright install --with-deps chromium
 
       - name: Start isolated local Supabase and apply migrations
         shell: bash
