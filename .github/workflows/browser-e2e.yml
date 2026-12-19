@@ -51,7 +51,10 @@ jobs:
         run: |
           set -euo pipefail
           if ! supabase start -x studio,mailpit,edge-runtime,logflare,vector,postgres-meta,realtime,storage-api,imgproxy,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1; then
-            echo "::error::Local Supabase failed to start. Diagnostics are retained only in the runner temporary directory."
+            mkdir -p e2e-artifacts
+            sed -E 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/[REDACTED_JWT]/g' "$RUNNER_TEMP/supabase-start.log" > e2e-artifacts/supabase-start.redacted.log
+            echo "::error::Local Supabase failed to start. Redacted startup diagnostics follow."
+            tail -n 160 e2e-artifacts/supabase-start.redacted.log
             exit 1
           fi
           supabase status -o env > "$RUNNER_TEMP/supabase.env"
