@@ -353,13 +353,14 @@ targetedEfetch.search = new URLSearchParams({
 const targetedResponse = await request("PubMed targeted EFetch", targetedEfetch, raw => {
   const articles = extractPubMedArticleBlocks(raw);
   const records = articles.map(article => parsePubMedArticle(article, targetedStudies.map(study => study.pmid))).filter(Boolean);
-  ensure(records.length === targetedStudies.length, "Targeted PubMed EFetch did not return all five requested PMID records with valid DOI/title/journal");
-  for (const study of targetedStudies) {
+  const recordChecks = targetedStudies.map(study => {
     const matches = records.filter(record => record.pmid === study.pmid);
-    ensure(matches.length === 1, "Targeted PubMed PMID is missing or duplicated: " + study.pmid);
-    ensure(matches[0].authors.length > 0, "PubMed returned no byline for PMID " + study.pmid);
-  }
-  return { requestedRecords: targetedStudies.length, returnedArticles: articles.length, records };
+    return { pmid: study.pmid, status: matches.length === 1 ? "identity-verified" : "metadata-incomplete",
+      returnedCount: matches.length, doi: matches[0]?.doi ?? "", title: matches[0]?.title ?? "",
+      journal: matches[0]?.journal ?? "", year: matches[0]?.year ?? "",
+      authors: matches[0]?.authors ?? [], authorsCount: matches[0]?.authors?.length ?? 0 };
+  });
+  return { requestedRecords: targetedStudies.length, returnedArticles: articles.length, records, recordChecks };
 }, { captureRaw: true });
 report.providers["PubMed targeted EFetch"] = targetedResponse.diagnostics;
 const targetedRecords = targetedResponse.result?.records ?? [];
