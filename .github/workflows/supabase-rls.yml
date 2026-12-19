@@ -1,5 +1,6 @@
 name: Supabase RLS isolation
 # Keep full owner-isolation and production-auth middleware checks in the final certification gate.
+# Re-run the full RLS and middleware proof on the final candidate SHA.
 
 on:
   push:
