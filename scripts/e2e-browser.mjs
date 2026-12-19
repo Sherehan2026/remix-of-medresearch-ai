@@ -118,12 +118,23 @@ async function main() {
   pageA.on("console", message => {
     if (message.type() === "error") browserDiagnostics.push({ type: "console-error", message: message.text() });
   });
-  pageA.on("response", async response => {
-    if (!response.url().includes("/auth/v1/token")) return;
-    const entry = { type: "auth-response", status: response.status(), url: new URL(response.url()).pathname };
-    if (!response.ok()) {
-      entry.errorBody = (await response.text().catch(() => "")).slice(0, 2000);
+  pageA.on("request", request => {
+    const url = new URL(request.url());
+    if (url.origin === new URL(supabaseUrl).origin && (url.pathname.startsWith("/auth/v1/") || url.pathname.startsWith("/rest/v1/"))) {
+      browserDiagnostics.push({ type: "supabase-request", method: request.method(), path: url.pathname });
     }
+  });
+  pageA.on("requestfailed", request => {
+    const url = new URL(request.url());
+    if (url.origin === new URL(supabaseUrl).origin) {
+      browserDiagnostics.push({ type: "supabase-request-failed", method: request.method(), path: url.pathname, error: request.failure()?.errorText ?? "unknown" });
+    }
+  });
+  pageA.on("response", async response => {
+    const url = new URL(response.url());
+    if (url.origin !== new URL(supabaseUrl).origin || !(url.pathname.startsWith("/auth/v1/") || url.pathname.startsWith("/rest/v1/"))) return;
+    const entry = { type: "supabase-response", status: response.status(), path: url.pathname };
+    if (!response.ok()) entry.errorBody = (await response.text().catch(() => "")).slice(0, 2000);
     browserDiagnostics.push(entry);
   });
 
@@ -231,9 +242,27 @@ async function main() {
   } catch (error) {
     await mkdir("e2e-artifacts", { recursive: true });
     await pageA.screenshot({ path: "e2e-artifacts/failure.png", fullPage: true }).catch(() => undefined);
+    const pageState = await pageA.evaluate(() => ({
+      readyState: document.readyState,
+      url: location.href,
+      inputs: Array.from(document.querySelectorAll("input")).map(input => ({
+        type: input.type,
+        name: input.name,
+        valuePresent: input.value.length > 0,
+        valueLength: input.value.length,
+        valid: input.checkValidity(),
+        willValidate: input.willValidate,
+      })),
+      buttons: Array.from(document.querySelectorAll("button")).map(button => ({
+        text: button.innerText.trim(),
+        disabled: button.disabled,
+      })),
+      alerts: Array.from(document.querySelectorAll('[role="alert"]')).map(node => node.textContent?.trim() ?? ""),
+      forms: document.querySelectorAll("form").length,
+    })).catch(() => null);
     await (await import("node:fs/promises")).writeFile(
       "e2e-artifacts/browser-diagnostics.json",
-      JSON.stringify({ url: pageA.url(), error: error instanceof Error ? error.message : String(error), browserDiagnostics }, null, 2),
+      JSON.stringify({ url: pageA.url(), error: error instanceof Error ? error.message : String(error), browserDiagnostics, pageState }, null, 2),
     ).catch(() => undefined);
     console.error("Browser E2E diagnostic snapshot:", JSON.stringify(browserDiagnostics));
     throw error;
