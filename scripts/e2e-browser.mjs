@@ -93,6 +93,14 @@ async function createUser(email) {
 
 async function signIn(page, user) {
   await page.goto(`${baseUrl}/auth`);
+
+  // Confirm that the hydrated React event handlers are active before submitting.
+  // A pre-hydration click would fall through to the form's native GET behavior.
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await page.locator("form").getByRole("button", { name: "Create account", exact: true }).waitFor({ state: "visible" });
+  await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
+  await page.locator("form").getByRole("button", { name: "Sign in", exact: true }).waitFor({ state: "visible" });
+
   await page.getByLabel("Email address").fill(user.email);
   await page.getByLabel("Password").fill(password);
   await page.locator("form").getByRole("button", { name: "Sign in", exact: true }).click();
