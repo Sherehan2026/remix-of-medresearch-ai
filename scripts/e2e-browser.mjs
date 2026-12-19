@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
 import { chromium } from "playwright";
 
@@ -365,8 +365,16 @@ async function main() {
     assert.deepEqual(userBRows.data, [], "second account must not inherit the first account's saved records");
 
     await pageA.goto(`${baseUrl}/auth`);
+    const authStorageBeforeSignOut = await pageA.evaluate(() =>
+      Object.keys(localStorage).filter(key => key.endsWith("-auth-token")),
+    );
+    assert.ok(authStorageBeforeSignOut.length > 0, "account A session must be persisted in this browser context before sign-out");
     await pageA.getByRole("button", { name: "Sign out", exact: true }).click();
     await pageA.getByText("You have signed out.", { exact: true }).waitFor();
+    const authStorageAfterSignOut = await pageA.evaluate(() =>
+      Object.keys(localStorage).filter(key => key.endsWith("-auth-token")),
+    );
+    assert.deepEqual(authStorageAfterSignOut, [], "sign-out must remove persisted Supabase auth tokens from the same browser context");
     await pageA.goto(`${baseUrl}/saved`);
     await pageA.getByText("No saved references yet.", { exact: false }).waitFor({ state: "visible" });
     const userARows = await admin.from("saved_studies").select("pmid").eq("user_id", userA.id).order("pmid");
@@ -395,7 +403,37 @@ async function main() {
     assert.ifError(anonymousRows.error);
     assert.deepEqual(anonymousRows.data, [], "anonymous browser-equivalent client must not read saved references");
 
-    console.log("PASS: real Chromium browser journey covered live UI routing, PubMed result rendering and source links, separate study identities, authenticated saves and database readback, Vancouver clipboard, RIS and BibTeX downloads, comparison selection, two-account isolation, sign-out, expired JWT rejection, and anonymous RLS.");
+    const uncaughtPageErrors = browserDiagnostics.filter(entry => entry.type === "pageerror");
+    assert.deepEqual(uncaughtPageErrors, [], "the browser journey must not produce uncaught page errors");
+
+    await mkdir("e2e-artifacts", { recursive: true });
+    await writeFile(
+      "e2e-artifacts/browser-e2e-success.json",
+      JSON.stringify({
+        status: "passed",
+        headSha: process.env.GITHUB_SHA ?? null,
+        checks: {
+          authenticatedLoginAndReloadedSession: true,
+          twoDistinctPubMedStudyIdentities: 2,
+          savedStudiesPersistedAndRestored: 2,
+          vancouverClipboardExport: true,
+          risExport: true,
+          bibtexExport: true,
+          comparisonOfBothStudies: true,
+          accountASeedRowsBeforeRlsProbe: userARlsFixture.data.length,
+          accountBUnfilteredRlsRowsVisible: userBUnfilteredRows.data.length,
+          sameBrowserContextAccountSwitch: true,
+          supabaseAuthStorageClearedAfterSignOut: authStorageAfterSignOut.length === 0,
+          expiredJwtHttpStatus: expired.status,
+          expiredJwtReasonVerified: /expired|expir/i.test(expiredBody),
+          anonymousSavedStudyRowsVisible: anonymousRows.data.length,
+          uncaughtPageErrors: uncaughtPageErrors.length,
+        },
+        browserDiagnostics,
+      }, null, 2),
+    );
+
+    console.log("PASS: real Chromium browser journey covered live UI routing, PubMed result rendering and source links, separate study identities, authenticated saves and database readback, Vancouver clipboard, RIS and BibTeX downloads, comparison selection, unfiltered account-B RLS isolation, same-context account switch and auth-storage clearing, expired JWT rejection, and anonymous RLS.");
     await contextB.close();
   } catch (error) {
     await mkdir("e2e-artifacts", { recursive: true });
