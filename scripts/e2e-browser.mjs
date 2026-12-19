@@ -354,10 +354,22 @@ async function main() {
     assert.ifError(userARows.error);
     assert.deepEqual(userARows.data.map(row => row.pmid), [...pmids].sort(), "first account's records must persist after sign-out");
 
+    // Reuse the same browser context for the second account. This proves an
+    // account transition cannot render the previous account's in-memory library.
+    await signIn(pageA, userB);
+    await pageA.goto(`${baseUrl}/saved`);
+    await pageA.getByText("No saved references yet.", { exact: false }).waitFor({ state: "visible" });
+    assert.equal(await pageA.locator("ol li").count(), 0, "switching accounts in the same browser context must not reveal the previous account's saved studies");
+    const switchedAccountRows = await admin.from("saved_studies").select("pmid").eq("user_id", userB.id);
+    assert.ifError(switchedAccountRows.error);
+    assert.deepEqual(switchedAccountRows.data, [], "second account must remain empty after same-context account switch");
+
     const expired = await fetch(`${supabaseUrl}/auth/v1/user`, {
       headers: { apikey: anonKey, Authorization: `Bearer ${createExpiredJwt(userA.id)}` },
     });
-    assert.equal(expired.status, 403, "Supabase Auth must reject an expired local JWT with HTTP 403 Forbidden");
+    assert.equal(expired.status, 403, "Supabase Auth must reject an expired, correctly signed local JWT with HTTP 403 Forbidden");
+    const expiredBody = await expired.text();
+    assert.match(expiredBody, /expired|expir/i, "HTTP 403 must explicitly identify token expiration, not merely reject an unrelated malformed credential");
 
     const anonymous = createClient(supabaseUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const anonymousRows = await anonymous.from("saved_studies").select("id");
