@@ -288,6 +288,9 @@ async function main() {
 
     await pageA.goto(`${baseUrl}/saved`);
     await pageA.getByRole("heading", { name: "Saved References" }).waitFor();
+    // The route first renders its explicit loading state while the authenticated
+    // saved_studies read completes. Wait for that state to resolve before counting rows.
+    await pageA.getByRole("status").waitFor({ state: "hidden", timeout: 15000 });
     assert.equal(await pageA.locator("ol li").count(), 2, "both saved records must be restored from the local database");
     const savedText = await pageA.locator("ol").innerText();
     for (const title of titles) assert.ok(savedText.includes(title), `Vancouver list must contain ${title}`);
