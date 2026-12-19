@@ -201,7 +201,7 @@ describe("provider live smoke parsing helpers", () => {
 
   it("does not invent author names when PubMed author fields are absent", () => {
     const xml = "<AuthorList><Author><LastName>Smith</LastName></Author><Author><ForeName>Jane</ForeName></Author><Author></Author><Author><LastName>Jones</LastName><ForeName>John</ForeName></Author></AuthorList>";
-    assert.deepEqual(extractPubMedAuthors(xml), ["Smith", "Jane", "Jones John"]);
+    assert.deepEqual(extractPubMedAuthors(xml), ["Smith", "Jane", "John Jones"]);
   });
   it("reports each Crossref bibliographic disagreement without hiding identity conflicts", () => {
     const anchor = { doi: "10.1000/one", title: "Verified R&D study", authors: ["Jane Smith", "John Jones"], year: "2024", journal: "Journal of Medicine" };
