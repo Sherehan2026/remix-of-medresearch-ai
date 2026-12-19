@@ -199,6 +199,20 @@ async function main() {
   const contextA = await browser.newContext({ acceptDownloads: true });
   const pageA = await contextA.newPage();
   const browserDiagnostics = [];
+  const emptySearchGetRequests = [];
+  pageA.on("request", request => {
+    const rawUrl = request.url();
+    const url = new URL(rawUrl);
+    if (
+      request.method() === "GET" &&
+      url.origin === new URL(baseUrl).origin &&
+      url.pathname === "/search" &&
+      url.search === "" &&
+      rawUrl.includes("/search?")
+    ) {
+      emptySearchGetRequests.push(rawUrl);
+    }
+  });
   pageA.on("pageerror", error => browserDiagnostics.push({ type: "pageerror", message: error.message }));
   pageA.on("console", message => {
     if (message.type() === "error") browserDiagnostics.push({ type: "console-error", message: message.text() });
@@ -245,6 +259,7 @@ async function main() {
       url => url.pathname === "/search" && url.searchParams.get("q") === "malaria",
       { timeout: 5000 },
     );
+    assert.deepEqual(emptySearchGetRequests, [], "React search submission must not issue an empty native GET to /search?");
 
     for (const title of titles) await pageA.getByRole("heading", { name: title, exact: true }).waitFor({ state: "visible", timeout: 20000 });
     assert.equal(await pageA.locator("article").count(), 2, "the two distinct source records must remain separate");
@@ -254,8 +269,21 @@ async function main() {
 
     for (const title of titles) {
       const article = pageA.locator("article").filter({ has: pageA.getByRole("heading", { name: title, exact: true }) });
+      const saveResponsePromise = pageA.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.origin === new URL(supabaseUrl).origin &&
+          url.pathname === "/rest/v1/saved_studies" &&
+          response.request().method() === "POST";
+      }, { timeout: 15000 });
       await article.getByRole("button", { name: "Save Study", exact: true }).click();
-      await article.getByRole("button", { name: "Saved", exact: true }).waitFor({ state: "visible" });
+      const saveResponse = await saveResponsePromise;
+      assert.equal(saveResponse.status(), 201, `saving "${title}" must create exactly one saved-study row`);
+      // aria-label is the accessible name ("Unsave study"); "Saved" is the
+      // visible label. Assert both semantics rather than querying the wrong name.
+      const savedButton = article.getByRole("button", { name: "Unsave study", exact: true });
+      await savedButton.waitFor({ state: "visible" });
+      assert.equal(await savedButton.getAttribute("aria-pressed"), "true", `"${title}" must expose its saved state`);
+      assert.equal((await savedButton.innerText()).trim(), "Saved", `"${title}" must display the Saved label`);
     }
 
     await pageA.goto(`${baseUrl}/saved`);
