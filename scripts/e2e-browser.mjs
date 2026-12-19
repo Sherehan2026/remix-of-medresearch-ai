@@ -94,16 +94,58 @@ async function createUser(email) {
 async function signIn(page, user) {
   await page.goto(`${baseUrl}/auth`);
 
-  // Confirm that the hydrated React event handlers are active before submitting.
-  // A pre-hydration click would fall through to the form's native GET behavior.
-  await page.getByRole("button", { name: "Create account", exact: true }).click();
-  await page.locator("form").getByRole("button", { name: "Create account", exact: true }).waitFor({ state: "visible" });
-  await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
-  await page.locator("form").getByRole("button", { name: "Sign in", exact: true }).waitFor({ state: "visible" });
+  // A Playwright click can occur before React attaches handlers. Prove the
+  // client-side mode transition by observing the submit button change, retrying
+  // only while that observable React state transition has not happened.
+  async function selectMode(tabLabel, submitLabel) {
+    const tab = page.getByRole("button", { name: tabLabel, exact: true });
+    const submit = page.locator("form").getByRole("button", { name: submitLabel, exact: true });
+    let lastError;
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      await tab.click();
+      try {
+        await submit.waitFor({ state: "visible", timeout: 1000 });
+        return;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw new Error(`React auth mode transition did not occur for "${tabLabel}". Last observation: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
+  }
 
-  await page.getByLabel("Email address").fill(user.email);
-  await page.getByLabel("Password").fill(password);
+  await selectMode("Create account", "Create account");
+  await selectMode("Sign in", "Sign in");
+
+  const emailInput = page.getByLabel("Email address");
+  const passwordInput = page.getByLabel("Password");
+  await emailInput.waitFor({ state: "visible" });
+  await passwordInput.waitFor({ state: "visible" });
+  await emailInput.fill(user.email);
+  await passwordInput.fill(password);
+
+  const formState = await page.locator("form").evaluate(form => {
+    const email = form.querySelector('input[type="email"]');
+    const password = form.querySelector('input[type="password"]');
+    return {
+      emailPresent: Boolean(email?.value),
+      passwordPresent: Boolean(password?.value),
+      valid: form.checkValidity(),
+    };
+  });
+  assert.deepEqual(formState, { emailPresent: true, passwordPresent: true, valid: true }, "auth form must contain valid test credentials before submit");
+  assert.equal(new URL(page.url()).search, "", "auth page must not have a native GET query before submit");
+
+  const authResponsePromise = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.origin === new URL(supabaseUrl).origin &&
+      url.pathname === "/auth/v1/token" &&
+      response.request().method() === "POST";
+  }, { timeout: 15000 });
+
   await page.locator("form").getByRole("button", { name: "Sign in", exact: true }).click();
+  const authResponse = await authResponsePromise;
+  assert.equal(authResponse.status(), 200, `Supabase password authentication must succeed (HTTP ${authResponse.status()})`);
+
   await page.waitForFunction(
     () => window.location.pathname === "/saved" || Boolean(document.querySelector('[role="alert"]')),
     undefined,
@@ -113,6 +155,11 @@ async function signIn(page, user) {
     const authError = await page.locator('[role="alert"]').innerText().catch(() => "No accessible authentication error was rendered.");
     throw new Error(`Sign-in did not reach /saved. Current URL: ${page.url()}. Authentication UI error: ${authError}`);
   }
+
+  // Reload proves that the authenticated session survives a full document
+  // navigation rather than merely keeping client-side route state.
+  await page.reload();
+  await page.waitForURL(url => url.pathname === "/saved", { timeout: 10000 });
 }
 
 async function main() {
