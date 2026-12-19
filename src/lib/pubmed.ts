@@ -100,6 +100,14 @@ export type Study = {
   abstractSource?: SourceReference;
   /** Provider record retained separately because its DOI conflicts with a verified PMID association. */
   identityStatus?: "unresolved";
+  /** Independent PubMed check for an OpenAlex-supplied PMID. */
+  identityVerification?: {
+    status: "identity-verified" | "identity-mismatch" | "source-record-not-found" | "source-unavailable" | "metadata-incomplete";
+    candidatePmid?: string;
+    reason?: string;
+  };
+  /** Candidate PMID is diagnostic only until PubMed independently verifies it. */
+  openAlexPmidCandidate?: string;
   /** Provider-specific publication dates retained independently from the selected citation year. */
   publicationDates?: StudyPublicationDates;
   /** Bibliographic fields whose non-empty values disagree across records merged under one verified identity. */
@@ -394,7 +402,7 @@ export type SearchResult = {
   sourceDiagnostics: {
     pubmed: { fetchedIds: number; requestedIds: number; rejectedIds: number; returnedDetails: number; missingDetails: number };
     europePmc: { fetchedRecords: number; acceptedRecords: number; rejectedRecords: number };
-    openAlex: { fetchedRecords: number; acceptedRecords: number; rejectedRecords: number };
+    openAlex: { fetchedRecords: number; acceptedRecords: number; rejectedRecords: number; identityDiagnostics?: OpenAlexIdentityDiagnostics };
     crossrefSearch: { fetchedRecords: number; acceptedRecords: number; rejectedRecords: number };
   };
 };
@@ -594,12 +602,17 @@ function pubMedXmlText(node: PubMedXmlNode | undefined): string {
   return node.children.map((child) => typeof child === "string" ? child : pubMedXmlText(child)).join("");
 }
 
-export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): Promise<Study[]> {
+export type PubMedResponseCapture = { httpStatus?: number; rawResponse?: string; returnedPmids?: string[] };
+
+export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal, capture?: PubMedResponseCapture): Promise<Study[]> {
   if (!ids.length) return [];
   assertValidRequestedPubMedIds(ids);
   const res = await fetchWithTimeout(`${BASE}/efetch.fcgi?db=pubmed&retmode=xml&id=${ids.join(",")}&${TOOL}`, signal ? { signal } : {});
+  if (capture) capture.httpStatus = res.status;
+  const rawResponse = await res.text();
+  if (capture) capture.rawResponse = rawResponse;
   if (!res.ok) throw new Error(`Could not load PubMed study details (HTTP ${res.status}).`);
-  const doc = parsePubMedXml(await res.text());
+  const doc = parsePubMedXml(rawResponse);
   const txt = (el: PubMedXmlNode | null | undefined, sel: string) => pubMedXmlText(selectPubMedXml(el, sel)[0]).trim();
   const requestedIds = new Set(ids);
   const parsedStudies = selectPubMedXml(doc, "PubmedArticle").map((a) => {
@@ -674,7 +687,9 @@ export async function fetchPubMedStudies(ids: string[], signal?: AbortSignal): P
   // EFetch should return only requested PMIDs. Treat any unrelated response
   // record as out-of-scope rather than allowing it into cross-provider dedup.
   const requestedStudies = parsedStudies.filter((study) => /^[1-9]\d*$/.test(study.pmid) && requestedIds.has(study.pmid));
-  return assertUniquePubMedDetailRecords(requestedStudies);
+  const uniqueStudies = assertUniquePubMedDetailRecords(requestedStudies);
+  if (capture) capture.returnedPmids = uniqueStudies.map((study) => study.pmid);
+  return uniqueStudies;
 }
 
 export type EuropePmcRetryOptions = {
@@ -1091,7 +1106,9 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
   const pmcid = /^PMC[1-9]\d*$/i.test(rawPmcid) ? rawPmcid : "";
   const rawDoi = typeof r.doi === "string" ? normalizedDoi(r.doi) : "";
   const doi = isValidNormalizedDoi(rawDoi) ? rawDoi : "";
-  const pmid = rawPmid || (pmcid ? "PMCID:" + pmcid : doi ? "DOI:" + doi : "OPENALEX:" + openAlexId.split("/").pop());
+  // OpenAlex's PMID is only a candidate. Never promote it to the canonical
+  // study identity until an independent PubMed EFetch confirms PMID + DOI + title.
+  const pmid = pmcid ? "PMCID:" + pmcid : doi ? "DOI:" + doi : "OPENALEX:" + openAlexId.split("/").pop();
 
   const authors = (Array.isArray(r.authorships) ? r.authorships : [])
     .map((a) => a && typeof a === "object" ? a.author?.display_name : undefined)
@@ -1109,7 +1126,6 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
   const pubType = safeText(r.type);
   const sourceReferences: SourceReference[] = [
     { provider: "OpenAlex", identifierType: "openalex", identifier: openAlexId, recordUrl: openAlexId },
-    ...(rawPmid ? [{ provider: "OpenAlex" as const, identifierType: "pmid" as const, identifier: rawPmid, recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" }] : []),
     ...(pmcid ? [{ provider: "OpenAlex" as const, identifierType: "pmcid" as const, identifier: pmcid, recordUrl: "https://europepmc.org/article/PMC/" + pmcid }] : []),
     ...(doi ? [{ provider: "OpenAlex" as const, identifierType: "doi" as const, identifier: doi, recordUrl: buildDoiResolverUrl(doi) }] : []),
   ];
@@ -1124,9 +1140,107 @@ export function mapOpenAlexRecord(r: OpenAlexRecord): Study | null {
     doi, abstract: abstractText ? [{ label: "", text: abstractText }] : [],
     pubTypes: pubType ? [pubType] : [],
     source: "OpenAlex" as const,
-    sourceUrl: rawPmid ? "https://pubmed.ncbi.nlm.nih.gov/" + rawPmid + "/" : doi ? buildDoiResolverUrl(doi) : openAlexId,
+    sourceUrl: doi ? buildDoiResolverUrl(doi) : openAlexId,
     metadataSources: ["OpenAlex"], sourceReferences, fieldSources,
+    ...(rawPmid ? { openAlexPmidCandidate: rawPmid } : {}),
     ...(abstractText ? { abstractSource: openAlexReference } : {}),
+  };
+}
+
+export type OpenAlexIdentityCheck = {
+  pmid: string;
+  status: "identity-verified" | "identity-mismatch" | "source-record-not-found" | "source-unavailable" | "metadata-incomplete";
+  reason?: string;
+};
+export type OpenAlexIdentityDiagnostics = {
+  checks: OpenAlexIdentityCheck[];
+  httpStatus?: number;
+  rawPubMedResponse?: string;
+};
+
+function normalizeIdentityTitle(value: string): string {
+  return value.normalize("NFKC").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+}
+
+/** Cross-check OpenAlex PMID candidates against PubMed before they enter the identity merge. */
+export async function verifyOpenAlexStudyIdentities(
+  studies: Study[],
+  fetcher: typeof fetchPubMedStudies = fetchPubMedStudies,
+  signal?: AbortSignal,
+): Promise<{ studies: Study[]; diagnostics: OpenAlexIdentityDiagnostics }> {
+  const candidates = [...new Set(studies.map((study) => study.openAlexPmidCandidate).filter((pmid): pmid is string => Boolean(pmid)))];
+  const capture: PubMedResponseCapture = {};
+  let pubmedRecords: Study[] = [];
+  let unavailableReason = "";
+  if (candidates.length) {
+    try {
+      pubmedRecords = await fetcher(candidates, signal, capture);
+    } catch (error) {
+      if (signal?.aborted) throw signal.reason ?? error;
+      unavailableReason = error instanceof Error ? error.message : "PubMed identity verification request failed.";
+    }
+  }
+  const pubmedById = new Map(pubmedRecords.map((record) => [record.pmid, record]));
+  const checks: OpenAlexIdentityCheck[] = [];
+  const verifiedStudies = studies.map((study) => {
+    const pmid = study.openAlexPmidCandidate;
+    if (!pmid) {
+      const check: OpenAlexIdentityCheck = { pmid: "", status: "metadata-incomplete", reason: "OpenAlex did not provide a valid PMID; no independent PMID check was possible." };
+      study.identityVerification = check;
+      checks.push(check);
+      return study;
+    }
+    if (unavailableReason) {
+      const check: OpenAlexIdentityCheck = { pmid, status: "source-unavailable", reason: unavailableReason };
+      study.identityVerification = check;
+      checks.push(check);
+      return study;
+    }
+    const pubmed = pubmedById.get(pmid);
+    if (!pubmed) {
+      const check: OpenAlexIdentityCheck = { pmid, status: "source-record-not-found", reason: "PubMed responded successfully but did not return the requested PMID." };
+      study.identityVerification = check;
+      checks.push(check);
+      return study;
+    }
+    const openAlexDoi = normalizedDoi(study.doi);
+    const pubmedDoi = normalizedDoi(pubmed.doi);
+    const openAlexTitle = normalizeIdentityTitle(study.title);
+    const pubmedTitle = normalizeIdentityTitle(pubmed.title);
+    if (!openAlexDoi || !pubmedDoi || !openAlexTitle || !pubmedTitle) {
+      const check: OpenAlexIdentityCheck = { pmid, status: "metadata-incomplete", reason: "Both provider records must contain a DOI and title before identity can be verified." };
+      study.identityVerification = check;
+      checks.push(check);
+      return study;
+    }
+    if (openAlexDoi !== pubmedDoi || openAlexTitle !== pubmedTitle) {
+      const conflicts = [
+        ...(openAlexDoi !== pubmedDoi ? ["DOI"] : []),
+        ...(openAlexTitle !== pubmedTitle ? ["title"] : []),
+      ];
+      const check: OpenAlexIdentityCheck = { pmid, status: "identity-mismatch", reason: "PubMed and OpenAlex disagree on " + conflicts.join(" and ") + "." };
+      study.identityVerification = check;
+      checks.push(check);
+      return study;
+    }
+    study.pmid = pmid;
+    study.sourceReferences = mergeSourceReferences(study.sourceReferences, [{
+      provider: "OpenAlex", identifierType: "pmid", identifier: pmid,
+      recordUrl: "https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/",
+    }]);
+    study.sourceUrl = "https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/";
+    const check: OpenAlexIdentityCheck = { pmid, status: "identity-verified" };
+    study.identityVerification = check;
+    checks.push(check);
+    return study;
+  });
+  return {
+    studies: verifiedStudies,
+    diagnostics: {
+      checks,
+      ...(capture.httpStatus !== undefined ? { httpStatus: capture.httpStatus } : {}),
+      ...(capture.rawResponse !== undefined ? { rawPubMedResponse: capture.rawResponse } : {}),
+    },
   };
 }
 
@@ -1138,7 +1252,11 @@ async function searchOpenAlex(term: string, start: number, max: number, signal?:
   const { records: rawRecords, total } = normalizeOpenAlexSearchResponse(await res.json());
   const mapped = rawRecords.map(mapOpenAlexRecord);
   const studies = mapped.filter((study): study is Study => study !== null);
-  return { total, fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length, studies };
+  const verified = await verifyOpenAlexStudyIdentities(studies, fetchPubMedStudies, signal);
+  return {
+    total, fetchedRecords: rawRecords.length, rejectedRecords: rawRecords.length - studies.length,
+    studies: verified.studies, identityDiagnostics: verified.diagnostics,
+  };
 }
 
 /** Accept Crossref enrichment only when both the requested DOI and publication title match. */
@@ -2175,7 +2293,12 @@ export async function searchStudies(term: string, start = 0, max = 10, signal?: 
     sourceDiagnostics: {
       pubmed: { fetchedIds: pubmed.fetchedCount, requestedIds: new Set(pubmed.ids).size, rejectedIds: pubmed.rejectedCount, returnedDetails: new Set(pubmed.ids).size - missingPubMedDetails, missingDetails: missingPubMedDetails },
       europePmc: { fetchedRecords: europeResult?.fetchedRecords ?? 0, acceptedRecords: europeResult?.studies.length ?? 0, rejectedRecords: europeResult?.rejectedRecords ?? 0 },
-      openAlex: { fetchedRecords: openAlexResult?.fetchedRecords ?? 0, acceptedRecords: openAlexResult?.studies.length ?? 0, rejectedRecords: openAlexResult?.rejectedRecords ?? 0 },
+      openAlex: {
+        fetchedRecords: openAlexResult?.fetchedRecords ?? 0,
+        acceptedRecords: openAlexResult?.studies.length ?? 0,
+        rejectedRecords: openAlexResult?.rejectedRecords ?? 0,
+        ...(openAlexResult?.identityDiagnostics ? { identityDiagnostics: openAlexResult.identityDiagnostics } : {}),
+      },
       crossrefSearch: { fetchedRecords: crossrefResult?.fetchedRecords ?? 0, acceptedRecords: crossrefResult?.studies.length ?? 0, rejectedRecords: crossrefResult?.rejectedRecords ?? 0 },
     },
   };
