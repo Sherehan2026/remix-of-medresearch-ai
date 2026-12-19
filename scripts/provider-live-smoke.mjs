@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { buildOpenAlexTitleSearchUrl, buildOpenAlexTitleAuthorSearchUrl, extractPubMedArticleBlocks, compareBibliography, uniquePubMedRecordsByPmid, findUniqueOpenAlexDoiCandidate, classifyProviderFailure, providerFailureDiagnostics, shouldRetryProviderError, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { buildOpenAlexTitleSearchUrl, buildOpenAlexTitleAuthorSearchUrl, extractPubMedArticleBlocks, compareBibliography, uniquePubMedRecordsByPmid, findUniqueOpenAlexDoiCandidate, openAlexWorkIdentityConflicts, classifyProviderFailure, providerFailureDiagnostics, shouldRetryProviderError, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -131,6 +131,35 @@ async function verifyOpenAlex(record) {
   const url = new URL("https://api.openalex.org/works");
   url.search = new URLSearchParams({ filter: "doi:" + record.doi, per_page: "5" }).toString();
   const captureTargetedRaw = true;
+  // Resolve the PubMed identifier directly before DOI/title discovery. A
+  // direct PMID hit is still checked against PubMed's DOI and normalized title.
+  const pmidUrl = "https://api.openalex.org/works/pmid:" + encodeURIComponent(record.pmid);
+  const pmidLookup = await request("OpenAlex PMID lookup " + record.pmid, pmidUrl, raw => {
+    const item = JSON.parse(raw);
+    ensure(item?.id && item?.ids?.pmid, "OpenAlex PMID endpoint returned no identifiable Work");
+    const conflicts = openAlexWorkIdentityConflicts(item, record);
+    return {
+      id: item.id,
+      pmid: String(item.ids.pmid).split("/").pop(),
+      doi: normalizeDoi(item.doi),
+      title: item.title ?? "",
+      authors: item.authorships?.map(entry => entry.author?.display_name).filter(Boolean) ?? [],
+      authorshipCount: Array.isArray(item.authorships) ? item.authorships.length : 0,
+      journal: item.primary_location?.source?.display_name ?? "",
+      identityConflicts: conflicts,
+    };
+  }, { captureRaw: captureTargetedRaw });
+  const pmidLookupStatus = pmidLookup.result
+    ? (pmidLookup.result.identityConflicts.length ? "identity-mismatch" : "identity-verified")
+    : pmidLookup.diagnostics.failureType === "http-not-found" ? "no-result" : "failed";
+  if (pmidLookupStatus === "identity-mismatch") {
+    return {
+      status: "identity-mismatch",
+      pmidLookup: { status: pmidLookupStatus, record: pmidLookup.result, diagnostics: pmidLookup.diagnostics },
+      diagnostics: pmidLookup.diagnostics,
+    };
+  }
+
   const doiSearch = await request("OpenAlex DOI search " + record.doi, url, raw => {
     const data = JSON.parse(raw);
     const candidates = Array.isArray(data?.results) ? data.results : [];
@@ -144,6 +173,18 @@ async function verifyOpenAlex(record) {
   }, { captureRaw: captureTargetedRaw });
 
   let search = doiSearch;
+  // If the direct PMID lookup found an exact record, retain it as an
+  // independent identity path; DOI and title searches below remain diagnostic.
+  if (pmidLookup.result && !doiSearch.result?.exact) {
+    search = {
+      ...doiSearch,
+      result: {
+        ...(doiSearch.result ?? {}),
+        lookupMethod: "pmid-direct+doi-filter",
+        exact: { id: pmidLookup.result.id, doi: pmidLookup.result.doi, title: pmidLookup.result.title },
+      },
+    };
+  }
   if (doiSearch.result && !doiSearch.result.exact) {
     // A DOI-filter miss is not proof that the title is absent from OpenAlex.
     // Search by the PubMed title, but still require a unique exact DOI and then
@@ -212,8 +253,9 @@ async function verifyOpenAlex(record) {
 
   if (!search.result?.exact?.id || !search.result.exact.title) {
     return {
-      status: search.diagnostics?.status === "connected" || doiSearch.diagnostics.status === "connected" ? "no-exact-match" : "failed",
-      diagnostics: search.diagnostics ?? doiSearch.diagnostics,
+      status: search.diagnostics?.status === "connected" || doiSearch.diagnostics.status === "connected" || pmidLookupStatus === "no-result" ? "no-exact-match" : "failed",
+      diagnostics: { pmidLookup: pmidLookup.diagnostics, doiSearch: search.diagnostics ?? doiSearch.diagnostics },
+      pmidLookup: { status: pmidLookupStatus, record: pmidLookup.result },
       search: search.result ?? doiSearch.result,
     };
   }
@@ -226,13 +268,14 @@ async function verifyOpenAlex(record) {
     ensure(normalizeText(item.title) === normalizeText(record.title), "OpenAlex Work detail title differs from PubMed title");
     return {
       id: item.id, doi: normalizeDoi(item.doi), title: item.title, publicationYear: item.publication_year,
-      authors: item.authorships?.slice(0, 8).map(author => author.author?.display_name).filter(Boolean) ?? [],
+      authors: item.authorships?.map(author => author.author?.display_name).filter(Boolean) ?? [],
+      authorshipCount: Array.isArray(item.authorships) ? item.authorships.length : 0,
       journal: item.primary_location?.source?.display_name ?? "",
       identityMatch: "exact DOI + work ID + normalized title",
     };
   }, { captureRaw: captureTargetedRaw });
   return detail.result
-    ? { status: "identity-verified", search: search.result, detail: detail.result, diagnostics: { search: search.diagnostics, detail: detail.diagnostics } }
+    ? { status: "identity-verified", pmidLookup: { status: pmidLookupStatus, record: pmidLookup.result, diagnostics: pmidLookup.diagnostics }, search: search.result, detail: detail.result, diagnostics: { pmidLookup: pmidLookup.diagnostics, search: search.diagnostics, detail: detail.diagnostics } }
     : { status: "failed", search: search.result, diagnostics: { search: search.diagnostics, detail: detail.diagnostics } };
 }
 
@@ -282,7 +325,7 @@ async function verifyCrossref(record) {
       metadataConflicts,
       role: "supplemental bibliographic registry; not a medical-specialty database",
     };
-  }, { captureRaw: record.pmid === "43200610" || record.pmid === "43200230" });
+  }, { captureRaw: true });
   return { status: result.result ? "identity-verified" : "failed", record: result.result, diagnostics: result.diagnostics };
 }
 
