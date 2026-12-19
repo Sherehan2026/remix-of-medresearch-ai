@@ -158,12 +158,14 @@ describe("OpenAlex PMID identity verification in the application pipeline", () =
   });
 
   it("promotes an OpenAlex PMID only after independent PubMed PMID, DOI and title verification", async () => {
-    const result = await verifyOpenAlexStudyIdentities([candidate], async (ids, _signal, capture) => {
+    const result = await verifyOpenAlexStudyIdentities([{ ...candidate, sourceReferences: [...(candidate.sourceReferences ?? [])] }], async (ids, _signal, capture) => {
       expect(ids).toEqual(["12345"]);
       if (capture) { capture.httpStatus = 200; capture.rawResponse = "<PubmedArticleSet/>"; }
       return [pubmedRecord()];
     });
     expect(result.studies[0]?.pmid).toBe("12345");
+    expect(candidate.pmid).toBe("DOI:10.1000/example");
+    expect(candidate.sourceReferences?.some((ref) => ref.identifierType === "pmid")).toBe(false);
     expect(result.studies[0]?.identityVerification?.status).toBe("identity-verified");
     expect(result.studies[0]?.sourceReferences).toContainEqual(expect.objectContaining({ provider: "OpenAlex", identifierType: "pmid", identifier: "12345" }));
     expect(result.diagnostics.rawPubMedResponse).toBe("<PubmedArticleSet/>");
@@ -219,7 +221,7 @@ describe("OpenAlex full record mapping", () => {
     });
 
     expect(study).not.toBeNull();
-    expect(study?.pmid).toBe("DOI:10.1000/example");
+    expect(study?.pmid).toBe("PMCID:PMC67890");
     expect(study?.openAlexPmidCandidate).toBe("12345");
     expect(study?.identityVerification).toBeUndefined();
     expect(study?.doi).toBe("10.1000/example");
