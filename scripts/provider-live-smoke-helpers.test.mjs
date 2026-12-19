@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { uniquePubMedRecordsByPmid, classifyProviderFailure, providerFailureDiagnostics, buildOpenAlexTitleSearchUrl, buildOpenAlexTitleAuthorSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, shouldRetryProviderError, summarizeIdentityChecks, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { uniquePubMedRecordsByPmid, classifyProviderFailure, providerFailureDiagnostics, buildOpenAlexTitleSearchUrl, buildOpenAlexTitleAuthorSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, shouldRetryProviderError, summarizeIdentityChecks, isNonBlockingProviderOutcome, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
   it("extracts every complete PubMedArticle block from targeted EFetch XML", () => {
@@ -49,6 +49,15 @@ describe("provider live smoke parsing helpers", () => {
     assert.deepEqual(uniquePubMedRecordsByPmid([record, { ...record, pmid: "43200230" }]), [
       record, { ...record, pmid: "43200230" },
     ]);
+  });
+
+  it("keeps provider no-result and no-exact-match distinct from transport or identity failures", () => {
+    assert.equal(isNonBlockingProviderOutcome("identity-verified"), true);
+    assert.equal(isNonBlockingProviderOutcome("no-result"), true);
+    assert.equal(isNonBlockingProviderOutcome("no-exact-match"), true);
+    for (const status of ["failed", "timeout", "identity-mismatch", "request-failed"]) {
+      assert.equal(isNonBlockingProviderOutcome(status), false);
+    }
   });
 
   it("marks mixed exact-match and failed provider checks as partial instead of fully verified", () => {
