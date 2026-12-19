@@ -95,7 +95,7 @@ async function signIn(page, user) {
   await page.goto(`${baseUrl}/auth`);
   await page.getByLabel("Email address").fill(user.email);
   await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.locator("form").getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL("**/saved", { timeout: 15000 });
 }
 
