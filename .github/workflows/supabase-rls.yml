@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - audit/evidence-interpretation-guard
+      - security/vite-cve-2026-140097-validation
     paths:
       - ".github/workflows/supabase-rls.yml"
       - "scripts/supabase-rls-isolation.mjs"
