@@ -321,7 +321,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       );
       if (claimVerification.status !== "SUPPORTED") fail();
       if (group.items === parsed.disagreements) fail();
-      const claimSentences = normalize(item.text).split(/(?<=[.!?])\\s+/).filter(Boolean);
+      const claimSentences = normalize(item.text).split(/(?<=[.!?])\s+/).filter(Boolean);
       // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
       // Preserve numeric meaning when checking interpretation claims. In particular,
       // do not let -2.4 pass merely because the source contains +2.4 or 2.4.
