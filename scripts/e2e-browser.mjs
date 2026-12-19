@@ -98,6 +98,7 @@ async function signIn(page, user) {
   await page.locator("form").getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForFunction(
     () => window.location.pathname === "/saved" || Boolean(document.querySelector('[role="alert"]')),
+    undefined,
     { timeout: 15000 },
   );
   if (new URL(page.url()).pathname !== "/saved") {
