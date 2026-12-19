@@ -17,6 +17,7 @@ export interface ClaimEvidenceExcerpt {
 
 export interface AtomicClaimResult {
   claim: string;
+  dimensions: AtomicClaimDimensions;
   status: ClaimVerificationStatus;
   supportingSources: string[];
   contradictingSources: string[];
@@ -95,7 +96,7 @@ export function verifyClaimAgainstEvidence(
   excerpts: readonly ClaimEvidenceExcerpt[],
   options: { requireAllSources?: boolean; requiredEvidenceLevel?: EvidenceLevel } = {},
 ): ClaimVerificationResult {
-  const atomic = decomposeClaim(claim);
+  const atomic = decomposeAtomicClaims(claim);
   const limitations: string[] = [];
   if (atomic.length === 0 || excerpts.length === 0 || excerpts.every((item) => !item.text.trim())) {
     return {
@@ -110,8 +111,17 @@ export function verifyClaimAgainstEvidence(
   const usable = excerpts.filter((item) => item.text.trim());
   const supportingExcerpts: ClaimEvidenceExcerpt[] = [];
   const contradictingExcerpts: ClaimEvidenceExcerpt[] = [];
-  const atomicClaims: AtomicClaimResult[] = atomic.map((part) => {
+  const atomicClaims: AtomicClaimResult[] = atomic.map((dimensions) => {
+    const part = dimensions.text;
     const target = normalize(part);
+    if (dimensions.atomicity === "compound_or_ambiguous") {
+      limitations.push("A sentence contains coordinated or ambiguous clauses that require separate claim boundaries; no combined verification was attempted.");
+      return {
+        claim: part, dimensions, status: "INSUFFICIENT_EVIDENCE",
+        supportingSources: [], contradictingSources: [],
+        reason: "The sentence contains multiple coordinated propositions and cannot be certified as one atomic claim.",
+      };
+    }
     const support = usable.filter((source) =>
       splitSentences(source.text).some((sentence) => normalize(sentence) === target),
     );
@@ -127,7 +137,7 @@ export function verifyClaimAgainstEvidence(
       && usable.some((source) => source.evidenceLevel !== "full_text")) {
       limitations.push("The claim requires full-text evidence, but at least one supplied source is abstract-only.");
       return {
-        claim: part, status: "INSUFFICIENT_EVIDENCE",
+        claim: part, dimensions, status: "INSUFFICIENT_EVIDENCE",
         supportingSources: [], contradictingSources: contradictions.map((source) => source.pmid),
         reason: "Abstract-only material cannot establish a full-text-dependent claim.",
       };
@@ -137,7 +147,7 @@ export function verifyClaimAgainstEvidence(
       contradictingExcerpts.push(...contradictions);
       supportingExcerpts.push(...support);
       return {
-        claim: part, status: "CONTRADICTED",
+        claim: part, dimensions, status: "CONTRADICTED",
         supportingSources: [...new Set(support.map((source) => source.pmid))],
         contradictingSources: [...new Set(contradictions.map((source) => source.pmid))],
         reason: "The retrieved evidence contains both supporting and/or opposite-polarity source statements; the conflict is preserved rather than averaged away.",
@@ -151,14 +161,14 @@ export function verifyClaimAgainstEvidence(
         : true;
       if (allRequired) {
         return {
-          claim: part, status: "SUPPORTED",
+          claim: part, dimensions, status: "SUPPORTED",
           supportingSources: [...new Set(support.map((source) => source.pmid))],
           contradictingSources: [],
           reason: "The complete atomic sentence occurs verbatim in the cited source text.",
         };
       }
       return {
-        claim: part, status: "PARTIALLY_SUPPORTED",
+        claim: part, dimensions, status: "PARTIALLY_SUPPORTED",
         supportingSources: [...new Set(support.map((source) => source.pmid))],
         contradictingSources: [],
         reason: "The claim occurs in only some of the required sources.",
@@ -168,14 +178,14 @@ export function verifyClaimAgainstEvidence(
     // Guard against a causal upgrade when the evidence only reports association.
     if (causalPattern.test(part) && usable.some((source) => associationPattern.test(source.text))) {
       return {
-        claim: part, status: "UNSUPPORTED",
+        claim: part, dimensions, status: "UNSUPPORTED",
         supportingSources: [], contradictingSources: [],
         reason: "Causal wording is not established by association-only source language.",
       };
     }
 
     return {
-      claim: part, status: "UNSUPPORTED",
+      claim: part, dimensions, status: "UNSUPPORTED",
       supportingSources: [], contradictingSources: [],
       reason: "No complete verbatim source sentence supports this atomic claim.",
     };
