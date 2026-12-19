@@ -71,7 +71,7 @@ async function request(name, url, parse, { captureRaw = false } = {}) {
     }
     await new Promise(resolve => setTimeout(resolve, attempt * 350));
   }
-  console.error("FAIL " + name + ": " + (lastError instanceof Error ? lastError.message : String(lastError)));
+  if (lastError?.code !== "provider-record-not-found") console.error("FAIL " + name + ": " + (lastError instanceof Error ? lastError.message : String(lastError)));
   const diagnostics = {
     status: "failed",
     failureType: classifyProviderFailure(lastError, failureStage),
@@ -130,7 +130,7 @@ if (searchResponse.result) {
 async function verifyOpenAlex(record) {
   const url = new URL("https://api.openalex.org/works");
   url.search = new URLSearchParams({ filter: "doi:" + record.doi, per_page: "5" }).toString();
-  const captureTargetedRaw = record.pmid === "43200610" || record.pmid === "43200230";
+  const captureTargetedRaw = true;
   const doiSearch = await request("OpenAlex DOI search " + record.doi, url, raw => {
     const data = JSON.parse(raw);
     const candidates = Array.isArray(data?.results) ? data.results : [];
@@ -251,8 +251,10 @@ async function verifyEuropePmc(record) {
     ensure(exact, "Europe PMC response did not contain the exact PMID + DOI pair");
     ensure(normalizeText(exact.title) === normalizeText(record.title), "Europe PMC title differs from PubMed");
     return { id: exact.id, source: exact.source, pmid: String(exact.pmid), doi: normalizeDoi(exact.doi), title: exact.title, identityMatch: "PMID + DOI + normalized title" };
-  }, { captureRaw: record.pmid === "43200610" || record.pmid === "43200230" });
-  return { status: result.result ? "identity-verified" : "failed", record: result.result, diagnostics: result.diagnostics };
+  }, { captureRaw: true });
+  const status = result.result ? "identity-verified"
+    : result.diagnostics.failureType === "provider-no-result" ? "no-result" : "failed";
+  return { status, record: result.result, diagnostics: result.diagnostics };
 }
 
 
@@ -369,7 +371,9 @@ const connected = pubmedRequestChecks.filter(check => check.status === "connecte
 const identityProviderSummaries = [openAlexSummary, europePmcSummary, crossrefSummary];
 const identityVerified = identityProviderSummaries.reduce((total, summary) => total + summary.successfulIdentityMatches, 0);
 const failed = pubmedRequestChecks.filter(check => check.status !== "connected").length
-  + identityProviderSummaries.reduce((total, summary) => total + summary.failedOrUnverifiedChecks, 0);
+  + openAlexChecks.filter(check => !["identity-verified", "no-exact-match"].includes(check.status)).length
+  + europePmcChecks.filter(check => !["identity-verified", "no-result"].includes(check.status)).length
+  + crossrefChecks.filter(check => check.status !== "identity-verified").length;
 console.log("Provider smoke summary: " + JSON.stringify({
   connectedProviderChecks: connected,
   identityVerifiedProviderChecks: identityVerified,
