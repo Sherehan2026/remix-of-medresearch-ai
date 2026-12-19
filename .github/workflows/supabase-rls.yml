@@ -1,4 +1,5 @@
 name: Supabase RLS isolation
+# Keep full owner-isolation and production-auth middleware checks in the final certification gate.
 
 on:
   push:

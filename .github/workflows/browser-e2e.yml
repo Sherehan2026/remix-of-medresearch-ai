@@ -1,5 +1,6 @@
 name: Browser E2E research workflow
 # Keep this workflow path-triggered so research-provider parser fixes receive a fresh Chromium gate.
+# Run the final browser gate alongside the dedicated two-user RLS certification.
 
 on:
   push:

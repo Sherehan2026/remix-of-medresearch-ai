@@ -253,6 +253,18 @@ describe("provider live smoke parsing helpers", () => {
     ), []);
   });
 
+  it("normalizes the NLM TM & IH journal abbreviation without hiding a different journal", () => {
+    const pubmedJournal = "Tropical medicine & international health : TM & IH";
+    assert.deepEqual(compareBibliography(
+      { journal: pubmedJournal },
+      { journal: "Tropical Medicine &amp; International Health" },
+    ), []);
+    assert.deepEqual(compareBibliography(
+      { journal: pubmedJournal },
+      { journal: "Tropical Medicine & Global Health" },
+    ), ["journal"]);
+  });
+
   it("treats the NLM parenthesized journal year as a journal-title qualifier", () => {
     assert.deepEqual(compareBibliography(
       { journal: "Social science & medicine (1982)" },
