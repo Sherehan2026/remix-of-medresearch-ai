@@ -1,4 +1,5 @@
 name: Temporary Vite security validation
+# Final certification push: validate the exact release candidate SHA without deployment.
 
 on:
   push:
