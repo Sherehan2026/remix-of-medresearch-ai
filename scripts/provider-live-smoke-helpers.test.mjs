@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { uniquePubMedRecordsByPmid, classifyProviderFailure, providerFailureDiagnostics, buildOpenAlexTitleSearchUrl, buildOpenAlexTitleAuthorSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, shouldRetryProviderError, summarizeIdentityChecks, isNonBlockingProviderOutcome, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { uniquePubMedRecordsByPmid, classifyProviderFailure, providerFailureDiagnostics, buildOpenAlexTitleSearchUrl, buildOpenAlexTitleAuthorSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, openAlexWorkIdentityConflicts, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, shouldRetryProviderError, summarizeIdentityChecks, isNonBlockingProviderOutcome, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
   it("extracts every complete PubMedArticle block from targeted EFetch XML", () => {
@@ -136,6 +136,16 @@ describe("provider live smoke parsing helpers", () => {
   it("normalizes DOI resolver and doi: prefixes without changing the DOI", () => {
     assert.equal(normalizeDoi("https://doi.org/10.1000/ABC"), "10.1000/abc");
     assert.equal(normalizeDoi("doi:10.1000/ABC"), "10.1000/abc");
+  });
+
+  it("verifies direct OpenAlex PMID lookups against PMID, DOI and normalized title", () => {
+    const record = { pmid: "43212725", doi: "10.1111/tmi.70271", title: "A Brazil study" };
+    const work = { ids: { pmid: "https://pubmed.ncbi.nlm.nih.gov/43212725/" }, doi: "https://doi.org/10.1111/TMI.70271", title: "A Brazil study" };
+    assert.deepEqual(openAlexWorkIdentityConflicts(work, record), []);
+    assert.deepEqual(openAlexWorkIdentityConflicts({ ...work, doi: "10.1111/other" }, record), ["doi"]);
+    assert.deepEqual(openAlexWorkIdentityConflicts({ ...work, ids: { pmid: "https://pubmed.ncbi.nlm.nih.gov/999/" } }, record), ["pmid"]);
+    assert.deepEqual(openAlexWorkIdentityConflicts({ ...work, title: "A different study" }, record), ["title"]);
+    assert.deepEqual(openAlexWorkIdentityConflicts({ ...work, ids: {}, doi: null, title: "" }, record), ["pmid", "doi", "title"]);
   });
 
   it("selects an OpenAlex text-search candidate only by exact normalized DOI", () => {
