@@ -1,8 +1,11 @@
 export function normalizeText(value) {
-  const decoded = String(value ?? "")
+  // Crossref titles may contain inline HTML (for example <i>...</i>) and
+  // formatting whitespace. Remove markup before entity decoding so literal
+  // escaped angle brackets in bibliographic text are not treated as tags.
+  const decoded = String(value ?? "").replace(/<[^>]*>/g, " ")
     .replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'");
-  return decoded.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return decoded.normalize("NFKC").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
 }
 export function normalizeDoi(value) {
   return String(value ?? "").trim().toLowerCase()
