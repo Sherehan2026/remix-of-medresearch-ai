@@ -96,7 +96,14 @@ async function signIn(page, user) {
   await page.getByLabel("Email address").fill(user.email);
   await page.getByLabel("Password").fill(password);
   await page.locator("form").getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL("**/saved", { timeout: 15000 });
+  await page.waitForFunction(
+    () => window.location.pathname === "/saved" || Boolean(document.querySelector('[role="alert"]')),
+    { timeout: 15000 },
+  );
+  if (new URL(page.url()).pathname !== "/saved") {
+    const authError = await page.locator('[role="alert"]').innerText().catch(() => "No accessible authentication error was rendered.");
+    throw new Error(`Sign-in did not reach /saved. Current URL: ${page.url()}. Authentication UI error: ${authError}`);
+  }
 }
 
 async function main() {
