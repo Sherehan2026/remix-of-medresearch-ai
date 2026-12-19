@@ -1183,7 +1183,14 @@ export async function verifyOpenAlexStudyIdentities(
   }
   const pubmedById = new Map(pubmedRecords.map((record) => [record.pmid, record]));
   const checks: OpenAlexIdentityCheck[] = [];
-  const verifiedStudies = studies.map((study) => {
+  const verifiedStudies = studies.map((inputStudy) => {
+    // Verification must be pure with respect to caller-owned records. Search
+    // results and diagnostics may reuse provider objects across checks.
+    const study: Study = {
+      ...inputStudy,
+      sourceReferences: [...(inputStudy.sourceReferences ?? [])],
+      ...(inputStudy.fieldSources ? { fieldSources: { ...inputStudy.fieldSources } } : {}),
+    };
     const pmid = study.openAlexPmidCandidate;
     if (!pmid) {
       const check: OpenAlexIdentityCheck = { pmid: "", status: "metadata-incomplete", reason: "OpenAlex did not provide a valid PMID; no independent PMID check was possible." };
