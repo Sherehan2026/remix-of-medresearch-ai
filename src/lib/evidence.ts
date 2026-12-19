@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { verifyClaimAgainstEvidence } from "./claim-evidence-engine";
 import { verifiedStudyAbstractSourceUrl, type Study } from "./pubmed";
 
 const studySchema = z.object({
@@ -304,14 +305,23 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       const interpretation = item as z.infer<typeof interpretationSchema>;
       if (interpretation.sources.some((s) => !isAbstractQuote(s.pmid, s.quote) || normalize(s.quote).length < 12)) fail();
       if (group.needsMultipleStudies && citedStudies.size < 2) fail();
-      // An attached excerpt alone does not prove a paraphrased claim.
-      // Until claim-level entailment and contradiction checks exist, only permit
-      // agreements whose exact wording occurs in every cited abstract.
-      const claimSentences = normalize(item.text).split(/(?<=[.!?])\s+/).filter(Boolean);
+      // Independently verify each interpretation against only its own cited
+      // abstract excerpts. This engine is deliberately fail-closed: exact source
+      // sentence entailment is accepted; semantic similarity alone is not proof.
+      // Multi-study agreements must be supported by every cited study, and any
+      // opposite-polarity source statement blocks promotion to a verified claim.
+      const claimVerification = verifyClaimAgainstEvidence(
+        item.text,
+        interpretation.sources.map((source) => ({
+          pmid: source.pmid,
+          text: source.quote,
+          evidenceLevel: "abstract" as const,
+        })),
+        { requireAllSources: group.needsMultipleStudies },
+      );
+      if (claimVerification.status !== "SUPPORTED") fail();
       if (group.items === parsed.disagreements) fail();
-      if (group.items === parsed.agreements && claimSentences.some((sentence) =>
-        interpretation.sources.some((source) => !normalize(source.quote).includes(sentence))
-      )) fail();
+      const claimSentences = normalize(item.text).split(/(?<=[.!?])\\s+/).filter(Boolean);
       // Statistics and sample-size numbers in an interpretation must occur in its cited excerpts.
       // Preserve numeric meaning when checking interpretation claims. In particular,
       // do not let -2.4 pass merely because the source contains +2.4 or 2.4.
