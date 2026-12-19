@@ -200,3 +200,201 @@ export function verifyClaimAgainstEvidence(
     limitations: [...new Set(limitations)],
   };
 }
+
+
+/* ATOMIC_FACT_EXTRACTION_V1 */
+/**
+ * Deterministic, deliberately conservative fact extraction.
+ * A null field means "not explicitly extractable from this wording", not absence.
+ * These patterns do not establish truth or semantic entailment; they expose
+ * candidate dimensions for independent checks and human audit.
+ */
+export interface AtomicClaimDimensions {
+  text: string;
+  atomicity: "atomic_candidate" | "compound_or_ambiguous";
+  population: string | null;
+  interventionOrExposure: string | null;
+  comparator: string | null;
+  outcome: string | null;
+  studyDesign: string | null;
+  sampleSize: string | null;
+  followUpDuration: string | null;
+  effectSize: string | null;
+  confidenceInterval: string | null;
+  pValue: string | null;
+  directionOfEffect: "increase" | "decrease" | "no_difference" | "mixed_or_unclear" | null;
+  causalLanguage: string | null;
+  clinicalContext: string | null;
+}
+
+const firstCapture = (text: string, patterns: readonly RegExp[]): string | null => {
+  for (const pattern of patterns) {
+    const match = pattern.exec(text);
+    if (match?.[1]) return match[1].trim();
+  }
+  return null;
+};
+
+const explicitPopulation = /\b(?:among|in)\s+((?:(?:adult|older|elderly|pediatric|paediatric|child|children|infant|neonatal|pregnant|female|male|human|patients?|participants?|subjects?|volunteers?|people|individuals?)\b[^,;.!?]{0,90})/i;
+const explicitIntervention = /\b(?:exposed to|receiving|treated with|randomi[sz]ed to|assigned to|administered|underwent|use of|taking)\s+([^,;.!?]{1,100})/i;
+const explicitComparator = /\b(?:compared with|versus|vs\.?|relative to)\s+([^,;.!?]{1,100})/i;
+const explicitOutcome = /\b((?:(?:primary|secondary)\s+)?(?:outcome|endpoint|incidence|prevalence|mortality|survival|recurrence|relapse|pain|infection|hospitali[sz]ation|adverse events?|complications?))\b/i;
+const studyDesignPatterns = [
+  /\b(randomi[sz]ed controlled trial|randomi[sz]ed clinical trial|RCT)\b/i,
+  /\b(systematic review|meta-analysis|scoping review)\b/i,
+  /\b(prospective cohort|retrospective cohort|cohort study)\b/i,
+  /\b(case-control study|cross-sectional study|case series|case report)\b/i,
+  /\b(in vitro|ex vivo|animal study|experimental study)\b/i,
+] as const;
+const sampleSizePatterns = [
+  /\b(?:sample size|total\s+n|n)\s*[=:]\s*(\d{1,9})\b/i,
+  /\b(\d{1,9})\s+(?:patients?|participants?|subjects?|volunteers?|individuals?)\b/i,
+] as const;
+const followUpPatterns = [
+  /\b(?:median\s+)?follow[- ]up\s+(?:of\s+)?([^,;.!?]{1,60})/i,
+  /\bfollowed\s+(?:for|up for)\s+([^,;.!?]{1,60})/i,
+] as const;
+const effectSizePatterns = [
+  /\b((?:odds ratio|risk ratio|relative risk|hazard ratio|mean difference|standardized mean difference|OR|RR|HR|MD|SMD)\s*(?:of|=|:)?\s*[-+−]?\d+(?:[.,]\d+)?)/i,
+] as const;
+const confidenceIntervalPatterns = [
+  /\b((?:95\s*%?\s*)?(?:confidence interval|CI)\s*(?:of|=|:)?\s*[-+−]?\d+(?:[.,]\d+)?\s*(?:to|–|—|-)\s*[-+−]?\d+(?:[.,]\d+)?)/i,
+  /\b(95\s*%\s*CI\s*[:=]?\s*[-+−]?\d+(?:[.,]\d+)?\s*(?:to|–|—|-)\s*[-+−]?\d+(?:[.,]\d+)?)/i,
+] as const;
+const pValuePatterns = [
+  /\b(p\s*[<=>]\s*0?\.\d+(?:\s*[-–]\s*0?\.\d+)?)/i,
+  /\b(p[- ]value\s*(?:of|=|:|<|>)?\s*0?\.\d+)/i,
+] as const;
+
+function directionOf(text: string): AtomicClaimDimensions["directionOfEffect"] {
+  const value = normalize(text);
+  const increase = /\b(increased?|higher|greater|elevated|worsened?)\b/i.test(value);
+  const decrease = /\b(decreased?|lower|reduced?|lesser|improved?)\b/i.test(value);
+  const noDifference = /\b(no significant difference|no difference|similar|comparable|unchanged|not different)\b/i.test(value);
+  if ((increase && decrease) || ((increase || decrease) && noDifference)) return "mixed_or_unclear";
+  if (increase) return "increase";
+  if (decrease) return "decrease";
+  if (noDifference) return "no_difference";
+  return null;
+}
+
+/** Sentence-level units with explicit dimensions. Coordinated claims are flagged,
+ * not silently rewritten into claims whose omitted subject could be misassigned.
+ */
+export function decomposeAtomicClaims(claim: string): AtomicClaimDimensions[] {
+  return splitSentences(claim).map((text) => {
+    const coordinated = /\b(?:and|but|whereas|while)\b/i.test(text);
+    const population = firstCapture(text, [explicitPopulation]);
+    const interventionOrExposure = firstCapture(text, [explicitIntervention]);
+    const comparator = firstCapture(text, [explicitComparator]);
+    const outcome = firstCapture(text, [explicitOutcome]);
+    const studyDesign = firstCapture(text, studyDesignPatterns);
+    const sampleSize = firstCapture(text, sampleSizePatterns);
+    const followUpDuration = firstCapture(text, followUpPatterns);
+    const effectSize = firstCapture(text, effectSizePatterns);
+    const confidenceInterval = firstCapture(text, confidenceIntervalPatterns);
+    const pValue = firstCapture(text, pValuePatterns);
+    const causalLanguage = firstCapture(text, [
+      /\b(caused|causes|causing|causal|led to|leads to|resulted in|results in|prevented|prevents)\b/i,
+    ]);
+    const clinicalContext = firstCapture(text, [
+      /\b(in clinical practice|clinical setting|hospitalized patients|outpatient setting|primary care setting|intensive care unit)\b/i,
+    ]);
+    return {
+      text,
+      atomicity: coordinated ? "compound_or_ambiguous" : "atomic_candidate",
+      population,
+      interventionOrExposure,
+      comparator,
+      outcome,
+      studyDesign,
+      sampleSize,
+      followUpDuration,
+      effectSize,
+      confidenceInterval,
+      pValue,
+      directionOfEffect: directionOf(text),
+      causalLanguage,
+      clinicalContext,
+    };
+  });
+}
+
+export interface NumericClaimToken {
+  raw: string;
+  canonicalValue: string;
+  unit: string;
+  context: "sample_size" | "p_value" | "confidence_interval" | "effect_size" | "percentage" | "duration" | "generic";
+}
+
+export interface NumericIntegrityResult {
+  valid: boolean;
+  claimNumbers: NumericClaimToken[];
+  sourceNumbers: NumericClaimToken[];
+  unsupportedNumbers: NumericClaimToken[];
+  reason: string;
+}
+
+const numericPattern = /(?<![\p{L}\p{N}_])[-+−]?\d+(?:[.,]\d+)*(?:[eE][-+]?\d+)?\s*(?:%|‰|mg\/L|g\/L|mmol\/L|µmol\/L|μmol\/L|mg|g|kg|mm|cm|mL|L|days?|weeks?|months?|years?)?/giu;
+
+function canonicalNumericValue(raw: string): string {
+  const normalized = raw.replace(/−/g, "-").replace(/\s+/g, "").replace(/,/g, ".");
+  const match = normalized.match(/^([-+]?)(\d+(?:\.\d+)?)(.*)$/);
+  if (!match) return normalized;
+  const sign = match[1] === "-" ? "-" : "";
+  const number = Number(match[2]);
+  return `${sign}${Number.isFinite(number) ? number.toString() : match[2]}${match[3]}`;
+}
+
+function numericContext(text: string, index: number, raw: string): NumericClaimToken["context"] {
+  const context = text.slice(Math.max(0, index - 65), Math.min(text.length, index + raw.length + 65));
+  if (/\b(?:sample size|participants?|patients?|subjects?|enrolled|randomi[sz]ed|\bn\s*[=:])\b/i.test(context)) return "sample_size";
+  if (/\b(?:p\s*[- ]?value|p\s*[<=>])\b/i.test(context)) return "p_value";
+  if (/\b(?:confidence interval|\bCI\b|lower bound|upper bound)\b/i.test(context)) return "confidence_interval";
+  if (/\b(?:odds ratio|risk ratio|relative risk|hazard ratio|mean difference|standardized mean difference|\bOR\b|\bRR\b|\bHR\b|\bMD\b|\bSMD\b)\b/i.test(context)) return "effect_size";
+  if (/%|‰/.test(raw)) return "percentage";
+  if (/\b(?:follow[- ]?up|days?|weeks?|months?|years?|hours?)\b/i.test(context)) return "duration";
+  return "generic";
+}
+
+export function extractNumericClaimTokens(text: string): NumericClaimToken[] {
+  const tokens: NumericClaimToken[] = [];
+  for (const match of text.matchAll(numericPattern)) {
+    const raw = match[0].trim();
+    const index = match.index ?? 0;
+    const unit = raw.match(/(?:%|‰|mg\/L|g\/L|mmol\/L|µmol\/L|μmol\/L|mg|g|kg|mm|cm|mL|L|days?|weeks?|months?|years?)$/i)?.[0] ?? "";
+    tokens.push({
+      raw,
+      canonicalValue: canonicalNumericValue(raw),
+      unit: unit.toLowerCase(),
+      context: numericContext(text, index, raw),
+    });
+  }
+  return tokens;
+}
+
+/** A reported number is not transferable merely because the same digits occur
+ * somewhere else in an excerpt: unit and detectable statistical context matter.
+ * This is a conservative consistency gate, not a parser for every journal format.
+ */
+export function verifyClaimNumericalIntegrity(
+  claim: string,
+  excerpts: readonly ClaimEvidenceExcerpt[],
+): NumericIntegrityResult {
+  const claimNumbers = extractNumericClaimTokens(claim);
+  const sourceNumbers = excerpts.flatMap((excerpt) => extractNumericClaimTokens(excerpt.text));
+  const unsupportedNumbers = claimNumbers.filter((claimed) => !sourceNumbers.some((reported) =>
+    reported.canonicalValue === claimed.canonicalValue
+    && reported.unit === claimed.unit
+    && (claimed.context === "generic" || reported.context === claimed.context),
+  ));
+  return {
+    valid: unsupportedNumbers.length === 0,
+    claimNumbers,
+    sourceNumbers,
+    unsupportedNumbers,
+    reason: unsupportedNumbers.length === 0
+      ? "Every numeric token in the claim has a matching value, unit, and detectable context in the cited excerpts."
+      : "One or more numeric tokens are absent or context-mismatched in the cited excerpts; the claim must not be promoted.",
+  };
+}
