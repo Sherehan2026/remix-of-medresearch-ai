@@ -340,9 +340,12 @@ async function verifyCrossref(record) {
 }
 
 const targetedStudies = [
-  { pmid: "43200610", doi: "10.1017/s0950268826102647" },
-  { pmid: "43200230", doi: "10.1177/15303667261516283" },
-];
+  "43212725",
+  "43212500",
+  "43212311",
+  "43200610",
+  "43200230",
+].map(pmid => ({ pmid }));
 const targetedEfetch = new URL("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi");
 targetedEfetch.search = new URLSearchParams({
   db: "pubmed", id: targetedStudies.map(study => study.pmid).join(","), retmode: "xml", tool: "medresearch-ai",
@@ -350,11 +353,11 @@ targetedEfetch.search = new URLSearchParams({
 const targetedResponse = await request("PubMed targeted EFetch", targetedEfetch, raw => {
   const articles = extractPubMedArticleBlocks(raw);
   const records = articles.map(article => parsePubMedArticle(article, targetedStudies.map(study => study.pmid))).filter(Boolean);
-  ensure(records.length === targetedStudies.length, "Targeted PubMed EFetch did not return both requested PMID records with valid DOI/title/journal");
+  ensure(records.length === targetedStudies.length, "Targeted PubMed EFetch did not return all five requested PMID records with valid DOI/title/journal");
   for (const study of targetedStudies) {
     const matches = records.filter(record => record.pmid === study.pmid);
     ensure(matches.length === 1, "Targeted PubMed PMID is missing or duplicated: " + study.pmid);
-    ensure(normalizeDoi(matches[0].doi) === study.doi, "PubMed DOI differs from the explicitly requested DOI for PMID " + study.pmid);
+    ensure(matches[0].authors.length > 0, "PubMed returned no byline for PMID " + study.pmid);
   }
   return { requestedRecords: targetedStudies.length, returnedArticles: articles.length, records };
 }, { captureRaw: true });
