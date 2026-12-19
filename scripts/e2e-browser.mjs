@@ -112,6 +112,19 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const contextA = await browser.newContext({ acceptDownloads: true });
   const pageA = await contextA.newPage();
+  const browserDiagnostics = [];
+  pageA.on("pageerror", error => browserDiagnostics.push({ type: "pageerror", message: error.message }));
+  pageA.on("console", message => {
+    if (message.type() === "error") browserDiagnostics.push({ type: "console-error", message: message.text() });
+  });
+  pageA.on("response", async response => {
+    if (!response.url().includes("/auth/v1/token")) return;
+    const entry = { type: "auth-response", status: response.status(), url: new URL(response.url()).pathname };
+    if (!response.ok()) {
+      entry.errorBody = (await response.text().catch(() => "")).slice(0, 2000);
+    }
+    browserDiagnostics.push(entry);
+  });
 
   await pageA.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/esearch\.fcgi/, route => route.fulfill({
     status: 200,
@@ -217,6 +230,11 @@ async function main() {
   } catch (error) {
     await mkdir("e2e-artifacts", { recursive: true });
     await pageA.screenshot({ path: "e2e-artifacts/failure.png", fullPage: true }).catch(() => undefined);
+    await (await import("node:fs/promises")).writeFile(
+      "e2e-artifacts/browser-diagnostics.json",
+      JSON.stringify({ url: pageA.url(), error: error instanceof Error ? error.message : String(error), browserDiagnostics }, null, 2),
+    ).catch(() => undefined);
+    console.error("Browser E2E diagnostic snapshot:", JSON.stringify(browserDiagnostics));
     throw error;
   } finally {
     await contextA.close();
