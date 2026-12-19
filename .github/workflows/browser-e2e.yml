@@ -9,8 +9,6 @@ on:
       - "scripts/e2e-browser.mjs"
       - "src/**"
       - "supabase/**"
-      - "package.json"
-      - "bun.lock"
   workflow_dispatch:
 
 permissions:
@@ -68,6 +66,9 @@ jobs:
             printf 'VITE_SUPABASE_PUBLISHABLE_KEY=%s\n' "$ANON_KEY"
           } >> "$GITHUB_ENV"
 
+      - name: Apply migrations to the ephemeral local database
+        run: supabase db reset --local
+
       - name: Build production application
         run: bun run build
 
@@ -75,11 +76,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          nohup bun run dev -- --host 127.0.0.1 > "$RUNNER_TEMP/medresearch-dev.log" 2>&1 &
+          nohup bun run dev -- --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/medresearch-dev.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/medresearch-dev.pid"
           for attempt in $(seq 1 60); do
-            if curl --silent --fail http://127.0.0.1:3000/ > /dev/null; then
-              echo "E2E_BASE_URL=http://127.0.0.1:3000" >> "$GITHUB_ENV"
+            if curl --silent --fail http://127.0.0.1:4173/ > /dev/null; then
+              echo "E2E_BASE_URL=http://127.0.0.1:4173" >> "$GITHUB_ENV"
               exit 0
             fi
             sleep 2
