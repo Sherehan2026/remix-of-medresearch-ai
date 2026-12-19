@@ -246,9 +246,9 @@ const firstCapture = (text: string, patterns: readonly RegExp[]): string | null 
 };
 
 const explicitPopulation = /\b(?:among|in)\s+((?:(?:adult|older|elderly|pediatric|paediatric|child|children|infant|neonatal|pregnant|female|male|human|patients?|participants?|subjects?|volunteers?|people|individuals?)\b[^,;.!?]{0,90})/i;
-const explicitIntervention = /\b(?:exposed to|receiving|treated with|randomi[sz]ed to|assigned to|administered|underwent|use of|taking)\s+([^,;.!?]{1,100})/i;
+const explicitIntervention = /\b(?:exposed to|receiving|treated with|randomi[sz]ed to|assigned to|administered|underwent|use of|taking)\s+([^,;.!?]{1,100}?)(?=\s+\b(?:compared with|versus|vs\.?|relative to)\b|[,;.!?]|$)/i;
 const explicitComparator = /\b(?:compared with|versus|vs\.?|relative to)\s+([^,;.!?]{1,100})/i;
-const explicitOutcome = /\b((?:(?:primary|secondary)\s+)?(?:outcome|endpoint|incidence|prevalence|mortality|survival|recurrence|relapse|pain|infection|hospitali[sz]ation|adverse events?|complications?))\b/i;
+const explicitOutcome = /\b(?:primary|secondary)?\s*(?:outcome|endpoint)\s+(?:was|of|:)?\s*([^,;.!?]{1,100})|\b((?:incidence|prevalence|mortality|survival|recurrence|relapse|pain|infection|hospitali[sz]ation|adverse events?|complications?))\b/i;
 const studyDesignPatterns = [
   /\b(randomi[sz]ed controlled trial|randomi[sz]ed clinical trial|RCT)\b/i,
   /\b(systematic review|meta-analysis|scoping review)\b/i,
@@ -297,7 +297,8 @@ export function decomposeAtomicClaims(claim: string): AtomicClaimDimensions[] {
     const population = firstCapture(text, [explicitPopulation]);
     const interventionOrExposure = firstCapture(text, [explicitIntervention]);
     const comparator = firstCapture(text, [explicitComparator]);
-    const outcome = firstCapture(text, [explicitOutcome]);
+    const outcomeMatch = explicitOutcome.exec(text);
+    const outcome = outcomeMatch?.[1]?.trim() || outcomeMatch?.[2]?.trim() || null;
     const studyDesign = firstCapture(text, studyDesignPatterns);
     const sampleSize = firstCapture(text, sampleSizePatterns);
     const followUpDuration = firstCapture(text, followUpPatterns);
