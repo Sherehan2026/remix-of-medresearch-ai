@@ -341,6 +341,25 @@ async function main() {
     const pageB = await contextB.newPage();
     await signIn(pageB, userB);
     await pageB.getByText("No saved references yet.", { exact: false }).waitFor({ state: "visible" });
+    const userARlsFixture = await admin.from("saved_studies").select("id").eq("user_id", userA.id);
+    assert.ifError(userARlsFixture.error);
+    assert.equal(userARlsFixture.data.length, 2, "RLS isolation proof requires the first account's two rows to exist");
+
+    // Query as authenticated user B without a user_id filter. An empty result
+    // proves the database RLS policy, not merely the application's client filter,
+    // prevents account B from reading account A's saved studies.
+    const userBDatabaseClient = createClient(supabaseUrl, anonKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const userBDatabaseSession = await userBDatabaseClient.auth.signInWithPassword({
+      email: userB.email,
+      password,
+    });
+    assert.ifError(userBDatabaseSession.error);
+    const userBUnfilteredRows = await userBDatabaseClient.from("saved_studies").select("id,user_id");
+    assert.ifError(userBUnfilteredRows.error);
+    assert.deepEqual(userBUnfilteredRows.data, [], "authenticated account B must not read account A rows through an unfiltered query");
+
     const userBRows = await admin.from("saved_studies").select("pmid").eq("user_id", userB.id);
     assert.ifError(userBRows.error);
     assert.deepEqual(userBRows.data, [], "second account must not inherit the first account's saved records");
