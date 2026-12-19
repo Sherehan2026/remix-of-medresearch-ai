@@ -1,0 +1,109 @@
+name: Browser E2E research workflow
+
+on:
+  push:
+    branches:
+      - security/vite-cve-2026-140097-validation
+    paths:
+      - ".github/workflows/browser-e2e.yml"
+      - "scripts/e2e-browser.mjs"
+      - "src/**"
+      - "supabase/**"
+      - "package.json"
+      - "bun.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: browser-e2e-security-branch
+  cancel-in-progress: false
+
+jobs:
+  browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: security/vite-cve-2026-140097-validation
+          fetch-depth: 0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install locked application dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Add pinned browser automation dependency
+        run: bun add --dev --exact playwright@1.57.0
+
+      - name: Install Chromium
+        run: bunx playwright install --with-deps chromium
+
+      - name: Set up isolated Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.6.0
+
+      - name: Start isolated local Supabase and apply migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! supabase start -x studio,mailpit,edge-runtime,logflare,vector,postgres-meta,realtime,storage-api,imgproxy,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1; then
+            echo "::error::Local Supabase failed to start. Diagnostics are retained only in the runner temporary directory."
+            exit 1
+          fi
+          supabase status -o env > "$RUNNER_TEMP/supabase.env"
+          set -a
+          source "$RUNNER_TEMP/supabase.env"
+          set +a
+          {
+            printf 'SUPABASE_URL=%s\n' "$API_URL"
+            printf 'SUPABASE_ANON_KEY=%s\n' "$ANON_KEY"
+            printf 'SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SERVICE_ROLE_KEY"
+            printf 'JWT_SECRET=%s\n' "$JWT_SECRET"
+            printf 'VITE_SUPABASE_URL=%s\n' "$API_URL"
+            printf 'VITE_SUPABASE_PUBLISHABLE_KEY=%s\n' "$ANON_KEY"
+          } >> "$GITHUB_ENV"
+
+      - name: Build production application
+        run: bun run build
+
+      - name: Start local application for real browser journey
+        shell: bash
+        run: |
+          set -euo pipefail
+          nohup bun run dev -- --host 127.0.0.1 > "$RUNNER_TEMP/medresearch-dev.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/medresearch-dev.pid"
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:3000/ > /dev/null; then
+              echo "E2E_BASE_URL=http://127.0.0.1:3000" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Local MedResearch server did not become ready."
+          tail -n 100 "$RUNNER_TEMP/medresearch-dev.log"
+          exit 1
+
+      - name: Run real Chromium research workflow
+        run: bun scripts/e2e-browser.mjs
+
+      - name: Commit pinned browser test dependency
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json bun.lock
+          if ! git diff --cached --quiet; then
+            git commit -m "test(e2e): pin Chromium browser automation"
+            git push origin "HEAD:security/vite-cve-2026-140097-validation"
+          fi
+
+      - name: Stop isolated services
+        if: always()
+        run: |
+          supabase stop --no-backup || true
+          if [ -f "$RUNNER_TEMP/medresearch-dev.pid" ]; then kill "$(cat "$RUNNER_TEMP/medresearch-dev.pid")" 2>/dev/null || true; fi
