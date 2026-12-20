@@ -3,6 +3,7 @@ import {
   decomposeClaim,
   detectEvidenceContradictions,
   verifyClaimAgainstEvidence,
+  verifyClaimNumericalIntegrity,
   type ClaimEvidenceExcerpt,
 } from "@/lib/claim-evidence-engine";
 
