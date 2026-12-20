@@ -62,8 +62,17 @@ describe("independent claim-to-evidence engine", () => {
     expect(result[0]?.studyDesign).toMatch(/randomized controlled trial/i);
     expect(result[0]?.sampleSize).toBe("240");
     expect(result[0]?.followUpDuration).toBe("12 months");
-    expect(result[1]?.outcome).toMatch(/primary outcome/i);
+    expect(result[1]?.outcome).toBe("primary outcome");
+    expect(result[1]?.outcomeClassification).toBe("primary");
+    expect(result[1]?.outcomeName).toBe("mortality");
     expect(result[1]?.sampleSize).toBeNull();
+
+    const secondary = decomposeAtomicClaims("The secondary endpoint was recurrence.")[0];
+    expect(secondary?.outcomeClassification).toBe("secondary");
+    expect(secondary?.outcomeName).toBe("recurrence");
+    const unclassified = decomposeAtomicClaims("Mortality was lower in the intervention group.")[0];
+    expect(unclassified?.outcomeClassification).toBeNull();
+    expect(unclassified?.outcomeName).toBe("mortality");
   });
 
   it("flags coordinated clauses as compound or ambiguous instead of silently splitting them", () => {
@@ -73,9 +82,26 @@ describe("independent claim-to-evidence engine", () => {
 
   it("extracts explicit effect size, confidence interval and p-value", () => {
     const result = decomposeAtomicClaims("The hazard ratio was 0.72 (95% CI 0.60 to 0.86; p=0.003).");
-    expect(result[0]?.effectSize).toMatch(/hazard ratio.*0.72/i);
-    expect(result[0]?.confidenceInterval).toMatch(/0.60 to 0.86/i);
+    expect(result[0]?.effectSize).toMatch(/hazard ratio was 0.72/i);
+    expect(result[0]?.confidenceInterval).toMatch(/95% CI 0.60 to 0.86/i);
     expect(result[0]?.pValue).toMatch(/p=0.003/i);
+  });
+
+  it("preserves RR, OR and HR as distinct reported effect measures", () => {
+    const cases = [
+      ["The risk ratio was 0.72.", /risk ratio was 0.72/i],
+      ["The odds ratio was 1.40.", /odds ratio was 1.40/i],
+      ["The hazard ratio was 0.72.", /hazard ratio was 0.72/i],
+    ] as const;
+    for (const [sentence, expected] of cases) {
+      expect(decomposeAtomicClaims(sentence)[0]?.effectSize).toMatch(expected);
+    }
+  });
+
+  it("does not infer primary status from an outcome name alone", () => {
+    const result = decomposeAtomicClaims("Mortality was the most frequently reported outcome.")[0];
+    expect(result?.outcomeClassification).toBeNull();
+    expect(result?.outcomeName).toBe("mortality");
   });
 
   it("rejects a fabricated sample size even when the same digits occur in an unrelated context", () => {
@@ -125,8 +151,8 @@ describe("independent claim-to-evidence engine", () => {
 
   it("extracts effect size, confidence interval and p-value separately", () => {
     const result = decomposeAtomicClaims("The hazard ratio was 0.72 (95% CI 0.60 to 0.86; p=0.003).")[0];
-    expect(result?.effectSize).toMatch(/hazard ratio.*0.72/i);
-    expect(result?.confidenceInterval).toMatch(/0.60 to 0.86/i);
+    expect(result?.effectSize).toMatch(/hazard ratio was 0.72/i);
+    expect(result?.confidenceInterval).toMatch(/95% CI 0.60 to 0.86/i);
     expect(result?.pValue).toMatch(/p=0.003/i);
   });
 
