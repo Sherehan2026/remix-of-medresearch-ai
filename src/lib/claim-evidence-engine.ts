@@ -378,9 +378,44 @@ function canonicalNumericValue(raw: string): string {
   return `${sign}${Number.isFinite(number) ? number.toString() : match[2]}${match[3]}`;
 }
 
+type NumericContextKind = Exclude<NumericClaimToken["context"], "generic">;
+
+const numericContextMarkers: Array<[RegExp, NumericContextKind]> = [
+  [/\b(?:sample size|participants?|patients?|subjects?|enrolled|randomi[sz]ed|n\s*[=:])\b/i, "sample_size"],
+  [/\b(?:p\s*[- ]?value|p\s*[<=>])\b/i, "p_value"],
+  [/\b(?:confidence interval|CI|lower bound|upper bound)\b/i, "confidence_interval"],
+  [/\b(?:standardized mean difference|SMD|mean difference|MD|hazard ratio|HR|odds ratio|OR|risk ratio|relative risk|RR)\b/i, "effect_size"],
+  [/\b(?:follow[- ]?up|days?|weeks?|months?|years?|hours?)\b/i, "duration"],
+];
+
+function nearestNumericContext(
+  text: string,
+  index: number,
+  raw: string,
+): NumericContextKind | null {
+  const start = Math.max(0, index - 42);
+  const end = Math.min(text.length, index + raw.length + 42);
+  const local = text.slice(start, end);
+  const candidates: Array<{ context: NumericContextKind; distance: number }> = [];
+  for (const [pattern, context] of numericContextMarkers) {
+    for (const match of local.matchAll(pattern)) {
+      const markerStart = start + (match.index ?? 0);
+      const markerEnd = markerStart + match[0].length;
+      const tokenEnd = index + raw.length;
+      const distance = markerEnd <= index ? index - markerEnd
+        : markerStart >= tokenEnd ? markerStart - tokenEnd : 0;
+      if (distance <= 32) candidates.push({ context, distance });
+    }
+  }
+  candidates.sort((left, right) => left.distance - right.distance);
+  if (candidates.length === 0) return null;
+  if (candidates.length > 1 && candidates[0]!.distance === candidates[1]!.distance
+    && candidates[0]!.context !== candidates[1]!.context) return null;
+  return candidates[0]!.context;
+}
+
 function numericEffectMeasure(text: string, index: number, raw: string): NumericEffectMeasure | null {
   if (numericContext(text, index, raw) !== "effect_size") return null;
-  const context = text.slice(Math.max(0, index - 80), Math.min(text.length, index + raw.length + 80));
   const measures: Array<[RegExp, NumericEffectMeasure]> = [
     [/\b(?:standardized mean difference|SMD)\b/i, "SMD"],
     [/\b(?:mean difference|MD)\b/i, "MD"],
@@ -388,18 +423,30 @@ function numericEffectMeasure(text: string, index: number, raw: string): Numeric
     [/\b(?:odds ratio|OR)\b/i, "OR"],
     [/\b(?:risk ratio|relative risk|RR)\b/i, "RR"],
   ];
-  return measures.find(([pattern]) => pattern.test(context))?.[1] ?? null;
+  const start = Math.max(0, index - 42);
+  const end = Math.min(text.length, index + raw.length + 42);
+  const local = text.slice(start, end);
+  const candidates: Array<{ measure: NumericEffectMeasure; distance: number }> = [];
+  for (const [pattern, measure] of measures) {
+    for (const match of local.matchAll(pattern)) {
+      const markerStart = start + (match.index ?? 0);
+      const markerEnd = markerStart + match[0].length;
+      const tokenEnd = index + raw.length;
+      const distance = markerEnd <= index ? index - markerEnd
+        : markerStart >= tokenEnd ? markerStart - tokenEnd : 0;
+      if (distance <= 32) candidates.push({ measure, distance });
+    }
+  }
+  candidates.sort((left, right) => left.distance - right.distance);
+  if (candidates.length === 0) return null;
+  if (candidates.length > 1 && candidates[0]!.distance === candidates[1]!.distance
+    && candidates[0]!.measure !== candidates[1]!.measure) return null;
+  return candidates[0]!.measure;
 }
 
 function numericContext(text: string, index: number, raw: string): NumericClaimToken["context"] {
-  const context = text.slice(Math.max(0, index - 65), Math.min(text.length, index + raw.length + 65));
-  if (/\b(?:sample size|participants?|patients?|subjects?|enrolled|randomi[sz]ed|\bn\s*[=:])\b/i.test(context)) return "sample_size";
-  if (/\b(?:p\s*[- ]?value|p\s*[<=>])\b/i.test(context)) return "p_value";
-  if (/\b(?:confidence interval|\bCI\b|lower bound|upper bound)\b/i.test(context)) return "confidence_interval";
-  if (/\b(?:odds ratio|risk ratio|relative risk|hazard ratio|mean difference|standardized mean difference|\bOR\b|\bRR\b|\bHR\b|\bMD\b|\bSMD\b)\b/i.test(context)) return "effect_size";
   if (/%|‰/.test(raw)) return "percentage";
-  if (/\b(?:follow[- ]?up|days?|weeks?|months?|years?|hours?)\b/i.test(context)) return "duration";
-  return "generic";
+  return nearestNumericContext(text, index, raw) ?? "generic";
 }
 
 export function extractNumericClaimTokens(text: string): NumericClaimToken[] {
