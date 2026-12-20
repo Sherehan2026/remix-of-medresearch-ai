@@ -180,6 +180,12 @@ describe("OpenAlex PMID identity verification in the application pipeline", () =
       expect(result.studies[0]?.pmid).toBe("DOI:10.1000/example");
       expect(result.studies[0]?.identityVerification?.status).toBe("identity-mismatch");
       expect(result.studies[0]?.sourceReferences?.some((ref) => ref.identifierType === "pmid")).toBe(false);
+      if (mismatch.title === "Different publication") {
+        const quarantined = result.studies[0]!;
+        const merged = mergeStudiesByIdentity([pubmedRecord(), quarantined]);
+        expect(merged).toHaveLength(2);
+        expect(merged.find((study) => study.source === "OpenAlex")?.identityStatus).toBe("unresolved");
+      }
     }
   });
 

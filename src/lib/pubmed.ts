@@ -1227,6 +1227,9 @@ export async function verifyOpenAlexStudyIdentities(
         ...(openAlexTitle !== pubmedTitle ? ["title"] : []),
       ];
       const check: OpenAlexIdentityCheck = { pmid, status: "identity-mismatch", reason: "PubMed and OpenAlex disagree on " + conflicts.join(" and ") + "." };
+      // The OpenAlex work remains visible under its own source ID, but its
+      // disputed DOI/PMID aliases and abstract provenance are quarantined.
+      study.identityStatus = "unresolved";
       study.identityVerification = check;
       checks.push(check);
       return study;
@@ -1597,6 +1600,9 @@ function isExactDoiResolverUrl(recordUrl: string | undefined, doiValue: string):
 }
 
 function hasVerifiedDoiReference(study: Study, doiValue: string): boolean {
+  // A provider record whose candidate PMID conflicts with PubMed must not
+  // contribute DOI aliases to cross-provider identity merging.
+  if (study.identityStatus === "unresolved") return false;
   const doi = normalizedDoi(doiValue);
   if (!isValidNormalizedDoi(doi)) return false;
   const references = study.sourceReferences ?? [];
@@ -1618,6 +1624,15 @@ function hasVerifiedDoiReference(study: Study, doiValue: string): boolean {
 }
 
 function studyIdentityKeys(study: Study): string[] {
+  // Preserve quarantined records under their provider-native identifier only;
+  // never merge them through a disputed PMID/DOI/PMCID alias.
+  if (study.identityStatus === "unresolved") {
+    const providerKey = study.sourceReferences?.find((reference) =>
+      reference.provider === "OpenAlex" && reference.identifierType === "openalex" && verifiedSourceRecordUrl(reference)
+    );
+    const match = providerKey?.identifier.match(/(?:^|\/)(W[1-9]\d*)$/i);
+    return match?.[1] ? ["openalex:" + match[1].toUpperCase()] : [];
+  }
   const keys: string[] = [];
   const id = study.pmid.trim();
   if (/^[1-9]\d*$/.test(id)) keys.push("pmid:" + id);
