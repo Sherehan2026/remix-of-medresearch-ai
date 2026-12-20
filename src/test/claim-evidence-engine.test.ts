@@ -308,4 +308,17 @@ describe("independent claim-to-evidence engine", () => {
     );
     expect(result.valid).toBe(true);
   });
+
+  it("matches every numeric context marker using global regex iteration", () => {
+    const tokens = extractNumericClaimTokens(
+      "RR=0.72; OR=1.40; HR=0.91; n=240; p<0.003; 95% CI 0.60 to 0.86.",
+    );
+    expect(tokens.find((item) => item.raw === "0.72")?.effectMeasure).toBe("RR");
+    expect(tokens.find((item) => item.raw === "1.40")?.effectMeasure).toBe("OR");
+    expect(tokens.find((item) => item.raw === "0.91")?.effectMeasure).toBe("HR");
+    expect(tokens.find((item) => item.raw === "240")?.context).toBe("sample_size");
+    expect(tokens.find((item) => item.raw === "0.003")?.context).toBe("p_value");
+    expect(tokens.find((item) => item.raw === "0.60")?.context).toBe("confidence_interval");
+    expect(tokens.find((item) => item.raw === "0.86")?.context).toBe("confidence_interval");
+  });
 });
