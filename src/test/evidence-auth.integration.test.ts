@@ -213,7 +213,7 @@ describe.skipIf(!hasLocalSupabase)("real Supabase JWT to analyzeEvidence integra
     };
     const expired = createJwt({ ...common, exp: now - 60 }, jwtSecret);
     const forged = createJwt({ ...common, exp: now + 3600 }, "not-the-local-jwt-secret");
-    for (const token of [expired, forged]) {
+    for (const token of [expired, forged, "not-a-jwt"]) {
       await expect(invoke(`Bearer ${token}`)).rejects.toMatchObject({ statusCode: 401 });
     }
     expect(mocks.fetchPubMedStudies).not.toHaveBeenCalled();
