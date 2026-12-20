@@ -262,7 +262,7 @@ const sampleSizePatterns = [
 ] as const;
 const followUpPatterns = [
   /\b(?:median\s+)?follow[- ]up\s+(?:of\s+)?([^,;.!?]{1,60})/i,
-  /\bfollowed\s+(?:for|up for)\s+([^,;.!?]{1,60})/i,
+  /\bfollowed\s+(?:(?:them|patients?|participants?|subjects?)\s+)?(?:for|up for)\s+([^,;.!?]{1,60})/i,
 ] as const;
 const effectSizePatterns = [
   /\b((?:odds ratio|risk ratio|relative risk|hazard ratio|mean difference|standardized mean difference|OR|RR|HR|MD|SMD)\s*(?:of|=|:)?\s*[-+−]?\d+(?:[.,]\d+)?)/i,

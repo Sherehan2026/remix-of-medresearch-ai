@@ -49,7 +49,8 @@ describe("independent claim-to-evidence engine", () => {
   });
   it("requires every source for a multi-study agreement", () => {
     const result = verifyClaimAgainstEvidence("Exposure X was associated with outcome Y.", [source("1", "Exposure X was associated with outcome Y."), source("2", "Exposure X was not associated with outcome Y.")], { requireAllSources: true });
-    expect(result.status).toBe("PARTIALLY_SUPPORTED");
+    expect(result.status).toBe("CONTRADICTED");
+    expect(result.atomicClaims[0]?.contradictingSources).toContain("2");
   });
   it("extracts explicit PICO, design, sample size and follow-up without inventing missing fields", () => {
     const result = decomposeAtomicClaims(
