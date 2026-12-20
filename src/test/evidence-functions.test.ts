@@ -4,7 +4,9 @@ const mocks = vi.hoisted(() => ({
   handler: undefined as undefined | ((args: { data: unknown }) => Promise<unknown>),
   inputValidator: undefined as undefined | ((input: unknown) => unknown),
   middlewareFunctions: [] as unknown[],
-  requireSupabaseAuth: vi.fn(),
+  authMiddleware: undefined as undefined | ((args: { next: (args?: unknown) => Promise<unknown> }) => Promise<unknown>),
+  createClient: vi.fn(),
+  getClaims: vi.fn(),
   fetchPubMedStudies: vi.fn(),
   runEvidenceAnalysis: vi.fn(),
   getRequest: vi.fn(),
@@ -12,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-start", () => ({
+  createMiddleware: () => ({ server: (handler: typeof mocks.authMiddleware) => { mocks.authMiddleware = handler; return handler; } }),
   createServerFn: () => ({
     middleware: (...middlewareFunctions: unknown[]) => {
       mocks.middlewareFunctions = middlewareFunctions;
@@ -33,7 +36,7 @@ vi.mock("@tanstack/react-start/server", () => ({
   getRequest: mocks.getRequest,
   setResponseHeader: mocks.setResponseHeader,
 }));
-vi.mock("@/integrations/supabase/auth-middleware.custom", () => ({ requireSupabaseAuth: mocks.requireSupabaseAuth }));
+vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
 vi.mock("@/lib/pubmed", () => ({
   fetchPubMedStudies: mocks.fetchPubMedStudies,
   verifiedStudyAbstractSourceUrl: (study: Study | undefined) =>
@@ -71,16 +74,27 @@ const candidateOne = makeCandidate(sourceOne);
 const candidateTwo = makeCandidate(sourceTwo);
 
 async function invoke(studies: EvidenceStudy[] = [candidateOne, candidateTwo]) {
-  if (!mocks.handler || !mocks.inputValidator) throw new Error("Evidence server handler and input validator must be registered.");
-  // Reproduce the framework's input-validation stage. Middleware execution itself
-  // remains a separate integration-test concern; here we assert it is wired below.
-  const data = mocks.inputValidator({ studies });
-  return mocks.handler({ data });
+  if (!mocks.handler || !mocks.inputValidator || !mocks.authMiddleware) {
+    throw new Error("Evidence handler, validator, and production auth middleware must be registered.");
+  }
+  // Execute the actual production middleware before entering the captured evidence handler.
+  return mocks.authMiddleware({ next: async () => {
+    const data = mocks.inputValidator?.({ studies });
+    return mocks.handler?.({ data });
+  } });
 }
 
 describe("Evidence Analysis server verification boundary", () => {
   beforeEach(() => {
     vi.stubEnv("LOVABLE_API_KEY", "test-api-key");
+    vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test-key");
+    mocks.createClient.mockReset().mockReturnValue({ auth: { getClaims: mocks.getClaims } });
+    mocks.getClaims.mockReset().mockResolvedValue({ data: { claims: { sub: "test-user", role: "authenticated" } }, error: null });
+    mocks.getRequest.mockReturnValue({
+      headers: new Headers({ Authorization: "Bearer a.b.c" }),
+      signal: new AbortController().signal,
+    });
     mocks.fetchPubMedStudies.mockReset().mockResolvedValue([sourceOne, sourceTwo]);
     mocks.runEvidenceAnalysis.mockReset().mockResolvedValue({ ok: true });
     mocks.getRequest.mockReturnValue({ signal: new AbortController().signal });
@@ -91,8 +105,42 @@ describe("Evidence Analysis server verification boundary", () => {
     vi.unstubAllEnvs();
   });
 
-  it("registers the Supabase authentication middleware on the server function", () => {
-    expect(mocks.middlewareFunctions.flat()).toContain(mocks.requireSupabaseAuth);
+  it("registers and executes the production Supabase authentication middleware on the server function", async () => {
+    expect(mocks.middlewareFunctions.flat()).toContain(mocks.authMiddleware);
+    await invoke();
+    expect(mocks.getClaims).toHaveBeenCalledWith("a.b.c");
+    expect(mocks.fetchPubMedStudies).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an unauthenticated request before PubMed or AI is contacted", async () => {
+    mocks.getRequest.mockReturnValue({ headers: new Headers(), signal: new AbortController().signal });
+    await expect(invoke()).rejects.toMatchObject({ statusCode: 401 });
+    expect(mocks.createClient).not.toHaveBeenCalled();
+    expect(mocks.fetchPubMedStudies).not.toHaveBeenCalled();
+    expect(mocks.runEvidenceAnalysis).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid, expired, and unverifiable JWTs before PubMed or AI is contacted", async () => {
+    mocks.getClaims.mockResolvedValueOnce({ data: null, error: { status: 401, message: "Invalid JWT" } });
+    await expect(invoke()).rejects.toMatchObject({ statusCode: 401 });
+
+    const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+    const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 60 })).toString("base64url");
+    mocks.getRequest.mockReturnValue({
+      headers: new Headers({ Authorization: `Bearer ${header}.${payload}.signature` }),
+      signal: new AbortController().signal,
+    });
+    mocks.getClaims.mockResolvedValueOnce({ data: null, error: {} });
+    await expect(invoke()).rejects.toMatchObject({ statusCode: 401 });
+
+    mocks.getRequest.mockReturnValue({
+      headers: new Headers({ Authorization: "Bearer a.b.c" }),
+      signal: new AbortController().signal,
+    });
+    mocks.getClaims.mockResolvedValueOnce({ data: null, error: { message: "Auth network unavailable" } });
+    await expect(invoke()).rejects.toMatchObject({ statusCode: 503 });
+    expect(mocks.fetchPubMedStudies).not.toHaveBeenCalled();
+    expect(mocks.runEvidenceAnalysis).not.toHaveBeenCalled();
   });
 
   it("rejects duplicate or malformed PMID input before any PubMed or AI request", async () => {
