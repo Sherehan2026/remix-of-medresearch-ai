@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { uniquePubMedRecordsByPmid, classifyProviderFailure, providerFailureDiagnostics, buildOpenAlexTitleSearchUrl, buildOpenAlexTitleAuthorSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, openAlexWorkIdentityConflicts, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, shouldRetryProviderError, summarizeIdentityChecks, isNonBlockingProviderOutcome, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
+import { uniquePubMedRecordsByPmid, classifyProviderFailure, providerFailureDiagnostics, buildOpenAlexTitleSearchUrl, buildOpenAlexTitleAuthorSearchUrl, extractPubMedArticleBlocks, compareBibliography, findUniqueOpenAlexDoiCandidate, openAlexWorkIdentityConflicts, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, shouldRetryHttpStatus, shouldRetryProviderError, summarizeIdentityChecks, isNonBlockingProviderOutcome, evaluateBetaProviderGate, xmlTag, xmlText } from "./provider-live-smoke-helpers.mjs";
 
 describe("provider live smoke parsing helpers", () => {
   it("extracts every complete PubMedArticle block from targeted EFetch XML", () => {
@@ -334,4 +334,74 @@ describe("provider live smoke parsing helpers", () => {
     assert.equal(url.searchParams.get("filter"), 'title.search:"' + title + '",raw_author_name.search:"' + author + '"');
     assert.equal(url.searchParams.get("per_page"), "100");
   });
+
+  it("allows a limited beta with explicit degraded secondary providers when PubMed and a secondary identity path work", () => {
+    const gate = evaluateBetaProviderGate({
+      pubmedSearch: { status: "connected" },
+      pubmedFetch: { status: "connected" },
+      pubmedCandidates: 6,
+      openAlexSummary: { status: "partial", successfulIdentityMatches: 5 },
+      europePmcSummary: { status: "not-verified", successfulIdentityMatches: 0 },
+      crossrefSummary: { status: "identity-verified", successfulIdentityMatches: 8 },
+    });
+    assert.equal(gate.status, "pass-with-degraded-providers");
+    assert.equal(gate.allowed, true);
+    assert.deepEqual(gate.blockers, []);
+    assert.deepEqual(gate.degradedProviders, ["OpenAlex", "Europe PMC"]);
+    assert.equal(gate.verifiedSecondaryIdentityChecks, 13);
+  });
+
+  it("blocks beta when the primary PubMed search or fetch path is unavailable", () => {
+    const gate = evaluateBetaProviderGate({
+      pubmedSearch: { status: "failed" },
+      pubmedFetch: { status: "connected" },
+      pubmedCandidates: 4,
+      openAlexSummary: { status: "identity-verified", successfulIdentityMatches: 2 },
+    });
+    assert.equal(gate.status, "blocked");
+    assert.equal(gate.allowed, false);
+    assert.ok(gate.blockers.includes("pubmed-search-unavailable"));
+  });
+
+  it("blocks beta when no valid PubMed candidate or secondary identity can be verified", () => {
+    const gate = evaluateBetaProviderGate({
+      pubmedSearch: { status: "connected" },
+      pubmedFetch: { status: "connected" },
+      pubmedCandidates: 0,
+      openAlexSummary: { status: "not-verified", successfulIdentityMatches: 0 },
+      europePmcSummary: { status: "not-verified", successfulIdentityMatches: 0 },
+      crossrefSummary: { status: "not-verified", successfulIdentityMatches: 0 },
+    });
+    assert.equal(gate.status, "blocked");
+    assert.ok(gate.blockers.includes("no-valid-pubmed-candidates"));
+    assert.ok(gate.blockers.includes("no-secondary-identity-verification"));
+  });
+
+  it("does not treat a failed or mismatched secondary provider as identity-verified", () => {
+    const gate = evaluateBetaProviderGate({
+      pubmedSearch: { status: "connected" },
+      pubmedFetch: { status: "connected" },
+      pubmedCandidates: 2,
+      openAlexSummary: { status: "not-verified", successfulIdentityMatches: 0 },
+      europePmcSummary: { status: "not-verified", successfulIdentityMatches: 0 },
+      crossrefSummary: { status: "not-verified", successfulIdentityMatches: 0 },
+    });
+    assert.equal(gate.allowed, false);
+    assert.equal(gate.verifiedSecondaryIdentityChecks, 0);
+  });
+
+  it("reports a full pass only when every secondary provider identity check is verified", () => {
+    const gate = evaluateBetaProviderGate({
+      pubmedSearch: { status: "connected" },
+      pubmedFetch: { status: "connected" },
+      pubmedCandidates: 3,
+      openAlexSummary: { status: "identity-verified", successfulIdentityMatches: 3 },
+      europePmcSummary: { status: "identity-verified", successfulIdentityMatches: 3 },
+      crossrefSummary: { status: "identity-verified", successfulIdentityMatches: 3 },
+    });
+    assert.equal(gate.status, "pass");
+    assert.equal(gate.allowed, true);
+    assert.deepEqual(gate.degradedProviders, []);
+  });
+
 });
