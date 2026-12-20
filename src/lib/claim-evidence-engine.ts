@@ -248,7 +248,7 @@ const firstMatchText = (text: string, patterns: readonly RegExp[]): string | nul
   return null;
 };
 
-const firstCapture =
+const firstCapture = (text: string, patterns: readonly RegExp[]): string | null => {
   for (const pattern of patterns) {
     const match = pattern.exec(text);
     if (match?.[1]) return match[1].trim();
