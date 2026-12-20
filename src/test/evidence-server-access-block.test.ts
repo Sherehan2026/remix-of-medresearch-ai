@@ -167,3 +167,46 @@ describe("Evidence Analysis service circuit-breaker recovery", () => {
   });
 
 });
+
+  it("withholds fabricated study-field output returned by the AI provider", async () => {
+    const studyFields = [
+      "objective", "design", "methods", "population", "sampleSize",
+      "inclusionCriteria", "followUp", "intervention", "comparator",
+      "outcomes", "numericalResults", "effectEstimates", "confidenceIntervals",
+      "pValues", "findings", "reportedLimitations",
+    ];
+    const validStudyOutput = (pmid: string) => ({
+      pmid,
+      ...Object.fromEntries(studyFields.map((field) => [field, null])),
+      evidenceType: "unclear",
+      evidenceQuote: null,
+    });
+    const providerOutput = {
+      studies: [
+        validStudyOutput("12345"),
+        { ...validStudyOutput("67890"), objective: "A fabricated objective absent from the retrieved abstract." },
+      ],
+      agreements: [],
+      disagreements: [],
+      limitations: [],
+      clinicalImplications: [],
+    };
+    mocks.streamText.mockReturnValue({
+      fullStream: (async function* () {})(),
+      output: Promise.resolve(providerOutput),
+    });
+    const studies = [
+      { pmid: "12345", doi: "", title: "Study one", journal: "", year: "", pubTypes: [], abstract: [{ label: "Abstract", text: "This study aimed to evaluate a defined research question." }], sourceReferences: [] },
+      { pmid: "67890", doi: "", title: "Study two", journal: "", year: "", pubTypes: [], abstract: [{ label: "Abstract", text: "This study aimed to evaluate another defined research question." }], sourceReferences: [] },
+    ];
+
+    const result = await runEvidenceAnalysis("test-key", studies, new AbortController().signal);
+
+    expect(result).toMatchObject({
+      ok: false,
+      status: 500,
+      message: "The AI did not return a verifiable analysis. The original study comparison is still available.",
+    });
+    expect(result).not.toHaveProperty("analysis");
+  });
+
