@@ -312,6 +312,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       // opposite-polarity source statement blocks promotion to a verified claim.
       const citedExcerpts = interpretation.sources.map((source) => source.quote).join("\n");
       const claimSentences = normalize(item.text).split(/(?<=[.!?])\s+/).filter(Boolean);
+      const intervalClaim = /\b(?:confidence interval|95%\s*ci|ci)\b[^.!?]{0,100}\b(?:includes?|contains?|crosses?|excludes?|does not include|doesn't include|does not cross|doesn't cross)\s+zero\b|\b(?:includes?|contains?|crosses?|excludes?|does not include|doesn't include|does not cross|doesn't cross)\s+zero\b[^.!?]{0,100}\b(?:confidence interval|95%\s*ci|ci)\b/i.test(item.text);
       const isDerivedIntervalClaim = group.items === parsed.clinicalImplications && intervalClaim && claimSentences.length === 1;
       const claimVerification = isDerivedIntervalClaim ? null : verifyClaimAgainstEvidence(
         item.text,
