@@ -388,60 +388,81 @@ const numericContextMarkers: Array<[RegExp, NumericContextKind]> = [
   [/\b(?:follow[- ]?up|days?|weeks?|months?|years?|hours?)\b/gi, "duration"],
 ];
 
+function numericClauseBounds(text: string, index: number, raw: string): { start: number; end: number } {
+  const tokenEnd = index + raw.length;
+  const boundaries = /[;.!?\\n]/g;
+  let start = 0;
+  let end = text.length;
+  for (const match of text.matchAll(boundaries)) {
+    const boundary = match.index ?? 0;
+    if (boundary < index) start = boundary + match[0].length;
+    else if (boundary >= tokenEnd) { end = boundary; break; }
+  }
+  return { start, end };
+}
+
+function markerMatches(
+  text: string,
+  start: number,
+  end: number,
+  pattern: RegExp,
+): Array<{ start: number; end: number; text: string }> {
+  // RegExp instances with the global flag retain lastIndex between calls.
+  // Reset before matchAll so repeated token scans always inspect the full clause.
+  pattern.lastIndex = 0;
+  const local = text.slice(start, end);
+  return [...local.matchAll(pattern)].map((match) => {
+    const markerStart = start + (match.index ?? 0);
+    return { start: markerStart, end: markerStart + match[0].length, text: match[0] };
+  });
+}
+
 function nearestNumericContext(
   text: string,
   index: number,
   raw: string,
 ): NumericContextKind | null {
-  const start = Math.max(0, index - 42);
-  const end = Math.min(text.length, index + raw.length + 42);
-  const local = text.slice(start, end);
+  const { start, end } = numericClauseBounds(text, index, raw);
+  const tokenEnd = index + raw.length;
   const candidates: Array<{ context: NumericContextKind; distance: number }> = [];
   for (const [pattern, context] of numericContextMarkers) {
-    for (const match of local.matchAll(pattern)) {
-      const markerStart = start + (match.index ?? 0);
-      const markerEnd = markerStart + match[0].length;
-      const tokenEnd = index + raw.length;
-      const distance = markerEnd <= index ? index - markerEnd
-        : markerStart >= tokenEnd ? markerStart - tokenEnd : 0;
-      if (distance <= 32) candidates.push({ context, distance });
+    for (const marker of markerMatches(text, start, end, pattern)) {
+      const distance = marker.end <= index ? index - marker.end
+        : marker.start >= tokenEnd ? marker.start - tokenEnd : 0;
+      candidates.push({ context, distance });
     }
   }
   candidates.sort((left, right) => left.distance - right.distance);
   if (candidates.length === 0) return null;
-  if (candidates.length > 1 && candidates[0]!.distance === candidates[1]!.distance
-    && candidates[0]!.context !== candidates[1]!.context) return null;
-  return candidates[0]!.context;
+  const nearest = candidates.filter((item) => item.distance === candidates[0]!.distance);
+  const contexts = new Set(nearest.map((item) => item.context));
+  return contexts.size === 1 ? nearest[0]!.context : null;
 }
 
 function numericEffectMeasure(text: string, index: number, raw: string): NumericEffectMeasure | null {
   if (numericContext(text, index, raw) !== "effect_size") return null;
   const measures: Array<[RegExp, NumericEffectMeasure]> = [
-    [/\b(?:standardized mean difference|SMD)\b/gi, "SMD"],
-    [/\b(?:mean difference|MD)\b/gi, "MD"],
-    [/\b(?:hazard ratio|HR)\b/gi, "HR"],
-    [/\b(?:odds ratio|OR)\b/gi, "OR"],
-    [/\b(?:risk ratio|relative risk|RR)\b/gi, "RR"],
+    [/\\b(?:standardized mean difference|SMD)\\b/gi, "SMD"],
+    [/\\b(?:mean difference|MD)\\b/gi, "MD"],
+    [/\\b(?:hazard ratio|HR)\\b/gi, "HR"],
+    [/\\b(?:odds ratio|OR)\\b/gi, "OR"],
+    [/\\b(?:risk ratio|relative risk|RR)\\b/gi, "RR"],
   ];
-  const start = Math.max(0, index - 42);
-  const end = Math.min(text.length, index + raw.length + 42);
-  const local = text.slice(start, end);
+  const { start, end } = numericClauseBounds(text, index, raw);
+  const tokenEnd = index + raw.length;
   const candidates: Array<{ measure: NumericEffectMeasure; distance: number }> = [];
   for (const [pattern, measure] of measures) {
-    for (const match of local.matchAll(pattern)) {
-      const markerStart = start + (match.index ?? 0);
-      const markerEnd = markerStart + match[0].length;
-      const tokenEnd = index + raw.length;
-      const distance = markerEnd <= index ? index - markerEnd
-        : markerStart >= tokenEnd ? markerStart - tokenEnd : 0;
-      if (distance <= 32) candidates.push({ measure, distance });
+    for (const marker of markerMatches(text, start, end, pattern)) {
+      const distance = marker.end <= index ? index - marker.end
+        : marker.start >= tokenEnd ? marker.start - tokenEnd : 0;
+      candidates.push({ measure, distance });
     }
   }
   candidates.sort((left, right) => left.distance - right.distance);
   if (candidates.length === 0) return null;
-  if (candidates.length > 1 && candidates[0]!.distance === candidates[1]!.distance
-    && candidates[0]!.measure !== candidates[1]!.measure) return null;
-  return candidates[0]!.measure;
+  const nearest = candidates.filter((item) => item.distance === candidates[0]!.distance);
+  const found = new Set(nearest.map((item) => item.measure));
+  return found.size === 1 ? nearest[0]!.measure : null;
 }
 
 function numericContext(text: string, index: number, raw: string): NumericClaimToken["context"] {
