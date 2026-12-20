@@ -381,11 +381,11 @@ function canonicalNumericValue(raw: string): string {
 type NumericContextKind = Exclude<NumericClaimToken["context"], "generic">;
 
 const numericContextMarkers: Array<[RegExp, NumericContextKind]> = [
-  [/\b(?:sample size|participants?|patients?|subjects?|enrolled|randomi[sz]ed)\b|\bn\s*[=:]/i, "sample_size"],
-  [/\b(?:p\s*[- ]?value)\b|\bp\s*[<=>]/i, "p_value"],
-  [/\b(?:confidence interval|CI|lower bound|upper bound)\b/i, "confidence_interval"],
-  [/\b(?:standardized mean difference|SMD|mean difference|MD|hazard ratio|HR|odds ratio|OR|risk ratio|relative risk|RR)\b/i, "effect_size"],
-  [/\b(?:follow[- ]?up|days?|weeks?|months?|years?|hours?)\b/i, "duration"],
+  [/\b(?:sample size|participants?|patients?|subjects?|enrolled|randomi[sz]ed)\b|\bn\s*[=:]/gi, "sample_size"],
+  [/\b(?:p\s*[- ]?value)\b|\bp\s*[<=>]/gi, "p_value"],
+  [/\b(?:confidence interval|CI|lower bound|upper bound)\b/gi, "confidence_interval"],
+  [/\b(?:standardized mean difference|SMD|mean difference|MD|hazard ratio|HR|odds ratio|OR|risk ratio|relative risk|RR)\b/gi, "effect_size"],
+  [/\b(?:follow[- ]?up|days?|weeks?|months?|years?|hours?)\b/gi, "duration"],
 ];
 
 function nearestNumericContext(
@@ -417,11 +417,11 @@ function nearestNumericContext(
 function numericEffectMeasure(text: string, index: number, raw: string): NumericEffectMeasure | null {
   if (numericContext(text, index, raw) !== "effect_size") return null;
   const measures: Array<[RegExp, NumericEffectMeasure]> = [
-    [/\b(?:standardized mean difference|SMD)\b/i, "SMD"],
-    [/\b(?:mean difference|MD)\b/i, "MD"],
-    [/\b(?:hazard ratio|HR)\b/i, "HR"],
-    [/\b(?:odds ratio|OR)\b/i, "OR"],
-    [/\b(?:risk ratio|relative risk|RR)\b/i, "RR"],
+    [/\b(?:standardized mean difference|SMD)\b/gi, "SMD"],
+    [/\b(?:mean difference|MD)\b/gi, "MD"],
+    [/\b(?:hazard ratio|HR)\b/gi, "HR"],
+    [/\b(?:odds ratio|OR)\b/gi, "OR"],
+    [/\b(?:risk ratio|relative risk|RR)\b/gi, "RR"],
   ];
   const start = Math.max(0, index - 42);
   const end = Math.min(text.length, index + raw.length + 42);
