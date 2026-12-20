@@ -9,6 +9,8 @@ on:
     paths:
       - ".github/workflows/browser-e2e.yml"
       - "scripts/e2e-browser.mjs"
+      - "scripts/provider-live-smoke-helpers.mjs"
+      - "scripts/provider-live-smoke-helpers.test.mjs"
       - "scripts/supabase-auth-integration.ts"
       - "src/**"
       - "supabase/**"

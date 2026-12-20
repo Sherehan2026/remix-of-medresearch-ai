@@ -11,6 +11,8 @@ on:
       - ".github/workflows/supabase-rls.yml"
       - "scripts/supabase-rls-isolation.mjs"
       - "scripts/supabase-auth-integration.ts"
+      - "scripts/provider-live-smoke-helpers.mjs"
+      - "scripts/provider-live-smoke-helpers.test.mjs"
       - "src/integrations/supabase/auth-middleware.custom.ts"
       - "supabase/config.toml"
       - "supabase/migrations/**"
