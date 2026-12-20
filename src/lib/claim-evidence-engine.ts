@@ -462,7 +462,18 @@ function numericEffectMeasure(text: string, index: number, raw: string): Numeric
   if (candidates.length === 0) return null;
   const nearest = candidates.filter((item) => item.distance === candidates[0]!.distance);
   const found = new Set(nearest.map((item) => item.measure));
-  return found.size === 1 ? nearest[0]!.measure : null;
+  if (found.size === 1) return nearest[0]!.measure;
+
+  // Prefer an explicit preceding label when it ties with a following label,
+  // as in "MD was -2.4 and SMD was -0.6". Multiple preceding labels remain ambiguous.
+  const precedingMeasures = new Set<NumericEffectMeasure>();
+  for (const [pattern, measure] of measures) {
+    if (markerMatches(text, start, end, pattern).some((marker) => marker.end <= index
+      && nearest.some((item) => item.measure === measure))) {
+      precedingMeasures.add(measure);
+    }
+  }
+  return precedingMeasures.size === 1 ? [...precedingMeasures][0]! : null;
 }
 
 function numericContext(text: string, index: number, raw: string): NumericClaimToken["context"] {
