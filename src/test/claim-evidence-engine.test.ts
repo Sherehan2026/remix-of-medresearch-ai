@@ -181,4 +181,44 @@ describe("independent claim-to-evidence engine", () => {
   it("returns INSUFFICIENT_EVIDENCE when no source text exists", () => {
     expect(verifyClaimAgainstEvidence("Exposure X caused outcome Y.", [source("1", "  ")]).status).toBe("INSUFFICIENT_EVIDENCE");
   });
+
+  it("rejects numerically identical RR and OR values as different effect measures", () => {
+    const result = verifyClaimNumericalIntegrity(
+      "The risk ratio was 0.72.",
+      [source("1", "The odds ratio was 0.72.")],
+    );
+    expect(result.valid).toBe(false);
+    expect(result.unsupportedNumbers[0]?.effectMeasure).toBe("RR");
+    expect(result.sourceNumbers[0]?.effectMeasure).toBe("OR");
+  });
+
+  it("rejects MD and SMD interchange even when the reported number is identical", () => {
+    const result = verifyClaimNumericalIntegrity(
+      "The mean difference was 1.4.",
+      [source("1", "The standardized mean difference was 1.4.")],
+    );
+    expect(result.valid).toBe(false);
+  });
+
+  it("does not assemble an effect estimate, confidence interval and p-value from different studies", () => {
+    const result = verifyClaimNumericalIntegrity(
+      "The hazard ratio was 0.72 (95% CI 0.60 to 0.86; p=0.003).",
+      [
+        source("1", "The hazard ratio was 0.72."),
+        source("2", "The 95% CI was 0.60 to 0.86."),
+        source("3", "The p-value was 0.003."),
+      ],
+    );
+    expect(result.valid).toBe(false);
+    expect(result.unsupportedNumbers).toHaveLength(0);
+    expect(result.reason).toMatch(/different source excerpts/i);
+  });
+
+  it("accepts effect estimate, confidence interval and p-value co-located in one source excerpt", () => {
+    const result = verifyClaimNumericalIntegrity(
+      "The hazard ratio was 0.72 (95% CI 0.60 to 0.86; p=0.003).",
+      [source("1", "The hazard ratio was 0.72 (95% CI 0.60 to 0.86; p=0.003).")],
+    );
+    expect(result.valid).toBe(true);
+  });
 });
