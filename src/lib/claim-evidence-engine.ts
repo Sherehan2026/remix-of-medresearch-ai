@@ -379,6 +379,7 @@ function canonicalNumericValue(raw: string): string {
 }
 
 function numericEffectMeasure(text: string, index: number, raw: string): NumericEffectMeasure | null {
+  if (numericContext(text, index, raw) !== "effect_size") return null;
   const context = text.slice(Math.max(0, index - 80), Math.min(text.length, index + raw.length + 80));
   const measures: Array<[RegExp, NumericEffectMeasure]> = [
     [/\\b(?:standardized mean difference|SMD)\\b/i, "SMD"],
