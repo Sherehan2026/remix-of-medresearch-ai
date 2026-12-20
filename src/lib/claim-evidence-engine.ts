@@ -381,8 +381,8 @@ function canonicalNumericValue(raw: string): string {
 type NumericContextKind = Exclude<NumericClaimToken["context"], "generic">;
 
 const numericContextMarkers: Array<[RegExp, NumericContextKind]> = [
-  [/\b(?:sample size|participants?|patients?|subjects?|enrolled|randomi[sz]ed|n\s*[=:])\b/i, "sample_size"],
-  [/\b(?:p\s*[- ]?value|p\s*[<=>])\b/i, "p_value"],
+  [/\b(?:sample size|participants?|patients?|subjects?|enrolled|randomi[sz]ed)\b|\bn\s*[=:]/i, "sample_size"],
+  [/\b(?:p\s*[- ]?value)\b|\bp\s*[<=>]/i, "p_value"],
   [/\b(?:confidence interval|CI|lower bound|upper bound)\b/i, "confidence_interval"],
   [/\b(?:standardized mean difference|SMD|mean difference|MD|hazard ratio|HR|odds ratio|OR|risk ratio|relative risk|RR)\b/i, "effect_size"],
   [/\b(?:follow[- ]?up|days?|weeks?|months?|years?|hours?)\b/i, "duration"],
