@@ -390,7 +390,7 @@ const numericContextMarkers: Array<[RegExp, NumericContextKind]> = [
 
 function numericClauseBounds(text: string, index: number, raw: string): { start: number; end: number } {
   const tokenEnd = index + raw.length;
-  const boundaries = /[;.!?\n]/g;
+  const boundaries = /[;!?]|\n|(?<!\d)\.(?!\d)/g;
   let start = 0;
   let end = text.length;
   for (const match of text.matchAll(boundaries)) {
