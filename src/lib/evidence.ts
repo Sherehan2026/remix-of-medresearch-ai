@@ -357,7 +357,6 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       // Claims that a confidence interval includes/excludes zero must agree with
       // an explicitly reported interval in the cited excerpt. If the excerpt has
       // multiple intervals or an unparseable interval, do not guess.
-      const intervalClaim = /\b(?:confidence interval|95%\s*ci|ci)\b[^.!?]{0,100}\b(?:includes?|contains?|crosses?|excludes?|does not include|doesn't include|does not cross|doesn't cross)\s+zero\b|\b(?:includes?|contains?|crosses?|excludes?|does not include|doesn't include|does not cross|doesn't cross)\s+zero\b[^.!?]{0,100}\b(?:confidence interval|95%\s*ci|ci)\b/i.test(item.text);
       // Clinical implications must quote a sentence from the cited abstract.
       // The sole derived exception is the narrowly validated confidence-interval
       // relation below; no free-form qualitative paraphrase is treated as verified.
