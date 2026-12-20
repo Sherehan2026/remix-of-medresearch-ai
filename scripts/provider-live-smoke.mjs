@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { buildOpenAlexTitleSearchUrl, buildOpenAlexTitleAuthorSearchUrl, extractPubMedArticleBlocks, compareBibliography, uniquePubMedRecordsByPmid, findUniqueOpenAlexDoiCandidate, openAlexWorkIdentityConflicts, classifyProviderFailure, providerFailureDiagnostics, shouldRetryProviderError, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, summarizeIdentityChecks, xmlTag } from "./provider-live-smoke-helpers.mjs";
+import { buildOpenAlexTitleSearchUrl, buildOpenAlexTitleAuthorSearchUrl, extractPubMedArticleBlocks, compareBibliography, uniquePubMedRecordsByPmid, findUniqueOpenAlexDoiCandidate, openAlexWorkIdentityConflicts, classifyProviderFailure, providerFailureDiagnostics, shouldRetryProviderError, extractCrossrefPublicationDates, extractPubMedPublicationDates, extractPubMedAuthors, extractPubMedDoi, isValidPmid, normalizeDoi, normalizeText, summarizeIdentityChecks, evaluateBetaProviderGate, xmlTag } from "./provider-live-smoke-helpers.mjs";
 
 const timeoutMs = 12_000;
 const maxAttempts = 2;
@@ -440,7 +440,6 @@ report.crossProviderIdentity = {
   })),
 };
 
-await writeFile("provider-identity-report.json", JSON.stringify(report, null, 2) + "\n");
 const pubmedRequestChecks = [report.providers["PubMed ESearch"], report.providers["PubMed EFetch"]];
 const connected = pubmedRequestChecks.filter(check => check.status === "connected").length;
 const identityProviderSummaries = [openAlexSummary, europePmcSummary, crossrefSummary];
@@ -449,14 +448,28 @@ const failed = pubmedRequestChecks.filter(check => check.status !== "connected")
   + openAlexChecks.filter(check => !["identity-verified", "no-exact-match"].includes(check.status)).length
   + europePmcChecks.filter(check => !["identity-verified", "no-result"].includes(check.status)).length
   + crossrefChecks.filter(check => check.status !== "identity-verified").length;
+const betaGate = evaluateBetaProviderGate({
+  pubmedSearch: report.providers["PubMed ESearch"],
+  pubmedFetch: report.providers["PubMed EFetch"],
+  pubmedCandidates: pubmedCandidates.length,
+  openAlexSummary,
+  europePmcSummary,
+  crossrefSummary,
+});
+report.betaGate = betaGate;
+await writeFile("provider-identity-report.json", JSON.stringify(report, null, 2) + "\n");
 console.log("Provider smoke summary: " + JSON.stringify({
   connectedProviderChecks: connected,
   identityVerifiedProviderChecks: identityVerified,
   failedOrUnverifiedProviderChecks: failed,
+  betaGateStatus: betaGate.status,
+  betaGateAllowed: betaGate.allowed,
+  betaGateBlockers: betaGate.blockers,
+  degradedProviders: betaGate.degradedProviders,
   partialProviders: Object.entries(report.providers).filter(([, provider]) => provider.status === "partial").map(([name]) => name),
   PubMedDoiCandidates: pubmedCandidates.length,
   OpenAlexCandidatesTested: openAlexChecks.length,
   OpenAlexExactIdentityMatches: report.providers.OpenAlex.exactIdentityMatches,
   verifiedSamples: report.samples.length,
 }));
-if (failed || report.samples.length === 0 || !report.samples.some(sample => sample.openAlex.status === "identity-verified")) process.exitCode = 1;
+if (!betaGate.allowed) process.exitCode = 1;
