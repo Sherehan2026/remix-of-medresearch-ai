@@ -3,6 +3,7 @@ import {
   decomposeClaim,
   decomposeAtomicClaims,
   detectEvidenceContradictions,
+  extractNumericClaimTokens,
   verifyClaimAgainstEvidence,
   verifyClaimNumericalIntegrity,
   type ClaimEvidenceExcerpt,
