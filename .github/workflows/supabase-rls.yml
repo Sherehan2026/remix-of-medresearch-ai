@@ -84,10 +84,10 @@ jobs:
           bun run scripts/supabase-auth-integration.ts
       - name: Verify real Supabase JWT to analyzeEvidence with isolated provider mocks
         run: |
-          SUPABASE_URL="$API_URL" \\
-          SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \\
-          SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \\
-          JWT_SECRET="$JWT_SECRET" \\
+          SUPABASE_URL="$API_URL" \
+          SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
+          SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+          JWT_SECRET="$JWT_SECRET" \
           bunx vitest run src/test/evidence-auth.integration.test.ts
       - name: Stop isolated local Supabase stack
         if: always()
