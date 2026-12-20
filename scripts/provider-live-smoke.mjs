@@ -273,20 +273,38 @@ async function verifyOpenAlex(record) {
   const detailUrl = "https://api.openalex.org/works/" + encodeURIComponent(workId);
   const detail = await request("OpenAlex Work detail " + record.doi, detailUrl, raw => {
     const item = JSON.parse(raw);
-    ensure(item.id === search.result.exact.id, "OpenAlex Work detail ID differs from search result");
-    ensure(normalizeDoi(item.doi) === record.doi, "OpenAlex Work detail DOI differs from PubMed DOI");
-    ensure(normalizeText(item.title) === normalizeText(record.title), "OpenAlex Work detail title differs from PubMed title");
+    const identityConflicts = [];
+    if (item.id !== search.result.exact.id) identityConflicts.push("work_id");
+    if (normalizeDoi(item.doi) !== record.doi) identityConflicts.push("doi");
+    if (normalizeText(item.title) !== normalizeText(record.title)) identityConflicts.push("title");
     return {
       id: item.id, doi: normalizeDoi(item.doi), title: item.title, publicationYear: item.publication_year,
       authors: item.authorships?.map(author => author.author?.display_name).filter(Boolean) ?? [],
       authorshipCount: Array.isArray(item.authorships) ? item.authorships.length : 0,
       journal: item.primary_location?.source?.display_name ?? "",
-      identityMatch: "exact DOI + work ID + normalized title",
+      identityConflicts,
+      identityMatch: identityConflicts.length ? null : "exact DOI + work ID + normalized title",
     };
   }, { captureRaw: captureTargetedRaw });
-  return detail.result
-    ? { status: "identity-verified", pmidLookup: { status: pmidLookupStatus, record: pmidLookup.result, diagnostics: pmidLookup.diagnostics }, search: search.result, detail: detail.result, diagnostics: { pmidLookup: pmidLookup.diagnostics, search: search.diagnostics, detail: detail.diagnostics } }
-    : { status: "failed", search: search.result, diagnostics: { search: search.diagnostics, detail: detail.diagnostics } };
+  if (!detail.result) {
+    return { status: "failed", search: search.result, diagnostics: { search: search.diagnostics, detail: detail.diagnostics } };
+  }
+  if (detail.result.identityConflicts.length) {
+    return {
+      status: "identity-mismatch",
+      pmidLookup: { status: pmidLookupStatus, record: pmidLookup.result, diagnostics: pmidLookup.diagnostics },
+      search: search.result,
+      detail: detail.result,
+      diagnostics: { pmidLookup: pmidLookup.diagnostics, search: search.diagnostics, detail: detail.diagnostics },
+    };
+  }
+  return {
+    status: "identity-verified",
+    pmidLookup: { status: pmidLookupStatus, record: pmidLookup.result, diagnostics: pmidLookup.diagnostics },
+    search: search.result,
+    detail: detail.result,
+    diagnostics: { pmidLookup: pmidLookup.diagnostics, search: search.diagnostics, detail: detail.diagnostics },
+  };
 }
 
 async function verifyEuropePmc(record) {
