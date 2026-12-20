@@ -312,7 +312,8 @@ export function decomposeAtomicClaims(claim: string): AtomicClaimDimensions[] {
     const outcomeClassification = outcomeMatch?.[1]?.toLowerCase() === "primary"
       ? "primary"
       : outcomeMatch?.[1]?.toLowerCase() === "secondary" ? "secondary" : null;
-    const outcomeName = outcomeMatch?.[2]?.trim() || outcomeMatch?.[3]?.trim() || null;
+    const extractedOutcomeName = outcomeMatch?.[2]?.trim() || outcomeMatch?.[3]?.trim() || null;
+    const outcomeName = extractedOutcomeName?.toLocaleLowerCase() ?? null;
     const outcome = outcomeClassification ? `${outcomeClassification} outcome` : null;
     const studyDesign = firstCapture(text, studyDesignPatterns);
     const sampleSize = firstCapture(text, sampleSizePatterns);
