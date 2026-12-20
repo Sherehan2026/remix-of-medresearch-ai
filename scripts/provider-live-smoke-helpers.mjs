@@ -185,6 +185,58 @@ export function summarizeIdentityChecks(statuses) {
   return { status, successfulIdentityMatches, failedOrUnverifiedChecks };
 }
 
+
+/**
+ * Decide whether the live provider check blocks a limited beta.
+ * A working PubMed primary path is mandatory. Secondary outages remain visible
+ * as degraded; at least one independent secondary identity check must verify.
+ * No failed or mismatched identity is ever promoted to verified.
+ */
+export function evaluateBetaProviderGate({
+  pubmedSearch,
+  pubmedFetch,
+  pubmedCandidates = 0,
+  openAlexSummary,
+  europePmcSummary,
+  crossrefSummary,
+} = {}) {
+  const blockers = [];
+  if (pubmedSearch?.status !== "connected") blockers.push("pubmed-search-unavailable");
+  if (pubmedFetch?.status !== "connected") blockers.push("pubmed-fetch-unavailable");
+  if (!Number.isInteger(pubmedCandidates) || pubmedCandidates < 1) {
+    blockers.push("no-valid-pubmed-candidates");
+  }
+
+  const secondaryProviders = [
+    { name: "OpenAlex", summary: openAlexSummary },
+    { name: "Europe PMC", summary: europePmcSummary },
+    { name: "Crossref", summary: crossrefSummary },
+  ];
+  const verifiedSecondaryIdentityChecks = secondaryProviders.reduce((total, provider) => {
+    const count = provider.summary?.successfulIdentityMatches;
+    return total + (Number.isInteger(count) && count > 0 ? count : 0);
+  }, 0);
+  if (verifiedSecondaryIdentityChecks === 0) {
+    blockers.push("no-secondary-identity-verification");
+  }
+
+  const degradedProviders = secondaryProviders
+    .filter(({ summary }) => summary?.status !== "identity-verified")
+    .map(({ name }) => name);
+  const status = blockers.length > 0
+    ? "blocked"
+    : degradedProviders.length > 0
+      ? "pass-with-degraded-providers"
+      : "pass";
+  return {
+    status,
+    allowed: blockers.length === 0,
+    blockers,
+    degradedProviders,
+    verifiedSecondaryIdentityChecks,
+  };
+}
+
 /** Build a title-scoped, unstemmed OpenAlex fallback query. Identity is still
  * accepted only after unique exact DOI selection and independent Work detail checks.
  */
