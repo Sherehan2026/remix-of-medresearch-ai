@@ -349,11 +349,14 @@ export function decomposeAtomicClaims(claim: string): AtomicClaimDimensions[] {
   });
 }
 
+export type NumericEffectMeasure = "RR" | "OR" | "HR" | "MD" | "SMD";
+
 export interface NumericClaimToken {
   raw: string;
   canonicalValue: string;
   unit: string;
   context: "sample_size" | "p_value" | "confidence_interval" | "effect_size" | "percentage" | "duration" | "generic";
+  effectMeasure: NumericEffectMeasure | null;
 }
 
 export interface NumericIntegrityResult {
@@ -373,6 +376,18 @@ function canonicalNumericValue(raw: string): string {
   const sign = match[1] === "-" ? "-" : "";
   const number = Number(match[2]);
   return `${sign}${Number.isFinite(number) ? number.toString() : match[2]}${match[3]}`;
+}
+
+function numericEffectMeasure(text: string, index: number, raw: string): NumericEffectMeasure | null {
+  const context = text.slice(Math.max(0, index - 80), Math.min(text.length, index + raw.length + 80));
+  const measures: Array<[RegExp, NumericEffectMeasure]> = [
+    [/\\b(?:standardized mean difference|SMD)\\b/i, "SMD"],
+    [/\\b(?:mean difference|MD)\\b/i, "MD"],
+    [/\\b(?:hazard ratio|HR)\\b/i, "HR"],
+    [/\\b(?:odds ratio|OR)\\b/i, "OR"],
+    [/\\b(?:risk ratio|relative risk|RR)\\b/i, "RR"],
+  ];
+  return measures.find(([pattern]) => pattern.test(context))?.[1] ?? null;
 }
 
 function numericContext(text: string, index: number, raw: string): NumericClaimToken["context"] {
@@ -397,6 +412,7 @@ export function extractNumericClaimTokens(text: string): NumericClaimToken[] {
       canonicalValue: canonicalNumericValue(raw),
       unit: unit.toLowerCase(),
       context: numericContext(text, index, raw),
+      effectMeasure: numericEffectMeasure(text, index, raw),
     });
   }
   return tokens;
@@ -411,19 +427,34 @@ export function verifyClaimNumericalIntegrity(
   excerpts: readonly ClaimEvidenceExcerpt[],
 ): NumericIntegrityResult {
   const claimNumbers = extractNumericClaimTokens(claim);
-  const sourceNumbers = excerpts.flatMap((excerpt) => extractNumericClaimTokens(excerpt.text));
-  const unsupportedNumbers = claimNumbers.filter((claimed) => !sourceNumbers.some((reported) =>
+  const sources = excerpts.map((excerpt) => ({
+    excerpt,
+    numbers: extractNumericClaimTokens(excerpt.text),
+  }));
+  const sourceNumbers = sources.flatMap((source) => source.numbers);
+  const matches = (claimed: NumericClaimToken, reported: NumericClaimToken) =>
     reported.canonicalValue === claimed.canonicalValue
     && reported.unit === claimed.unit
-    && (claimed.context === "generic" || reported.context === claimed.context),
-  ));
+    && (claimed.context === "generic" || reported.context === claimed.context)
+    && (claimed.effectMeasure === null || reported.effectMeasure === claimed.effectMeasure);
+  const unsupportedNumbers = claimNumbers.filter((claimed) =>
+    !sources.some((source) => source.numbers.some((reported) => matches(claimed, reported))),
+  );
+  // A multi-number statement must be traceable to one source excerpt. Values
+  // spread across different studies cannot be assembled into a synthetic result.
+  const coLocatedInOneSource = claimNumbers.length === 0
+    || sources.some((source) => claimNumbers.every((claimed) =>
+      source.numbers.some((reported) => matches(claimed, reported)),
+    ));
   return {
-    valid: unsupportedNumbers.length === 0,
+    valid: unsupportedNumbers.length === 0 && coLocatedInOneSource,
     claimNumbers,
     sourceNumbers,
     unsupportedNumbers,
-    reason: unsupportedNumbers.length === 0
-      ? "Every numeric token in the claim has a matching value, unit, and detectable context in the cited excerpts."
-      : "One or more numeric tokens are absent or context-mismatched in the cited excerpts; the claim must not be promoted.",
+    reason: unsupportedNumbers.length > 0
+      ? "One or more numeric tokens are absent or context-, unit-, or effect-measure-mismatched in the cited excerpts; the claim must not be promoted."
+      : !coLocatedInOneSource
+        ? "The numeric values are distributed across different source excerpts; no single study excerpt supports the complete numerical statement."
+        : "Every numeric token, unit, and explicit effect measure is traceable within one cited source excerpt.",
   };
 }
