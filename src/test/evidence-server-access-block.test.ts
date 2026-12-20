@@ -166,7 +166,6 @@ describe("Evidence Analysis service circuit-breaker recovery", () => {
     expect(mocks.records).toEqual({});
   });
 
-});
 
   it("withholds fabricated study-field output returned by the AI provider", async () => {
     const studyFields = [
@@ -210,3 +209,4 @@ describe("Evidence Analysis service circuit-breaker recovery", () => {
     expect(result).not.toHaveProperty("analysis");
   });
 
+});
