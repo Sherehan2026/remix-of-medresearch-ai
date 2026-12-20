@@ -214,6 +214,92 @@ describe("independent claim-to-evidence engine", () => {
     expect(result.reason).toMatch(/different source excerpts/i);
   });
 
+  it("binds every RR, OR and HR value to its nearest explicit measure label", () => {
+    const cases = [
+      ["RR was 0.72; OR was 1.40; HR was 0.91.", ["RR", "OR", "HR"]],
+      ["The value 0.72 was the risk ratio; the value 1.40 was the odds ratio.", ["RR", "OR"]],
+      ["Hazard ratio (HR)=0.91; risk ratio (RR)=0.72.", ["HR", "RR"]],
+    ] as const;
+    for (const [text, expected] of cases) {
+      const tokens = extractNumericClaimTokens(text).filter((item) => item.context === "effect_size");
+      expect(tokens.map((item) => item.effectMeasure)).toEqual(expected);
+    }
+  });
+
+  it("does not let a distant effect label classify unrelated sample, CI or p-value tokens", () => {
+    const tokens = extractNumericClaimTokens(
+      "Hazard ratio was 0.72. The study enrolled 240 participants. 95% CI 0.60 to 0.86; p=0.003.",
+    );
+    expect(tokens.map((item) => [item.raw, item.context, item.effectMeasure])).toEqual([
+      ["0.72", "effect_size", "HR"],
+      ["240", "sample_size", null],
+      ["95%", "percentage", null],
+      ["0.60", "confidence_interval", null],
+      ["0.86", "confidence_interval", null],
+      ["0.003", "p_value", null],
+    ]);
+  });
+
+  it("keeps MD and SMD distinct when labels and values occur in the same sentence", () => {
+    const tokens = extractNumericClaimTokens("MD was -2.4 and SMD was -0.6.");
+    expect(tokens.filter((item) => item.context === "effect_size").map((item) => item.effectMeasure))
+      .toEqual(["MD", "SMD"]);
+  });
+
+  it("does not infer an effect measure from a nearby but unrelated statistical label", () => {
+    const tokens = extractNumericClaimTokens("The risk ratio was 0.72. The sample size was 240.");
+    expect(tokens.find((item) => item.raw === "240")?.effectMeasure).toBeNull();
+    expect(tokens.find((item) => item.raw === "240")?.context).toBe("sample_size");
+  });
+
+  it("rejects matching digits when the effect measure differs", () => {
+    const result = verifyClaimNumericalIntegrity("The hazard ratio was 0.72.", [
+      source("1", "The odds ratio was 0.72."),
+    ]);
+    expect(result.valid).toBe(false);
+    expect(result.unsupportedNumbers[0]?.effectMeasure).toBe("HR");
+  });
+
+  it("rejects effect estimates with different units or denominators", () => {
+    expect(verifyClaimNumericalIntegrity("The mean difference was 5 mg/L.", [
+      source("1", "The mean difference was 5 g/L."),
+    ]).valid).toBe(false);
+    expect(verifyClaimNumericalIntegrity("The risk was 5 per 1000.", [
+      source("1", "The risk was 5 per 100."),
+    ]).valid).toBe(false);
+  });
+
+  it("does not treat a CI bound or p-value as an effect estimate", () => {
+    const result = verifyClaimNumericalIntegrity("The hazard ratio was 0.60.", [
+      source("1", "95% CI 0.60 to 0.86; p=0.003."),
+    ]);
+    expect(result.valid).toBe(false);
+    expect(result.unsupportedNumbers[0]?.context).toBe("effect_size");
+  });
+
+  it("rejects the same number when its sign is reversed", () => {
+    expect(verifyClaimNumericalIntegrity("The mean difference was -2.4.", [
+      source("1", "The mean difference was +2.4."),
+    ]).valid).toBe(false);
+  });
+
+  it("keeps sample size, follow-up duration and effect estimate independently classified", () => {
+    const tokens = extractNumericClaimTokens(
+      "The trial enrolled 240 participants and followed them for 12 months; HR was 0.72.",
+    );
+    expect(tokens.map((item) => item.context)).toEqual(["sample_size", "duration", "effect_size"]);
+    expect(tokens[2]?.effectMeasure).toBe("HR");
+  });
+
+  it("fails closed when the numeric evidence is incomplete or split between studies", () => {
+    const result = verifyClaimNumericalIntegrity(
+      "The hazard ratio was 0.72 (95% CI 0.60 to 0.86; p=0.003).",
+      [source("1", "The hazard ratio was 0.72 (95% CI 0.60 to 0.86)."), source("2", "The p-value was 0.003.")],
+    );
+    expect(result.valid).toBe(false);
+    expect(result.reason).toMatch(/different source excerpts/i);
+  });
+
   it("accepts effect estimate, confidence interval and p-value co-located in one source excerpt", () => {
     const result = verifyClaimNumericalIntegrity(
       "The hazard ratio was 0.72 (95% CI 0.60 to 0.86; p=0.003).",
