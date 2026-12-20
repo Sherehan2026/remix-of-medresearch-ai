@@ -390,7 +390,7 @@ const numericContextMarkers: Array<[RegExp, NumericContextKind]> = [
 
 function numericClauseBounds(text: string, index: number, raw: string): { start: number; end: number } {
   const tokenEnd = index + raw.length;
-  const boundaries = /[;.!?\\n]/g;
+  const boundaries = /[;.!?\n]/g;
   let start = 0;
   let end = text.length;
   for (const match of text.matchAll(boundaries)) {
@@ -442,11 +442,11 @@ function nearestNumericContext(
 function numericEffectMeasure(text: string, index: number, raw: string): NumericEffectMeasure | null {
   if (numericContext(text, index, raw) !== "effect_size") return null;
   const measures: Array<[RegExp, NumericEffectMeasure]> = [
-    [/\\b(?:standardized mean difference|SMD)\\b/gi, "SMD"],
-    [/\\b(?:mean difference|MD)\\b/gi, "MD"],
-    [/\\b(?:hazard ratio|HR)\\b/gi, "HR"],
-    [/\\b(?:odds ratio|OR)\\b/gi, "OR"],
-    [/\\b(?:risk ratio|relative risk|RR)\\b/gi, "RR"],
+    [/\b(?:standardized mean difference|SMD)\b/gi, "SMD"],
+    [/\b(?:mean difference|MD)\b/gi, "MD"],
+    [/\b(?:hazard ratio|HR)\b/gi, "HR"],
+    [/\b(?:odds ratio|OR)\b/gi, "OR"],
+    [/\b(?:risk ratio|relative risk|RR)\b/gi, "RR"],
   ];
   const { start, end } = numericClauseBounds(text, index, raw);
   const tokenEnd = index + raw.length;
