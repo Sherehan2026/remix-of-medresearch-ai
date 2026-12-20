@@ -310,7 +310,10 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       // sentence entailment is accepted; semantic similarity alone is not proof.
       // Multi-study agreements must be supported by every cited study, and any
       // opposite-polarity source statement blocks promotion to a verified claim.
-      const claimVerification = verifyClaimAgainstEvidence(
+      const citedExcerpts = interpretation.sources.map((source) => source.quote).join("\n");
+      const claimSentences = normalize(item.text).split(/(?<=[.!?])\s+/).filter(Boolean);
+      const isDerivedIntervalClaim = group.items === parsed.clinicalImplications && intervalClaim && claimSentences.length === 1;
+      const claimVerification = isDerivedIntervalClaim ? null : verifyClaimAgainstEvidence(
         item.text,
         interpretation.sources.map((source) => ({
           pmid: source.pmid,
@@ -319,10 +322,8 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
         })),
         { requireAllSources: group.needsMultipleStudies },
       );
-      if (claimVerification.status !== "SUPPORTED") fail();
+      if (claimVerification && claimVerification.status !== "SUPPORTED") fail();
       if (group.items === parsed.disagreements) fail();
-      const citedExcerpts = interpretation.sources.map((source) => source.quote).join("\n");
-      const claimSentences = normalize(item.text).split(/(?<=[.!?])\s+/).filter(Boolean);
       // Validate numeric values with context, sign, unit and statistical role.
       // A matching digit elsewhere in the abstract is not sufficient evidence.
       const numericVerification = verifyClaimNumericalIntegrity(

@@ -51,7 +51,7 @@ const negationPattern = /\b(no|not|never|without|neither|nor|failed to|did not|d
 
 function contradictionKey(sentence: string): string {
   return normalize(sentence)
-    .replace(negationPattern, " ")
+    .replace(/\b(?:no|not|never|without|neither|nor|non-significant|nonsignificant)\b/gi, " ")
     .replace(/[^\p{L}\p{N}%‰.]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();

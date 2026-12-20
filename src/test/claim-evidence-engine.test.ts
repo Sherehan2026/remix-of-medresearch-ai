@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   decomposeClaim,
+  decomposeAtomicClaims,
   detectEvidenceContradictions,
   verifyClaimAgainstEvidence,
   verifyClaimNumericalIntegrity,
