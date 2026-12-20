@@ -225,7 +225,10 @@ export interface AtomicClaimDimensions {
   population: string | null;
   interventionOrExposure: string | null;
   comparator: string | null;
+  /** Legacy classification label; the clinical outcome name is separate. */
   outcome: string | null;
+  outcomeClassification: "primary" | "secondary" | null;
+  outcomeName: string | null;
   studyDesign: string | null;
   sampleSize: string | null;
   followUpDuration: string | null;
@@ -237,7 +240,15 @@ export interface AtomicClaimDimensions {
   clinicalContext: string | null;
 }
 
-const firstCapture = (text: string, patterns: readonly RegExp[]): string | null => {
+const firstMatchText = (text: string, patterns: readonly RegExp[]): string | null => {
+  for (const pattern of patterns) {
+    const match = pattern.exec(text);
+    if (match) return match[0].trim();
+  }
+  return null;
+};
+
+const firstCapture =
   for (const pattern of patterns) {
     const match = pattern.exec(text);
     if (match?.[1]) return match[1].trim();
@@ -248,7 +259,7 @@ const firstCapture = (text: string, patterns: readonly RegExp[]): string | null 
 const explicitPopulation = /\b(?:among|in)\s+((?:(?:adult|older|elderly|pediatric|paediatric|child|children|infant|neonatal|pregnant|female|male|human|patients?|participants?|subjects?|volunteers?|people|individuals?)\b[^,;.!?]{0,90}))/i;
 const explicitIntervention = /\b(?:exposed to|receiving|treated with|randomi[sz]ed to|assigned to|administered|underwent|use of|taking)\s+([^,;.!?]{1,100}?)(?=\s+\b(?:compared with|versus|vs\.?|relative to)\b|[,;.!?]|$)/i;
 const explicitComparator = /\b(?:compared with|versus|vs\.?|relative to)\s+([^,;.!?]{1,100})/i;
-const explicitOutcome = /\b(?:primary|secondary)?\s*(?:outcome|endpoint)\s+(?:was|of|:)?\s*([^,;.!?]{1,100})|\b((?:incidence|prevalence|mortality|survival|recurrence|relapse|pain|infection|hospitali[sz]ation|adverse events?|complications?))\b/i;
+const explicitOutcome = /\b(?:(primary|secondary)\s+)?(?:outcome|endpoint)\s+(?:was|of|:)?\s*([^,;.!?]{1,100})|\b((?:incidence|prevalence|mortality|survival|recurrence|relapse|pain|infection|hospitali[sz]ation|adverse events?|complications?))\b/i;
 const studyDesignPatterns = [
   /\b(randomi[sz]ed controlled trial|randomi[sz]ed clinical trial|RCT)\b/i,
   /\b(systematic review|meta-analysis|scoping review)\b/i,
@@ -265,7 +276,7 @@ const followUpPatterns = [
   /\bfollowed\s+(?:(?:them|patients?|participants?|subjects?)\s+)?(?:for|up for)\s+([^,;.!?]{1,60})/i,
 ] as const;
 const effectSizePatterns = [
-  /\b((?:odds ratio|risk ratio|relative risk|hazard ratio|mean difference|standardized mean difference|OR|RR|HR|MD|SMD)\s*(?:of|=|:)?\s*[-+−]?\d+(?:[.,]\d+)?)/i,
+  /\b((?:odds ratio|risk ratio|relative risk|hazard ratio|mean difference|standardized mean difference|OR|RR|HR|MD|SMD)(?:\s+(?:was|is|were|are))?\s*(?:of|=|:)?\s*[-+−]?\d+(?:[.,]\d+)?)/i,
 ] as const;
 const confidenceIntervalPatterns = [
   /\b((?:95\s*%?\s*)?(?:confidence interval|CI)\s*(?:of|=|:)?\s*[-+−]?\d+(?:[.,]\d+)?\s*(?:to|–|—|-)\s*[-+−]?\d+(?:[.,]\d+)?)/i,
@@ -298,13 +309,17 @@ export function decomposeAtomicClaims(claim: string): AtomicClaimDimensions[] {
     const interventionOrExposure = firstCapture(text, [explicitIntervention]);
     const comparator = firstCapture(text, [explicitComparator]);
     const outcomeMatch = explicitOutcome.exec(text);
-    const outcome = outcomeMatch?.[1]?.trim() || outcomeMatch?.[2]?.trim() || null;
+    const outcomeClassification = outcomeMatch?.[1]?.toLowerCase() === "primary"
+      ? "primary"
+      : outcomeMatch?.[1]?.toLowerCase() === "secondary" ? "secondary" : null;
+    const outcomeName = outcomeMatch?.[2]?.trim() || outcomeMatch?.[3]?.trim() || null;
+    const outcome = outcomeClassification ? `${outcomeClassification} outcome` : null;
     const studyDesign = firstCapture(text, studyDesignPatterns);
     const sampleSize = firstCapture(text, sampleSizePatterns);
     const followUpDuration = firstCapture(text, followUpPatterns);
-    const effectSize = firstCapture(text, effectSizePatterns);
-    const confidenceInterval = firstCapture(text, confidenceIntervalPatterns);
-    const pValue = firstCapture(text, pValuePatterns);
+    const effectSize = firstMatchText(text, effectSizePatterns);
+    const confidenceInterval = firstMatchText(text, confidenceIntervalPatterns);
+    const pValue = firstMatchText(text, pValuePatterns);
     const causalLanguage = firstCapture(text, [
       /\b(caused|causes|causing|causal|led to|leads to|resulted in|results in|prevented|prevents)\b/i,
     ]);
@@ -318,6 +333,8 @@ export function decomposeAtomicClaims(claim: string): AtomicClaimDimensions[] {
       interventionOrExposure,
       comparator,
       outcome,
+      outcomeClassification,
+      outcomeName,
       studyDesign,
       sampleSize,
       followUpDuration,
