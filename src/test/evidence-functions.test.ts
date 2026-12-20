@@ -97,7 +97,6 @@ describe("Evidence Analysis server verification boundary", () => {
     });
     mocks.fetchPubMedStudies.mockReset().mockResolvedValue([sourceOne, sourceTwo]);
     mocks.runEvidenceAnalysis.mockReset().mockResolvedValue({ ok: true });
-    mocks.getRequest.mockReturnValue({ signal: new AbortController().signal });
     mocks.setResponseHeader.mockReset();
   });
 
