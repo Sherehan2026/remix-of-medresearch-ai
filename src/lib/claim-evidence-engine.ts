@@ -382,11 +382,11 @@ function numericEffectMeasure(text: string, index: number, raw: string): Numeric
   if (numericContext(text, index, raw) !== "effect_size") return null;
   const context = text.slice(Math.max(0, index - 80), Math.min(text.length, index + raw.length + 80));
   const measures: Array<[RegExp, NumericEffectMeasure]> = [
-    [/\\b(?:standardized mean difference|SMD)\\b/i, "SMD"],
-    [/\\b(?:mean difference|MD)\\b/i, "MD"],
-    [/\\b(?:hazard ratio|HR)\\b/i, "HR"],
-    [/\\b(?:odds ratio|OR)\\b/i, "OR"],
-    [/\\b(?:risk ratio|relative risk|RR)\\b/i, "RR"],
+    [/\b(?:standardized mean difference|SMD)\\b/i, "SMD"],
+    [/\b(?:mean difference|MD)\\b/i, "MD"],
+    [/\b(?:hazard ratio|HR)\\b/i, "HR"],
+    [/\b(?:odds ratio|OR)\\b/i, "OR"],
+    [/\b(?:risk ratio|relative risk|RR)\\b/i, "RR"],
   ];
   return measures.find(([pattern]) => pattern.test(context))?.[1] ?? null;
 }
