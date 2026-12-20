@@ -213,7 +213,11 @@ export function evaluateBetaProviderGate({
     { name: "Crossref", summary: crossrefSummary },
   ];
   const verifiedSecondaryIdentityChecks = secondaryProviders.reduce((total, provider) => {
-    const count = provider.summary?.successfulIdentityMatches;
+    const summary = provider.summary;
+    // A positive counter is not proof by itself: only summaries produced as
+    // identity-verified or partial may contribute exact, successful record checks.
+    if (!["identity-verified", "partial"].includes(summary?.status)) return total;
+    const count = summary.successfulIdentityMatches;
     return total + (Number.isInteger(count) && count > 0 ? count : 0);
   }, 0);
   if (verifiedSecondaryIdentityChecks === 0) {

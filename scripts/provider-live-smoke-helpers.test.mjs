@@ -390,6 +390,21 @@ describe("provider live smoke parsing helpers", () => {
     assert.equal(gate.verifiedSecondaryIdentityChecks, 0);
   });
 
+  it("does not count stale success counters from failed or unverified provider summaries", () => {
+    const gate = evaluateBetaProviderGate({
+      pubmedSearch: { status: "connected" },
+      pubmedFetch: { status: "connected" },
+      pubmedCandidates: 2,
+      openAlexSummary: { status: "not-verified", successfulIdentityMatches: 1 },
+      europePmcSummary: { status: "failed", successfulIdentityMatches: 4 },
+      crossrefSummary: { status: "timeout", successfulIdentityMatches: 2 },
+    });
+    assert.equal(gate.status, "blocked");
+    assert.equal(gate.allowed, false);
+    assert.equal(gate.verifiedSecondaryIdentityChecks, 0);
+    assert.ok(gate.blockers.includes("no-secondary-identity-verification"));
+  });
+
   it("reports a full pass only when every secondary provider identity check is verified", () => {
     const gate = evaluateBetaProviderGate({
       pubmedSearch: { status: "connected" },
