@@ -321,6 +321,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
       );
       if (claimVerification.status !== "SUPPORTED") fail();
       if (group.items === parsed.disagreements) fail();
+      const citedExcerpts = interpretation.sources.map((source) => source.quote).join("\n");
       const claimSentences = normalize(item.text).split(/(?<=[.!?])\s+/).filter(Boolean);
       // Validate numeric values with context, sign, unit and statistical role.
       // A matching digit elsewhere in the abstract is not sufficient evidence.
