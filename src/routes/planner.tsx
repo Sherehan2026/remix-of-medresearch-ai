@@ -88,11 +88,11 @@ export function Planner() {
     const initialAuthEventVersion = authEventVersion;
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       authEventVersion += 1;
-      if (alive) activateAccount(session?.user.id ?? null);
+      if (alive) activateAccount(session?.user && session.user.is_anonymous !== true ? session.user.id : null);
     });
     void supabase.auth.getUser().then(({ data, error }) => {
       if (error) throw error;
-      if (alive && authEventVersion === initialAuthEventVersion) activateAccount(data.user?.id ?? null);
+      if (alive && authEventVersion === initialAuthEventVersion) activateAccount(data.user && data.user.is_anonymous !== true ? data.user.id : null);
     }).catch((cause) => {
       if (alive && authEventVersion === initialAuthEventVersion) {
         activeUserId.current = null;
