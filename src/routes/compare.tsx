@@ -1,7 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useSaved } from "@/lib/library";
-import { supabase } from "@/integrations/supabase/client";
 import { getStudyBibliographicValue, studyIdentifierLabel } from "@/lib/pubmed";
 import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
@@ -9,7 +8,8 @@ import { EvidenceAnalysis } from "@/components/EvidenceAnalysis";
 import { StudyComparison } from "@/components/StudyComparison";
 import { MetaAnalysisWorkbench } from "@/components/MetaAnalysisWorkbench";
 import { retainAvailableComparisonSelections, toggleComparisonSelection, type EvidenceAnalysis as Analysis } from "@/lib/evidence";
-import { clearGuestComparison, useGuestComparison } from "@/lib/guest-comparison";
+import { useGuestComparison } from "@/lib/guest-comparison";
+import { useAuthLifecycle } from "@/lib/auth-lifecycle";
 
 export const Route = createFileRoute("/compare")({
   head: () => ({
@@ -29,25 +29,18 @@ function Compare() {
   const saved = useSaved();
   const guestSelected = useGuestComparison();
   const availableStudies = [...saved, ...guestSelected.filter((study) => !saved.some((item) => item.pmid === study.pmid))];
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const auth = useAuthLifecycle();
+  const isAuthenticated = auth.isAuthenticated;
   const [sel, setSel] = useState<string[]>([]);
   const [step, setStep] = useState<"characteristics" | "data" | "eligibility" | "results">("characteristics");
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
 
-  // Clear account-scoped UI state at the auth event itself. Waiting only for the
-  // saved-library update could retain selections if two accounts share a PMID.
+  // The root-owned auth lifecycle increments this version only when identity changes.
+  // This clears compare UI even when account switching happens on another route.
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
-        clearGuestComparison();
-        setIsAuthenticated(Boolean(session?.user && session.user.is_anonymous !== true));
-        setSel([]);
-        setAnalysis(null);
-      }
-    });
-    void supabase.auth.getUser().then(({ data: auth }) => setIsAuthenticated(Boolean(auth.user && auth.user.is_anonymous !== true))).catch(() => setIsAuthenticated(false));
-    return () => data.subscription.unsubscribe();
-  }, []);
+    setSel([]);
+    setAnalysis(null);
+  }, [auth.identityVersion]);
 
   // Also remove selections for studies deleted from the current saved library.
   useEffect(() => {

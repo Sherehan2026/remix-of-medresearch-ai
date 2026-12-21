@@ -6,8 +6,7 @@ import type { Study } from "@/lib/pubmed";
 
 const state = vi.hoisted(() => ({
   saved: [] as Study[],
-  authListener: null as null | ((event: string) => void),
-  unsubscribed: false,
+  authSnapshot: { isAuthenticated: false, identityVersion: 0 },
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -15,15 +14,8 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, ...props }: ComponentProps<"a"> & { to: string }) => <a href={to} {...props}>{children}</a>,
 }));
 vi.mock("@/lib/library", () => ({ useSaved: () => state.saved }));
-vi.mock("@/integrations/supabase/client", () => ({
-  supabase: {
-    auth: {
-      onAuthStateChange: (callback: (event: string) => void) => {
-        state.authListener = callback;
-        return { data: { subscription: { unsubscribe: () => { state.unsubscribed = true; } } } };
-      },
-    },
-  },
+vi.mock("@/lib/auth-lifecycle", () => ({
+  useAuthLifecycle: () => state.authSnapshot,
 }));
 vi.mock("@/lib/pubmed", () => ({ studyIdentifierLabel: (study: { pmid: string }) => study.pmid, getStudyBibliographicValue: (study: { title: string; year: string; metadataConflicts?: string[] }, field: "title" | "year") => study.metadataConflicts?.includes(field) ? "" : study[field] }));
 vi.mock("@/components/AppShell", () => ({ PageHeader: ({ title }: { title: string }) => <h1>{title}</h1> }));
@@ -51,21 +43,10 @@ function CompareComponent(): ReactElement {
 afterEach(() => {
   cleanup();
   state.saved = [];
-  state.authListener = null;
-  state.unsubscribed = false;
+  state.authSnapshot = { isAuthenticated: false, identityVersion: 0 };
 });
 
 describe("Compare page account-scoped state", () => {
-  it("unsubscribes from auth changes when the page unmounts", () => {
-    state.saved = [...studies];
-    const view = render(<CompareComponent />);
-    expect(state.unsubscribed).toBe(false);
-
-    view.unmount();
-
-    expect(state.unsubscribed).toBe(true);
-  });
-
   it("clears selected studies and AI analysis when the account signs out", () => {
     state.saved = [...studies];
     render(<CompareComponent />);
@@ -75,7 +56,7 @@ describe("Compare page account-scoped state", () => {
     expect(screen.getByText("analysis-present")).toBeInTheDocument();
     expect(screen.getByLabelText(/Study One/)).toBeChecked();
 
-    act(() => state.authListener?.("SIGNED_OUT"));
+    act(() => { state.authSnapshot = { isAuthenticated: false, identityVersion: 1 }; });
 
     expect(screen.getByText("analysis-cleared")).toBeInTheDocument();
     expect(screen.getByLabelText(/Study One/)).not.toBeChecked();
@@ -89,7 +70,7 @@ describe("Compare page account-scoped state", () => {
     fireEvent.click(screen.getByRole("button", { name: "Set test analysis" }));
     expect(screen.getByText("analysis-present")).toBeInTheDocument();
 
-    act(() => state.authListener?.("SIGNED_IN"));
+    act(() => { state.authSnapshot = { isAuthenticated: true, identityVersion: 1 }; });
 
     expect(screen.getByText("analysis-cleared")).toBeInTheDocument();
     expect(screen.getByLabelText(/Study One/)).not.toBeChecked();

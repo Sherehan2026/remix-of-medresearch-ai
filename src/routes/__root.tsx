@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AppShell } from "../components/AppShell";
+import { startAuthLifecycle } from "@/lib/auth-lifecycle";
 
 function NotFoundComponent() {
   return (
@@ -117,6 +118,8 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+
+  useEffect(() => startAuthLifecycle(), []);
 
   return (
     <QueryClientProvider client={queryClient}>

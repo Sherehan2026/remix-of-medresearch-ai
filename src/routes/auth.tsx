@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuthLifecycle } from "@/lib/auth-lifecycle";
 import { PageHeader } from "@/components/AppShell";
 
 export const Route = createFileRoute("/auth")({ component: AuthPage });
@@ -11,34 +12,20 @@ export function AuthPage() {
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
-  const [accountEmail, setAccountEmail] = useState("");
+  const authState = useAuthLifecycle();
+  const accountEmail = authState.email ?? "";
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    let alive = true;
-    let authEventVersion = 0;
-    const initialAuthEventVersion = authEventVersion;
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      authEventVersion += 1;
-      if (!alive) return;
-      setAccountEmail(session?.user.email ?? "");
-      if (event === "PASSWORD_RECOVERY") { setMode("update"); setMessage("Choose a new password for your account."); setError(""); }
-    });
-    void supabase.auth.getUser().then(({ data: authData, error: authError }) => {
-      if (authError) throw authError;
-      if (alive && authEventVersion === initialAuthEventVersion) {
-        setAccountEmail(authData.user?.email ?? "");
-      }
-    }).catch(() => {
-      if (alive && authEventVersion === initialAuthEventVersion) {
-        setError("Could not verify your account session. Please try again.");
-      }
-    });
-    return () => { alive = false; data.subscription.unsubscribe(); };
-  }, []);
+    if (authState.event === "PASSWORD_RECOVERY") {
+      setMode("update");
+      setMessage("Choose a new password for your account.");
+      setError("");
+    }
+  }, [authState.event]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
@@ -61,7 +48,7 @@ export function AuthPage() {
       } else {
         const { error } = await supabase.auth.updateUser({ password });
         if (error) throw error;
-        await supabase.auth.signOut(); setAccountEmail(""); setPassword(""); setMode("login"); setMessage("Your password has been updated. Sign in with your new password.");
+        await supabase.auth.signOut(); setPassword(""); setMode("login"); setMessage("Your password has been updated. Sign in with your new password.");
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Authentication failed. Please try again.");
@@ -70,7 +57,7 @@ export function AuthPage() {
 
   async function signOut() {
     setBusy(true); setError(""); setMessage("");
-    try { const { error } = await supabase.auth.signOut(); if (error) throw error; setAccountEmail(""); setMessage("You have signed out."); }
+    try { const { error } = await supabase.auth.signOut(); if (error) throw error; setMessage("You have signed out."); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Could not sign out."); }
     finally { setBusy(false); }
   }
