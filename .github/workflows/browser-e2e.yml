@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - security/vite-cve-2026-140097-validation
+      - feature/guest-demo-mode-phase-4
     paths:
       - ".github/workflows/browser-e2e.yml"
       - "scripts/e2e-browser.mjs"
