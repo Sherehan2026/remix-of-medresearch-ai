@@ -23,7 +23,8 @@ const editorialFlagLabels: Record<PubMedEditorialFlag, string> = {
 
 export function StudyCard({ s }: { s: Study }) {
   const saved = useSaved().some((x) => x.pmid === s.pmid);
-  const guestSelected = useGuestComparison().some((x) => x.pmid === s.pmid);
+  const guestComparison = useGuestComparison();
+  const guestSelected = guestComparison.some((x) => x.pmid === s.pmid);
   const [open, setOpen] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -71,7 +72,7 @@ export function StudyCard({ s }: { s: Study }) {
         </Button>
       </div>
       {saveError && <p role="alert" className="mt-2 text-xs text-destructive">{saveError} <Link to="/auth" className="underline">Sign in</Link></p>}
-      <div className="mt-2 flex flex-wrap items-center gap-2"><Button variant={guestSelected ? "secondary" : "outline"} size="sm" onClick={() => toggleGuestComparison(s)} disabled={!guestSelected && useGuestComparison().length >= guestComparisonLimit} aria-pressed={guestSelected}><GitCompare />{guestSelected ? "Remove from temporary comparison" : "Add to temporary comparison"}</Button><span className="text-xs text-muted-foreground">Temporary · up to {guestComparisonLimit} studies · not saved</span></div>
+      <div className="mt-2 flex flex-wrap items-center gap-2"><Button variant={guestSelected ? "secondary" : "outline"} size="sm" onClick={() => toggleGuestComparison(s)} disabled={!guestSelected && guestComparison.length >= guestComparisonLimit} aria-pressed={guestSelected}><GitCompare />{guestSelected ? "Remove from temporary comparison" : "Add to temporary comparison"}</Button><span className="text-xs text-muted-foreground">Temporary · up to {guestComparisonLimit} studies · not saved</span></div>
       <p className="mt-1 text-sm text-muted-foreground">{authors || "No authors listed"}</p>
       {s.identityStatus === "unresolved" && <p role="status" className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Unresolved identity conflict: this provider record is preserved for review and is not linked to a verified PMID publication.</p>}
       {s.metadataConflicts?.length ? (
