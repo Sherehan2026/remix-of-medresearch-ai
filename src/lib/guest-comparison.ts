@@ -2,13 +2,14 @@ import { useSyncExternalStore } from "react";
 import type { Study } from "@/lib/pubmed";
 
 const MAX_GUEST_COMPARISON_STUDIES = 4;
+const EMPTY_GUEST_COMPARISON: Study[] = [];
 let selected: Study[] = [];
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); };
 const emit = () => listeners.forEach((listener) => listener());
 
 export function useGuestComparison(): Study[] {
-  return useSyncExternalStore(subscribe, () => selected, () => []);
+  return useSyncExternalStore(subscribe, () => selected, () => EMPTY_GUEST_COMPARISON);
 }
 
 /** Keep guest selections in memory only; never persist research topics or records in browser storage. */
