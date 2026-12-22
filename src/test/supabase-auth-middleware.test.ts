@@ -100,7 +100,7 @@ describe("Supabase function authentication middleware", () => {
     await invoke(next);
     expect(mocks.getClaims).toHaveBeenCalledWith("a.b.c");
     expect(next).toHaveBeenCalledWith({ context: expect.objectContaining({
-      userId: "user-123", claims: { sub: "user-123", role: "authenticated" },
+      userId: "user-123", claims: { sub: "user-123", role: "authenticated", is_anonymous: false },
     }) });
   });
 });
