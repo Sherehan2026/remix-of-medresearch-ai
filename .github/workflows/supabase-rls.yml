@@ -95,6 +95,14 @@ jobs:
           SUPABASE_ANON_KEY="$ANON_KEY" \
           SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
           node scripts/supabase-rls-isolation.mjs
+      - name: Verify real anonymous Auth JWTs and PostgreSQL identities
+        run: |
+          SUPABASE_URL="$API_URL" \\
+          SUPABASE_ANON_KEY="$ANON_KEY" \\
+          SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \\
+          JWT_SECRET="$JWT_SECRET" \\
+          SUPABASE_DB_URL="$DB_URL" \\
+          bun run scripts/supabase-anonymous-auth-integration.ts
       - name: Verify production authentication middleware with a real local JWT
         run: |
           SUPABASE_URL="$API_URL" \
