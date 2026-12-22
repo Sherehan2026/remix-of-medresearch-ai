@@ -25,6 +25,8 @@ const makeGuestClient = () => createClient(url, anonKey, {
   auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
 });
 const db = postgres(databaseUrl, { max: 1, ssl: false });
+type SupabaseJwk = JsonWebKey & { kid?: string; alg?: string; use?: string };
+
 const createdUserIds: string[] = [];
 const projectIds: string[] = [];
 const studyIds: string[] = [];
@@ -54,10 +56,9 @@ async function verifyOriginalEs256Jwt(token: string, label: string, expectedSub:
 
   const response = await fetch(jwksUrl, { headers: { accept: "application/json" } });
   assert.equal(response.status, 200, "Local Auth JWKS endpoint must be available");
-  const jwks = await response.json() as { keys?: JsonWebKey[] };
+  const jwks = await response.json() as { keys?: SupabaseJwk[] };
   assert.ok(Array.isArray(jwks.keys), "Local Auth JWKS must contain a keys array");
-  const matchingKey = jwks.keys.find((key) => (key as JsonWebKey & { kid?: string }).kid === header.kid)
-    as (JsonWebKey & { kid?: string; alg?: string; use?: string }) | undefined;
+  const matchingKey = jwks.keys.find((key) => key.kid === header.kid);
   assert.ok(matchingKey, `Guest ${label} kid must match a published JWKS key`);
   assert.equal(matchingKey.kty, "EC", "ES256 JWKS key must be elliptic-curve");
   assert.equal(matchingKey.crv, "P-256", "ES256 JWKS key must use P-256");
