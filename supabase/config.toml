@@ -1,1 +1,6 @@
 project_id = "medresearch-ai-rls-test"
+
+[auth]
+# Enable anonymous sign-ins only in the local Supabase stack used for development and CI.
+# This config is never pushed to a hosted project by this workflow.
+enable_anonymous_sign_ins = true
