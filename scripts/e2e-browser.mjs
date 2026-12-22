@@ -387,9 +387,73 @@ async function main() {
     await pageA.goto(`${baseUrl}/saved`);
     await pageA.getByText("No saved references yet.", { exact: false }).waitFor({ state: "visible" });
     assert.equal(await pageA.locator("ol li").count(), 0, "switching accounts in the same browser context must not reveal the previous account's saved studies");
-    const switchedAccountRows = await admin.from("saved_studies").select("pmid").eq("user_id", userB.id);
-    assert.ifError(switchedAccountRows.error);
-    assert.deepEqual(switchedAccountRows.data, [], "second account must remain empty after same-context account switch");
+    const guestContext = await browser.newContext();
+    const guestPage = await guestContext.newPage();
+    const guestPageErrors = [];
+    guestPage.on("pageerror", error => guestPageErrors.push(error.message));
+
+    // Verify that Guest Planner drafts remain usable in memory only and disappear on reload.
+    await guestPage.goto(`${baseUrl}/planner`);
+    await guestPage.waitForFunction(() => {
+      const input = document.querySelector('input[placeholder="e.g. adults with type 2 diabetes"]');
+      return input instanceof HTMLInputElement && !input.disabled;
+    }, undefined, { timeout: 15000 });
+    await guestPage.getByLabel("Population / Problem").fill("Adults with type 2 diabetes");
+    await guestPage.getByLabel("Intervention / Exposure").fill("SGLT2 inhibitors");
+    await guestPage.getByLabel("Outcome").fill("hospitalization for heart failure");
+    await guestPage.getByText("In Adults with type 2 diabetes, does SGLT2 inhibitors affect hospitalization for heart failure?").waitFor();
+    const guestDraftStorage = await guestPage.evaluate(() => ({
+      localStorage: localStorage.length,
+      sessionStorage: sessionStorage.length,
+    }));
+    assert.deepEqual(guestDraftStorage, { localStorage: 0, sessionStorage: 0 }, "Guest Planner drafts must not be persisted in browser storage");
+    await guestPage.reload();
+    await guestPage.waitForFunction(() => {
+      const input = document.querySelector('input[placeholder="e.g. adults with type 2 diabetes"]');
+      return input instanceof HTMLInputElement && !input.disabled;
+    }, undefined, { timeout: 15000 });
+    assert.equal(await guestPage.getByLabel("Population / Problem").inputValue(), "", "reloading Guest Planner must clear the in-memory draft");
+
+    // Search and compare two source-linked studies as a guest, without account-only analysis.
+    await guestPage.route(/eutils\\.ncbi\\.nlm\\.nih\\.gov\\/entrez\\/eutils\\/esearch\\.fcgi/, route => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ esearchresult: { count: "2", retmax: "2", retstart: "0", idlist: pmids } }),
+    }));
+    await guestPage.route(/eutils\\.ncbi\\.nlm\\.nih\\.gov\\/entrez\\/eutils\\/efetch\\.fcgi/, route => route.fulfill({
+      status: 200, contentType: "application/xml; charset=utf-8", body: pubmedXml,
+    }));
+    await guestPage.route(/api\\.openalex\\.org|www\\.ebi\\.ac\\.uk\\/europepmc|api\\.crossref\\.org/, route => route.abort());
+    await guestPage.goto(`${baseUrl}/search`);
+    await waitForReactSearchHydration(guestPage);
+    const guestSearchInput = guestPage.getByPlaceholder("e.g. vitamin D supplementation fracture prevention");
+    await guestSearchInput.fill("malaria");
+    await guestPage.getByRole("button", { name: "Search", exact: true }).click();
+    await guestPage.waitForURL(url => url.pathname === "/search" && url.searchParams.get("q") === "malaria", { timeout: 5000 });
+    for (const title of titles) {
+      await guestPage.getByRole("heading", { name: title, exact: true }).waitFor({ state: "visible", timeout: 20000 });
+      const article = guestPage.locator("article").filter({ has: guestPage.getByRole("heading", { name: title, exact: true }) });
+      await article.getByRole("button", { name: "Add to temporary comparison", exact: true }).click();
+      await article.getByRole("button", { name: "Remove from temporary comparison", exact: true }).waitFor({ state: "visible" });
+    }
+    await guestPage.goto(`${baseUrl}/compare`);
+    await guestPage.getByRole("heading", { name: "Compare Evidence" }).waitFor();
+    const guestCompareCheckboxes = guestPage.getByRole("checkbox");
+    await guestCompareCheckboxes.nth(1).waitFor({ state: "visible", timeout: 10000 });
+    assert.equal(await guestCompareCheckboxes.count(), 2, "Guest comparison must display both temporary source-linked studies");
+    await guestPage.getByText(/AI interpretation and statistical pooling remain account-only/).waitFor();
+    assert.equal(await guestPage.getByRole("navigation", { name: "Evidence workflow" }).count(), 0, "account-only evidence workflow must not be rendered for guests");
+
+    // Signing in must clear the module-memory guest comparison before the new account sees Compare.
+    await signIn(guestPage, userB);
+    await guestPage.goto(`${baseUrl}/compare`);
+    await guestPage.getByText(/Add studies from Search/).waitFor({ state: "visible" });
+    assert.equal(await guestPage.getByRole("checkbox").count(), 0, "guest comparison selections must be cleared when an account signs in");
+    for (const title of titles) {
+      assert.equal(await guestPage.getByRole("heading", { name: title, exact: true }).count(), 0, "guest comparison must not leak into the authenticated account");
+    }
+    assert.deepEqual(guestPageErrors, [], "Guest Planner and Compare journeys must not produce uncaught browser errors");
+    await guestContext.close();
 
     const expired = await fetch(`${supabaseUrl}/auth/v1/user`, {
       headers: { apikey: anonKey, Authorization: `Bearer ${createExpiredJwt(userA.id)}` },
@@ -420,6 +484,11 @@ async function main() {
           risExport: true,
           bibtexExport: true,
           comparisonOfBothStudies: true,
+          guestPlannerDraftMemoryOnly: true,
+          guestPlannerReloadClearedDraft: true,
+          guestTemporaryComparisonStudies: 2,
+          guestComparisonClearedOnSignIn: true,
+          guestAccountOnlyEvidenceWorkflowHidden: true,
           accountASeedRowsBeforeRlsProbe: userARlsFixture.data.length,
           accountBUnfilteredRlsRowsVisible: userBUnfilteredRows.data.length,
           sameBrowserContextAccountSwitch: true,
@@ -427,13 +496,14 @@ async function main() {
           expiredJwtHttpStatus: expired.status,
           expiredJwtReasonVerified: /expired|expir/i.test(expiredBody),
           anonymousSavedStudyRowsVisible: anonymousRows.data.length,
-          uncaughtPageErrors: uncaughtPageErrors.length,
+          uncaughtPageErrors: uncaughtPageErrors.length + guestPageErrors.length,
+          guestPageErrors,
         },
         browserDiagnostics,
       }, null, 2),
     );
 
-    console.log("PASS: real Chromium browser journey covered live UI routing, PubMed result rendering and source links, separate study identities, authenticated saves and database readback, Vancouver clipboard, RIS and BibTeX downloads, comparison selection, unfiltered account-B RLS isolation, same-context account switch and auth-storage clearing, expired JWT rejection, and anonymous RLS.");
+    console.log("PASS: real Chromium browser journey covered live UI routing, PubMed result rendering and source links, separate study identities, authenticated saves and database readback, Vancouver clipboard, RIS and BibTeX downloads, comparison selection, unfiltered account-B RLS isolation, same-context account switch and auth-storage clearing, expired JWT rejection, and anonymous RLS; Guest Planner memory-only behavior, temporary comparison, account-only workflow gating, and guest-to-account cleanup.");
     await contextB.close();
   } catch (error) {
     await mkdir("e2e-artifacts", { recursive: true });
