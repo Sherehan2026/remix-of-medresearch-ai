@@ -113,18 +113,28 @@ async function createGuest(label: string) {
 }
 
 async function provePostgrestIdentity(label: string, guest: Awaited<ReturnType<typeof createGuest>>) {
-  const response = await fetch(`${url}/rest/v1/rpc/__guest_identity_probe`, {
-    method: "POST",
-    headers: {
-      apikey: anonKey!,
-      Authorization: `Bearer ${guest.token}`,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: "{}",
-  });
-  assert.equal(response.status, 200, `PostgREST identity RPC must accept Guest ${label} original bearer JWT`);
-  const identity = await response.json() as {
+  let response: Response;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    response = await fetch(`${url}/rest/v1/rpc/__guest_identity_probe`, {
+      method: "POST",
+      headers: {
+        apikey: anonKey!,
+        Authorization: `Bearer ${guest.token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: "{}",
+    });
+    if (response.status !== 404) break;
+    await delay(250);
+  }
+  const responseBody = await response!.text();
+  assert.equal(
+    response!.status,
+    200,
+    `PostgREST identity RPC must accept Guest ${label} original bearer JWT (HTTP ${response!.status}): ${responseBody.slice(0, 500)}`,
+  );
+  const identity = JSON.parse(responseBody) as {
     uid?: string;
     jwt?: Record<string, unknown>;
   };
@@ -330,6 +340,8 @@ try {
   rpcCreated = true;
   await db.unsafe("revoke all on function public.__guest_identity_probe() from public, anon");
   await db.unsafe("grant execute on function public.__guest_identity_probe() to authenticated");
+  // PostgREST maintains a schema cache; reload it after creating the temporary RPC.
+  await db.unsafe("notify pgrst, 'reload schema'");
 
   const guestA = await createGuest("A");
   const guestB = await createGuest("B");
