@@ -118,13 +118,23 @@ async function requestRpcWithRetry(
   token: string | undefined,
   maxAttempts = 20,
   retryDelayMs = 250,
+  initialAttempt?: { status: number; body: string },
 ) {
   const startedAt = Date.now();
   const attempts: Array<{ status: number; elapsedMs: number; body: string }> = [];
   let response: Response | undefined;
   let responseBody = "";
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+  if (initialAttempt) {
+    responseBody = initialAttempt.body;
+    attempts.push({ ...initialAttempt, elapsedMs: Date.now() - startedAt });
+    console.log(`[PostgREST retry] ${label} attempt=1/${maxAttempts} HTTP=${initialAttempt.status} elapsedMs=0 waitMs=${retryDelayMs} body=${initialAttempt.body.slice(0, 240)}`);
+    assert.equal(initialAttempt.status, 404, `${label} pre-reload response must be the schema-cache HTTP 404`);
+    await delay(retryDelayMs);
+  }
+
+  const firstNetworkAttempt = initialAttempt ? 2 : 1;
+  for (let attempt = firstNetworkAttempt; attempt <= maxAttempts; attempt += 1) {
     const headers: Record<string, string> = {
       apikey: anonKey!,
       "Content-Type": "application/json",
@@ -156,11 +166,18 @@ async function requestRpcWithRetry(
   return { response, responseBody, attempts, elapsedMs };
 }
 
-async function provePostgrestIdentity(label: string, guest: Awaited<ReturnType<typeof createGuest>>) {
+async function provePostgrestIdentity(
+  label: string,
+  guest: Awaited<ReturnType<typeof createGuest>>,
+  initialAttempt: { status: number; body: string },
+) {
   const result = await requestRpcWithRetry(
     `Guest ${label} identity`,
     "__guest_identity_probe",
     guest.token,
+    20,
+    250,
+    initialAttempt,
   );
   assert.equal(
     result.attempts[0]?.status,
@@ -481,11 +498,46 @@ try {
   await db.unsafe("grant execute on function public.__guest_identity_probe() to authenticated");
   await verifyRpcPrivileges();
 
-  // Explicit schema-cache reload. The immediately following real HTTP request records
-  // every status and must show the initial 404 followed by a successful retry.
+  // Capture a real HTTP 404 while PostgREST still has the pre-creation schema cache.
+  // Only after both guests independently observe that 404 do we notify PostgREST;
+  // the bounded retry helper then records the 404 -> 200 transition per guest.
+  const staleCacheResponseA = await fetch(`${url}/rest/v1/rpc/__guest_identity_probe`, {
+    method: "POST",
+    headers: {
+      apikey: anonKey!,
+      Authorization: `Bearer ${guestA.token}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: "{}",
+  });
+  const staleCacheBodyA = await staleCacheResponseA.text();
+  console.log(`[PostgREST retry] Guest A pre-reload HTTP=${staleCacheResponseA.status} body=${staleCacheBodyA.slice(0, 240)}`);
+  assert.equal(staleCacheResponseA.status, 404, "Guest A must observe HTTP 404 before the schema-cache reload notification");
+
+  const staleCacheResponseB = await fetch(`${url}/rest/v1/rpc/__guest_identity_probe`, {
+    method: "POST",
+    headers: {
+      apikey: anonKey!,
+      Authorization: `Bearer ${guestB.token}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: "{}",
+  });
+  const staleCacheBodyB = await staleCacheResponseB.text();
+  console.log(`[PostgREST retry] Guest B pre-reload HTTP=${staleCacheResponseB.status} body=${staleCacheBodyB.slice(0, 240)}`);
+  assert.equal(staleCacheResponseB.status, 404, "Guest B must observe HTTP 404 before the schema-cache reload notification");
+
   await db.unsafe("notify pgrst, 'reload schema'");
-  const identityA = await provePostgrestIdentity("A", guestA);
-  const identityB = await provePostgrestIdentity("B", guestB);
+  const identityA = await provePostgrestIdentity("A", guestA, {
+    status: staleCacheResponseA.status,
+    body: staleCacheBodyA,
+  });
+  const identityB = await provePostgrestIdentity("B", guestB, {
+    status: staleCacheResponseB.status,
+    body: staleCacheBodyB,
+  });
   assert.notEqual(identityA.uid, identityB.uid);
 
   const anonymousResponse = await fetch(`${url}/rest/v1/rpc/__guest_identity_probe`, {
