@@ -326,8 +326,9 @@ try {
       select jsonb_build_object('uid', auth.uid(), 'jwt', auth.jwt())
     $function$
   `);
-  await db.unsafe("grant execute on function public.__guest_identity_probe() to authenticated");
   rpcCreated = true;
+  await db.unsafe("revoke all on function public.__guest_identity_probe() from public, anon");
+  await db.unsafe("grant execute on function public.__guest_identity_probe() to authenticated");
 
   const guestA = await createGuest("A");
   const guestB = await createGuest("B");
