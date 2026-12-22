@@ -91,8 +91,8 @@ async function createUser(email) {
   return { id: result.data.user.id, email };
 }
 
-async function signIn(page, user) {
-  await page.goto(`${baseUrl}/auth`);
+async function signIn(page, user, { navigateToAuth = true, reloadAfterSignIn = true } = {}) {
+  if (navigateToAuth) await page.goto(`${baseUrl}/auth`);
 
   // A Playwright click can occur before React attaches handlers. Prove the
   // client-side mode transition by observing the submit button change, retrying
@@ -158,8 +158,10 @@ async function signIn(page, user) {
 
   // Reload proves that the authenticated session survives a full document
   // navigation rather than merely keeping client-side route state.
-  await page.reload();
-  await page.waitForURL(url => url.pathname === "/saved", { timeout: 10000 });
+  if (reloadAfterSignIn) {
+    await page.reload();
+    await page.waitForURL(url => url.pathname === "/saved", { timeout: 10000 });
+  }
 }
 
 async function waitForReactSearchHydration(page) {
@@ -193,13 +195,19 @@ async function waitForReactSearchHydration(page) {
 }
 
 async function main() {
-  const userA = await createUser(userAEmail);
-  const userB = await createUser(userBEmail);
-  const browser = await chromium.launch({ headless: true });
-  const contextA = await browser.newContext({ acceptDownloads: true });
-  const pageA = await contextA.newPage();
   const browserDiagnostics = [];
   const emptySearchGetRequests = [];
+  let browser;
+  let contextA;
+  let pageA;
+  let diagnosticPage;
+  try {
+    const userA = await createUser(userAEmail);
+    const userB = await createUser(userBEmail);
+    browser = await chromium.launch({ headless: true });
+    contextA = await browser.newContext({ acceptDownloads: true });
+    pageA = await contextA.newPage();
+    diagnosticPage = pageA;
   pageA.on("request", request => {
     const rawUrl = request.url();
     const url = new URL(rawUrl);
@@ -247,7 +255,6 @@ async function main() {
   }));
   await pageA.route(/api\.openalex\.org|www\.ebi\.ac\.uk\/europepmc|api\.crossref\.org/, route => route.abort());
 
-  try {
     await signIn(pageA, userA);
     await pageA.goto(`${baseUrl}/search`);
     await waitForReactSearchHydration(pageA);
@@ -392,6 +399,9 @@ async function main() {
     const guestPageErrors = [];
     guestPage.on("pageerror", error => guestPageErrors.push(error.message));
 
+    // Guest-only route transitions must stay within the SPA so module-memory
+    // comparison state survives until the authentication lifecycle clears it.
+    diagnosticPage = guestPage;
     // Verify that Guest Planner drafts remain usable in memory only and disappear on reload.
     await guestPage.goto(`${baseUrl}/planner`);
     await guestPage.waitForFunction(() => {
@@ -436,7 +446,7 @@ async function main() {
       await article.getByRole("button", { name: "Add to temporary comparison", exact: true }).click();
       await article.getByRole("button", { name: "Remove from temporary comparison", exact: true }).waitFor({ state: "visible" });
     }
-    await guestPage.goto(`${baseUrl}/compare`);
+    await guestPage.getByRole("link", { name: "Compare", exact: true }).click();
     await guestPage.getByRole("heading", { name: "Compare Evidence" }).waitFor();
     const guestCompareCheckboxes = guestPage.getByRole("checkbox");
     await guestCompareCheckboxes.nth(1).waitFor({ state: "visible", timeout: 10000 });
@@ -444,9 +454,11 @@ async function main() {
     await guestPage.getByText(/AI interpretation and statistical pooling remain account-only/).waitFor();
     assert.equal(await guestPage.getByRole("navigation", { name: "Evidence workflow" }).count(), 0, "account-only evidence workflow must not be rendered for guests");
 
-    // Signing in must clear the module-memory guest comparison before the new account sees Compare.
-    await signIn(guestPage, userB);
-    await guestPage.goto(`${baseUrl}/compare`);
+    // Keep this document alive through sign-in: clearing must come from the
+    // auth identity transition, not from a full reload resetting module memory.
+    await guestPage.getByRole("link", { name: "Account", exact: true }).click();
+    await signIn(guestPage, userB, { navigateToAuth: false, reloadAfterSignIn: false });
+    await guestPage.getByRole("link", { name: "Compare", exact: true }).click();
     await guestPage.getByText(/Add studies from Search/).waitFor({ state: "visible" });
     assert.equal(await guestPage.getByRole("checkbox").count(), 0, "guest comparison selections must be cleared when an account signs in");
     for (const title of titles) {
@@ -507,8 +519,9 @@ async function main() {
     await contextB.close();
   } catch (error) {
     await mkdir("e2e-artifacts", { recursive: true });
-    await pageA.screenshot({ path: "e2e-artifacts/failure.png", fullPage: true }).catch(() => undefined);
-    const pageState = await pageA.evaluate(() => ({
+    const failurePage = diagnosticPage ?? pageA;
+    if (failurePage) await failurePage.screenshot({ path: "e2e-artifacts/failure.png", fullPage: true }).catch(() => undefined);
+    const pageState = failurePage ? await failurePage.evaluate(() => ({
       readyState: document.readyState,
       url: location.href,
       inputs: Array.from(document.querySelectorAll("input")).map(input => ({
@@ -525,16 +538,16 @@ async function main() {
       })),
       alerts: Array.from(document.querySelectorAll('[role="alert"]')).map(node => node.textContent?.trim() ?? ""),
       forms: document.querySelectorAll("form").length,
-    })).catch(() => null);
+    })).catch(() => null) : null;
     await (await import("node:fs/promises")).writeFile(
       "e2e-artifacts/browser-diagnostics.json",
-      JSON.stringify({ url: pageA.url(), error: error instanceof Error ? error.message : String(error), browserDiagnostics, pageState }, null, 2),
+      JSON.stringify({ url: failurePage?.url() ?? null, error: error instanceof Error ? error.message : String(error), browserDiagnostics, pageState }, null, 2),
     ).catch(() => undefined);
     console.error("Browser E2E diagnostic snapshot:", JSON.stringify(browserDiagnostics));
     throw error;
   } finally {
-    await contextA.close();
-    await browser.close();
+    await contextA?.close().catch(() => undefined);
+    await browser?.close().catch(() => undefined);
     for (const id of userIds) {
       const removed = await admin.auth.admin.deleteUser(id);
       if (removed.error) {
