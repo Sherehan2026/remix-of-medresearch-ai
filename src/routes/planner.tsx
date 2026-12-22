@@ -4,6 +4,7 @@ import { Plus, X, Save, FolderOpen, Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { PicoRefinement } from "@/components/PicoRefinement";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuthLifecycle } from "@/lib/auth-lifecycle";
 
 export const Route = createFileRoute("/planner")({ component: Planner });
 
@@ -35,6 +36,7 @@ export function Planner() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const auth = useAuthLifecycle();
   const projectLoadVersion = useRef(0);
   const activeUserId = useRef<string | null>(null);
 
@@ -43,75 +45,74 @@ export function Planner() {
     const { data, error } = await supabase.from("research_projects").select("id,title,description,query,created_at").eq("user_id", uid).order("created_at", { ascending: false });
     if (error) throw error;
     if (version !== projectLoadVersion.current || activeUserId.current !== uid) return;
-    const { data: auth, error: authError } = await supabase.auth.getUser();
-    if (authError) throw authError;
-    if (version !== projectLoadVersion.current || activeUserId.current !== uid || auth.user?.id !== uid) return;
+    if (version !== projectLoadVersion.current || activeUserId.current !== uid) return;
     setProjects(data ?? []);
   }
 
   useEffect(() => {
     let alive = true;
-    let authEventVersion = 0;
-    const activateAccount = (uid: string | null) => {
-      const changed = activeUserId.current !== uid;
-      activeUserId.current = uid;
-      const version = ++projectLoadVersion.current;
-      setLoaded(false);
-      setUserId(uid);
-      if (changed) {
-        setPlan(empty);
-        setProjects([]);
-        setSelectedId(null);
-        setNotice("");
-        setError("");
-        setBusy(false);
-      }
-      if (!uid) {
-        setProjects([]);
-        setSelectedId(null);
-        setLoaded(true);
-        return;
-      }
-      // Defer network work until after Supabase's synchronous auth callback returns.
-      void Promise.resolve().then(() => {
-        if (!alive || version !== projectLoadVersion.current || activeUserId.current !== uid) return;
-        return refreshProjects(uid, version);
-      }).then(() => {
-        if (alive && version === projectLoadVersion.current && activeUserId.current === uid) setLoaded(true);
-      }).catch((cause) => {
-        if (alive && version === projectLoadVersion.current && activeUserId.current === uid) {
-          setError(cause instanceof Error ? cause.message : "Could not load your research projects.");
-          setLoaded(true);
-        }
-      });
-    };
-    const initialAuthEventVersion = authEventVersion;
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      authEventVersion += 1;
-      if (alive) activateAccount(session?.user && session.user.is_anonymous !== true ? session.user.id : null);
-    });
-    void supabase.auth.getUser().then(({ data, error }) => {
-      if (error) throw error;
-      if (alive && authEventVersion === initialAuthEventVersion) activateAccount(data.user && data.user.is_anonymous !== true ? data.user.id : null);
-    }).catch((cause) => {
-      if (alive && authEventVersion === initialAuthEventVersion) {
-        activeUserId.current = null;
+    const uid = auth.status === "authenticated" ? auth.userId : null;
+    const changed = activeUserId.current !== uid;
+    activeUserId.current = uid;
+    const version = ++projectLoadVersion.current;
+
+    setLoaded(false);
+    setUserId(uid);
+    if (changed) {
+      setPlan(empty);
+      setProjects([]);
+      setSelectedId(null);
+      setNotice("");
+      setError("");
+      setBusy(false);
+    }
+
+    if (auth.status === "loading") {
+      return () => {
+        alive = false;
         projectLoadVersion.current += 1;
-        setUserId(null);
-        setProjects([]);
-        setSelectedId(null);
-        setPlan(empty);
-        setError(cause instanceof Error ? cause.message : "Could not load your account.");
+      };
+    }
+
+    if (auth.status === "error") {
+      setProjects([]);
+      setSelectedId(null);
+      setPlan(empty);
+      setError(auth.error ?? "Could not verify your account. Sign in again before accessing private projects.");
+      setLoaded(true);
+      return () => {
+        alive = false;
+        projectLoadVersion.current += 1;
+      };
+    }
+
+    if (!uid) {
+      setProjects([]);
+      setSelectedId(null);
+      setLoaded(true);
+      return () => {
+        alive = false;
+        projectLoadVersion.current += 1;
+      };
+    }
+
+    void Promise.resolve().then(() => {
+      if (!alive || version !== projectLoadVersion.current || activeUserId.current !== uid) return;
+      return refreshProjects(uid, version);
+    }).then(() => {
+      if (alive && version === projectLoadVersion.current && activeUserId.current === uid) setLoaded(true);
+    }).catch((cause) => {
+      if (alive && version === projectLoadVersion.current && activeUserId.current === uid) {
+        setError(cause instanceof Error ? cause.message : "Could not load your research projects.");
         setLoaded(true);
       }
     });
+
     return () => {
       alive = false;
       projectLoadVersion.current += 1;
-      activeUserId.current = null;
-      listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [auth.userId, auth.status, auth.identityVersion, auth.error]);
 
   // Guest and signed-in drafts stay in React memory until explicitly saved to the account.
   // No research topic or PICO content is persisted in localStorage/sessionStorage.
