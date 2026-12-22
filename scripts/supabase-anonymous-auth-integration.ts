@@ -425,6 +425,9 @@ async function cleanup() {
   await attempt("drop temporary identity RPC", async () => {
     if (rpcCreated) await db.unsafe("drop function if exists public.__guest_identity_probe()");
   });
+  await attempt("reload PostgREST schema after temporary RPC removal", async () => {
+    if (rpcCreated) await db.unsafe("notify pgrst, 'reload schema'");
+  });
 
   // Independent verification reads occur after all deletion attempts; deletion responses
   // themselves are never treated as proof that cleanup succeeded.
