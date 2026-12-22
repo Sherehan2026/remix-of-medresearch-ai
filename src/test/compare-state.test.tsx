@@ -6,7 +6,7 @@ import type { Study } from "@/lib/pubmed";
 
 const state = vi.hoisted(() => ({
   saved: [] as Study[],
-  authSnapshot: { isAuthenticated: false, identityVersion: 0 },
+  authSnapshot: { isAuthenticated: true, identityVersion: 0 },
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -49,14 +49,14 @@ afterEach(() => {
 describe("Compare page account-scoped state", () => {
   it("clears selected studies and AI analysis when the account signs out", () => {
     state.saved = [...studies];
-    render(<CompareComponent />);
+    const view = render(<CompareComponent />);
 
     fireEvent.click(screen.getByLabelText(/Study One/));
     fireEvent.click(screen.getByRole("button", { name: "Set test analysis" }));
     expect(screen.getByText("analysis-present")).toBeInTheDocument();
     expect(screen.getByLabelText(/Study One/)).toBeChecked();
 
-    act(() => { state.authSnapshot = { isAuthenticated: false, identityVersion: 1 }; });
+    act(() => { state.authSnapshot = { isAuthenticated: false, identityVersion: 1 }; view.rerender(<CompareComponent />); });
 
     expect(screen.getByText("analysis-cleared")).toBeInTheDocument();
     expect(screen.getByLabelText(/Study One/)).not.toBeChecked();
@@ -70,7 +70,7 @@ describe("Compare page account-scoped state", () => {
     fireEvent.click(screen.getByRole("button", { name: "Set test analysis" }));
     expect(screen.getByText("analysis-present")).toBeInTheDocument();
 
-    act(() => { state.authSnapshot = { isAuthenticated: true, identityVersion: 1 }; });
+    act(() => { state.authSnapshot = { isAuthenticated: true, identityVersion: 1 }; view.rerender(<CompareComponent />); });
 
     expect(screen.getByText("analysis-cleared")).toBeInTheDocument();
     expect(screen.getByLabelText(/Study One/)).not.toBeChecked();
