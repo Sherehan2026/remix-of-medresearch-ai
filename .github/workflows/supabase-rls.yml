@@ -12,6 +12,7 @@ on:
       - ".github/workflows/supabase-rls.yml"
       - "scripts/supabase-rls-isolation.mjs"
       - "scripts/supabase-auth-integration.ts"
+      - "scripts/supabase-anonymous-auth-integration.ts"
       - "src/test/evidence-auth.integration.test.ts"
       - "src/lib/auth-lifecycle.ts"
       - "src/routes/auth.tsx"
