@@ -123,7 +123,8 @@ jobs:
           SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
           SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
           JWT_SECRET="$JWT_SECRET" \
-          bunx vitest run src/test/evidence-auth.integration.test.ts
+          set -o pipefail
+          bunx vitest run src/test/evidence-auth.integration.test.ts 2>&1 | tee "$RUNNER_TEMP/evidence-auth-vitest.log"
       - name: Verify no mandatory local Supabase integration tests were skipped
         shell: bash
         run: |
