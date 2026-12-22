@@ -415,15 +415,15 @@ async function main() {
     assert.equal(await guestPage.getByLabel("Population / Problem").inputValue(), "", "reloading Guest Planner must clear the in-memory draft");
 
     // Search and compare two source-linked studies as a guest, without account-only analysis.
-    await guestPage.route(/eutils\\.ncbi\\.nlm\\.nih\\.gov\\/entrez\\/eutils\\/esearch\\.fcgi/, route => route.fulfill({
+    await guestPage.route(/eutils\.ncbi\.nlm\.nih\.gov\\/entrez\\/eutils\\/esearch\.fcgi/, route => route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ esearchresult: { count: "2", retmax: "2", retstart: "0", idlist: pmids } }),
     }));
-    await guestPage.route(/eutils\\.ncbi\\.nlm\\.nih\\.gov\\/entrez\\/eutils\\/efetch\\.fcgi/, route => route.fulfill({
+    await guestPage.route(/eutils\.ncbi\.nlm\.nih\.gov\\/entrez\\/eutils\\/efetch\.fcgi/, route => route.fulfill({
       status: 200, contentType: "application/xml; charset=utf-8", body: pubmedXml,
     }));
-    await guestPage.route(/api\\.openalex\\.org|www\\.ebi\\.ac\\.uk\\/europepmc|api\\.crossref\\.org/, route => route.abort());
+    await guestPage.route(/api\.openalex\.org|www\.ebi\.ac\.uk\\/europepmc|api\.crossref\.org/, route => route.abort());
     await guestPage.goto(`${baseUrl}/search`);
     await waitForReactSearchHydration(guestPage);
     const guestSearchInput = guestPage.getByPlaceholder("e.g. vitamin D supplementation fracture prevention");
