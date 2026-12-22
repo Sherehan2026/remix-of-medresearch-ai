@@ -90,7 +90,7 @@ describe("Evidence Analysis server verification boundary", () => {
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test-key");
     mocks.createClient.mockReset().mockReturnValue({ auth: { getClaims: mocks.getClaims } });
-    mocks.getClaims.mockReset().mockResolvedValue({ data: { claims: { sub: "test-user", role: "authenticated" } }, error: null });
+    mocks.getClaims.mockReset().mockResolvedValue({ data: { claims: { sub: "test-user", role: "authenticated", is_anonymous: false } }, error: null });
     mocks.getRequest.mockReturnValue({
       headers: new Headers({ Authorization: "Bearer a.b.c" }),
       signal: new AbortController().signal,
