@@ -88,6 +88,7 @@ jobs:
             printf 'ANON_KEY=%s\n' "$ANON_KEY"
             printf 'SERVICE_ROLE_KEY=%s\n' "$SERVICE_ROLE_KEY"
             printf 'JWT_SECRET=%s\n' "$JWT_SECRET"
+            printf 'DB_URL=%s\n' "$DB_URL"
           } >> "$GITHUB_ENV"
       - name: Verify two-user RLS isolation using real Auth JWTs
         run: |
