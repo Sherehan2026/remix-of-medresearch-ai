@@ -112,29 +112,71 @@ async function createGuest(label: string) {
   return { client, id: user.id, token, claims: cryptographic.claims, kid: cryptographic.matchingKid };
 }
 
-async function provePostgrestIdentity(label: string, guest: Awaited<ReturnType<typeof createGuest>>) {
-  let response: Response;
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    response = await fetch(`${url}/rest/v1/rpc/__guest_identity_probe`, {
+async function requestRpcWithRetry(
+  label: string,
+  functionName: string,
+  token: string | undefined,
+  maxAttempts = 20,
+  retryDelayMs = 250,
+) {
+  const startedAt = Date.now();
+  const attempts: Array<{ status: number; elapsedMs: number; body: string }> = [];
+  let response: Response | undefined;
+  let responseBody = "";
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const headers: Record<string, string> = {
+      apikey: anonKey!,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    response = await fetch(`${url}/rest/v1/rpc/${functionName}`, {
       method: "POST",
-      headers: {
-        apikey: anonKey!,
-        Authorization: `Bearer ${guest.token}`,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
+      headers,
       body: "{}",
     });
-    if (response.status !== 404) break;
-    await delay(250);
+    responseBody = await response.text();
+    const elapsedMs = Date.now() - startedAt;
+    attempts.push({ status: response.status, elapsedMs, body: responseBody });
+    console.log(
+      `[PostgREST retry] ${label} attempt=${attempt}/${maxAttempts} HTTP=${response.status} elapsedMs=${elapsedMs} waitMs=${response.status === 404 && attempt < maxAttempts ? retryDelayMs : 0} body=${responseBody.slice(0, 240)}`,
+    );
+
+    if (response.status !== 404 || attempt === maxAttempts) break;
+    await delay(retryDelayMs);
   }
-  const responseBody = await response!.text();
-  assert.equal(
-    response!.status,
-    200,
-    `PostgREST identity RPC must accept Guest ${label} original bearer JWT (HTTP ${response!.status}): ${responseBody.slice(0, 500)}`,
+
+  const elapsedMs = Date.now() - startedAt;
+  console.log(
+    `[PostgREST retry] ${label} summary attempts=${attempts.length} statuses=${attempts.map((entry) => entry.status).join(",")} elapsedMs=${elapsedMs} finalHTTP=${response?.status}`,
   );
-  const identity = JSON.parse(responseBody) as {
+  assert.ok(response, `${label} must produce an HTTP response`);
+  return { response, responseBody, attempts, elapsedMs };
+}
+
+async function provePostgrestIdentity(label: string, guest: Awaited<ReturnType<typeof createGuest>>) {
+  const result = await requestRpcWithRetry(
+    `Guest ${label} identity`,
+    "__guest_identity_probe",
+    guest.token,
+  );
+  assert.equal(
+    result.attempts[0]?.status,
+    404,
+    `Guest ${label} must record the initial HTTP 404 while PostgREST schema cache is stale`,
+  );
+  assert.ok(
+    result.attempts.some((attempt) => attempt.status === 404),
+    `Guest ${label} retry trace must preserve the initial schema-cache HTTP 404`,
+  );
+  assert.equal(
+    result.response.status,
+    200,
+    `PostgREST must succeed after schema-cache reload for Guest ${label} (HTTP ${result.response.status}): ${result.responseBody.slice(0, 500)}`,
+  );
+  const identity = JSON.parse(result.responseBody) as {
     uid?: string;
     jwt?: Record<string, unknown>;
   };
@@ -147,6 +189,41 @@ async function provePostgrestIdentity(label: string, guest: Awaited<ReturnType<t
   return identity;
 }
 
+async function verifyRpcPrivileges() {
+  const rows = await db.unsafe(`
+    select
+      p.prosecdef as security_definer,
+      p.proacl::text as proacl,
+      has_function_privilege('anon', p.oid, 'EXECUTE') as anon_execute,
+      has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated_execute,
+      exists (
+        select 1
+        from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) acl
+        where acl.grantee = 0 and acl.privilege_type = 'EXECUTE'
+      ) as public_execute
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = '__guest_identity_probe'
+      and pg_get_function_identity_arguments(p.oid) = ''
+  `);
+  assert.equal(rows.length, 1, "Temporary identity RPC must exist exactly once in pg_proc");
+  const privilege = rows[0] as {
+    security_definer: boolean;
+    proacl: string | null;
+    anon_execute: boolean;
+    authenticated_execute: boolean;
+    public_execute: boolean;
+  };
+  assert.equal(privilege.security_definer, false, "RPC must be SECURITY INVOKER (prosecdef=false)");
+  assert.ok(privilege.proacl, "RPC proacl must be explicit rather than inherited from default privileges");
+  assert.equal(privilege.public_execute, false, "PUBLIC must not have EXECUTE in proacl");
+  assert.equal(privilege.anon_execute, false, "anon must not have EXECUTE");
+  assert.equal(privilege.authenticated_execute, true, "authenticated must have EXECUTE");
+  console.log(
+    `PASS: RPC catalog privilege proof SECURITY INVOKER prosecdef=${privilege.security_definer} proacl=${privilege.proacl} PUBLIC_EXECUTE=${privilege.public_execute} anon_EXECUTE=${privilege.anon_execute} authenticated_EXECUTE=${privilege.authenticated_execute}.`,
+  );
+}
 function isAuthorizationDenial(error: { code?: string; status?: number; message?: string }) {
   return error.code === "42501" || error.status === 401 || error.status === 403
     || /row-level security|permission denied/i.test(error.message ?? "");
@@ -300,32 +377,94 @@ async function exerciseGuest(
 }
 
 async function cleanup() {
-  if (studyIds.length) {
-    const result = await admin.from("saved_studies").delete().in("id", studyIds);
-    if (result.error) { console.error("Failed to clean anonymous test studies:", result.error.message); process.exitCode = 1; }
-  }
-  if (projectIds.length) {
-    const result = await admin.from("research_projects").delete().in("id", projectIds);
-    if (result.error) { console.error("Failed to clean anonymous test projects:", result.error.message); process.exitCode = 1; }
-  }
-  for (const userId of createdUserIds) {
-    const result = await admin.auth.admin.deleteUser(userId);
-    if (result.error) { console.error("Failed to clean anonymous test Auth user:", result.error.message); process.exitCode = 1; }
-  }
-  if (rpcCreated) {
+  const failures: string[] = [];
+  const attempt = async (label: string, operation: () => Promise<unknown>) => {
     try {
-      await db.unsafe("drop function if exists public.__guest_identity_probe()");
-    } catch {
-      console.error("Failed to remove temporary guest identity RPC");
-      process.exitCode = 1;
+      await operation();
+      console.log(`CLEANUP: ${label} attempted successfully.`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      failures.push(`${label}: ${message}`);
+      console.error(`CLEANUP ERROR: ${label}: ${message}`);
     }
-  }
-  await db.end({ timeout: 5 });
-}
+  };
 
+  await attempt("delete temporary saved studies", async () => {
+    if (!studyIds.length) return;
+    const result = await admin.from("saved_studies").delete().in("id", studyIds);
+    if (result.error) throw new Error(result.error.message);
+  });
+  await attempt("delete temporary research projects", async () => {
+    if (!projectIds.length) return;
+    const result = await admin.from("research_projects").delete().in("id", projectIds);
+    if (result.error) throw new Error(result.error.message);
+  });
+  for (const userId of createdUserIds) {
+    await attempt(`delete temporary Auth user ${userId}`, async () => {
+      const result = await admin.auth.admin.deleteUser(userId);
+      if (result.error) throw new Error(result.error.message);
+    });
+  }
+  await attempt("drop temporary identity RPC", async () => {
+    if (rpcCreated) await db.unsafe("drop function if exists public.__guest_identity_probe()");
+  });
+
+  // Independent verification reads occur after all deletion attempts; deletion responses
+  // themselves are never treated as proof that cleanup succeeded.
+  await attempt("independently verify no temporary saved studies remain", async () => {
+    if (!studyIds.length) return;
+    const result = await admin.from("saved_studies").select("id").in("id", studyIds);
+    if (result.error) throw new Error(result.error.message);
+    assert.deepEqual(result.data, [], "Independent cleanup query found temporary saved_studies rows");
+    console.log("PASS: independent saved_studies query confirms all temporary study rows are absent.");
+  });
+  await attempt("independently verify no temporary projects remain", async () => {
+    if (!projectIds.length) return;
+    const result = await admin.from("research_projects").select("id").in("id", projectIds);
+    if (result.error) throw new Error(result.error.message);
+    assert.deepEqual(result.data, [], "Independent cleanup query found temporary research_projects rows");
+    console.log("PASS: independent research_projects query confirms all temporary project rows are absent.");
+  });
+  await attempt("independently verify no temporary Auth users remain", async () => {
+    if (!createdUserIds.length) return;
+    const remainingUsers = await db`
+      select id::text as id from auth.users where id = any(${createdUserIds}::uuid[])
+    `;
+    assert.deepEqual(remainingUsers, [], "Independent auth.users query found temporary Auth users");
+    console.log("PASS: independent auth.users query confirms all temporary Auth users are absent.");
+  });
+  await attempt("independently verify temporary RPC is absent", async () => {
+    const remainingRpc = await db.unsafe(`
+      select p.oid
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public'
+        and p.proname = '__guest_identity_probe'
+        and pg_get_function_identity_arguments(p.oid) = ''
+    `);
+    assert.equal(remainingRpc.length, 0, "Independent pg_proc query found the temporary RPC");
+    console.log("PASS: independent pg_proc query confirms temporary RPC is absent.");
+  });
+  await attempt("close local PostgreSQL client", async () => {
+    await db.end({ timeout: 5 });
+  });
+
+  if (failures.length) {
+    process.exitCode = 1;
+    throw new Error(`Independent cleanup verification failed: ${failures.join(" | ")}`);
+  }
+}
 try {
-  // This temporary SECURITY INVOKER RPC is created through the local DB connection,
-  // but identity is never simulated there. Both identity proofs below are HTTP PostgREST calls.
+  // Create the real Auth-issued guest identities before introducing the RPC, so the
+  // first HTTP call can observe the expected stale PostgREST schema-cache window.
+  const guestA = await createGuest("A");
+  const guestB = await createGuest("B");
+  assert.notEqual(guestA.id, guestB.id);
+  assert.notEqual(guestA.claims.sub, guestB.claims.sub);
+  assert.notEqual(guestA.token, guestB.token);
+  assert.notEqual(guestA.kid, undefined);
+  assert.notEqual(guestB.kid, undefined);
+
   await db.unsafe(`
     create or replace function public.__guest_identity_probe()
     returns jsonb
@@ -340,20 +479,42 @@ try {
   rpcCreated = true;
   await db.unsafe("revoke all on function public.__guest_identity_probe() from public, anon");
   await db.unsafe("grant execute on function public.__guest_identity_probe() to authenticated");
-  // PostgREST maintains a schema cache; reload it after creating the temporary RPC.
+  await verifyRpcPrivileges();
+
+  // Explicit schema-cache reload. The immediately following real HTTP request records
+  // every status and must show the initial 404 followed by a successful retry.
   await db.unsafe("notify pgrst, 'reload schema'");
-
-  const guestA = await createGuest("A");
-  const guestB = await createGuest("B");
-  assert.notEqual(guestA.id, guestB.id);
-  assert.notEqual(guestA.claims.sub, guestB.claims.sub);
-  assert.notEqual(guestA.token, guestB.token);
-  assert.notEqual(guestA.kid, undefined);
-  assert.notEqual(guestB.kid, undefined);
-
   const identityA = await provePostgrestIdentity("A", guestA);
   const identityB = await provePostgrestIdentity("B", guestB);
   assert.notEqual(identityA.uid, identityB.uid);
+
+  const anonymousResponse = await fetch(`${url}/rest/v1/rpc/__guest_identity_probe`, {
+    method: "POST",
+    headers: {
+      apikey: anonKey!,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: "{}",
+  });
+  const anonymousBody = await anonymousResponse.text();
+  console.log(`[RPC privilege HTTP] anon request HTTP=${anonymousResponse.status} body=${anonymousBody.slice(0, 240)}`);
+  assert.ok(
+    anonymousResponse.status === 401 || anonymousResponse.status === 403,
+    `HTTP PostgREST must deny anon execution (received ${anonymousResponse.status}): ${anonymousBody.slice(0, 500)}`,
+  );
+
+  const permanent404 = await requestRpcWithRetry(
+    "permanent missing-RPC regression",
+    "__guest_identity_probe_does_not_exist",
+    guestA.token,
+    3,
+    100,
+  );
+  assert.equal(permanent404.response.status, 404);
+  assert.equal(permanent404.attempts.length, 3, "Permanent 404 must exhaust the bounded retry count");
+  assert.ok(permanent404.attempts.every((attempt) => attempt.status === 404));
+  console.log("PASS: permanent missing-RPC HTTP 404 remains an error after all bounded retries.");
 
   // Mutate only a disposable copy to prove the Auth endpoint rejects a bad signature.
   const signatureBytes = Buffer.from(decodeJwt(guestA.token).signature);
