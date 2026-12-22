@@ -81,6 +81,7 @@ export function AuthPage() {
         </label>}
         <button disabled={busy} className="w-full rounded-md bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-60">{busy ? "Please wait…" : mode === "login" ? "Sign in" : mode === "signup" ? "Create account" : mode === "reset" ? "Send reset link" : "Update password"}</button>
       </form>}
+      {authState.status === "error" && <p role="alert" className="mt-4 rounded-md border border-destructive/30 p-3 text-sm text-destructive">{authState.error}</p>}
       {error && <p role="alert" className="mt-4 rounded-md border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
       {message && <p role="status" className="mt-4 rounded-md border border-accent/30 p-3 text-sm">{message}</p>}
       <p className="mt-5 text-sm text-muted-foreground"><Link to="/search" className="text-accent underline">Continue searching research databases</Link></p>
