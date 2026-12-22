@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps, ComponentType, ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "@/routes/compare";
 import type { Study } from "@/lib/pubmed";
 
@@ -40,10 +40,13 @@ function CompareComponent(): ReactElement {
   return <Component />;
 }
 
+beforeEach(() => {
+  state.saved = [];
+  state.authSnapshot = { isAuthenticated: true, identityVersion: 0 };
+});
+
 afterEach(() => {
   cleanup();
-  state.saved = [];
-  state.authSnapshot = { isAuthenticated: false, identityVersion: 0 };
 });
 
 describe("Compare page account-scoped state", () => {
@@ -64,7 +67,7 @@ describe("Compare page account-scoped state", () => {
 
   it("clears prior-account selections and analysis when another account signs in", () => {
     state.saved = [...studies];
-    render(<CompareComponent />);
+    const view = render(<CompareComponent />);
 
     fireEvent.click(screen.getByLabelText(/Study One/));
     fireEvent.click(screen.getByRole("button", { name: "Set test analysis" }));
