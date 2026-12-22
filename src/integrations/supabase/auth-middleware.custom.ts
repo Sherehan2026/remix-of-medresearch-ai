@@ -65,7 +65,7 @@ export async function verifySupabaseRequest(request: Request) {
   }
 
   const claims = data?.claims;
-  if (!claims?.sub || claims.role !== "authenticated") throw authFailure("Unauthorized.", 401);
+  if (!claims?.sub || claims.role !== "authenticated" || claims.is_anonymous !== false) throw authFailure("Unauthorized.", 401);
   return { supabase, userId: claims.sub, claims };
 }
 
