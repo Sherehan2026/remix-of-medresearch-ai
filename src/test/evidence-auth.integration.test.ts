@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { createHmac, randomUUID } from "node:crypto";
 
 const mocks = vi.hoisted(() => ({
-  handler: undefined as undefined | ((args: { data: unknown }) => Promise<unknown>),
+  handler: undefined as undefined | ((args: { data: unknown; context?: { userId: string; claims: Record<string, unknown> } }) => Promise<unknown>),
   inputValidator: undefined as undefined | ((input: unknown) => unknown),
   authMiddleware: undefined as undefined | ((args: { next: (args?: unknown) => Promise<unknown> }) => Promise<unknown>),
   fetchPubMedStudies: vi.fn(),
@@ -23,7 +23,7 @@ vi.mock("@tanstack/react-start", () => ({
       inputValidator: (validator: (input: unknown) => unknown) => {
         mocks.inputValidator = validator;
         return {
-          handler: (handler: (args: { data: unknown }) => Promise<unknown>) => {
+          handler: (handler: (args: { data: unknown; context?: { userId: string; claims: Record<string, unknown> } }) => Promise<unknown>) => {
             mocks.handler = handler;
             return {};
           },
@@ -135,9 +135,10 @@ async function invoke(authorization: string | null = `Bearer ${accessToken}`) {
   const request = new Request("http://127.0.0.1/api/evidence-analysis-test", { headers });
   mocks.getRequest.mockReturnValue(request);
   return mocks.authMiddleware({
-    next: async () => {
+    next: async (args?: unknown) => {
       const data = mocks.inputValidator?.({ studies: candidates });
-      return mocks.handler?.({ data });
+      const context = (args as { context?: { userId: string; claims: Record<string, unknown> } } | undefined)?.context;
+      return mocks.handler?.({ data, ...(context ? { context } : {}) });
     },
   });
 }

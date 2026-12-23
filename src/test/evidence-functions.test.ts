@@ -81,7 +81,7 @@ async function invoke(studies: EvidenceStudy[] = [candidateOne, candidateTwo]) {
   return mocks.authMiddleware({ next: async (args?: unknown) => {
     const data = mocks.inputValidator?.({ studies });
     const context = (args as { context?: { userId: string; claims: Record<string, unknown> } } | undefined)?.context;
-    return mocks.handler?.({ data, context });
+    return mocks.handler?.({ data, ...(context ? { context } : {}) });
   } });
 }
 
