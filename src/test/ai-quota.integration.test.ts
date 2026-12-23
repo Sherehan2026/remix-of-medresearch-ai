@@ -1,0 +1,93 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createClient } from "@supabase/supabase-js";
+import { randomUUID } from "node:crypto";
+
+const supabaseUrl = process.env["SUPABASE_URL"] ?? "";
+const publishableKey = process.env["SUPABASE_PUBLISHABLE_KEY"] ?? "";
+const serviceRoleKey = process.env["SUPABASE_SERVICE_ROLE_KEY"] ?? "";
+const host = supabaseUrl ? new URL(supabaseUrl).hostname : "";
+const enabled = Boolean(
+  supabaseUrl && publishableKey && serviceRoleKey &&
+  ["127.0.0.1", "localhost", "::1"].includes(host),
+);
+
+describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const anon = createClient(supabaseUrl, publishableKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  let userId = "";
+
+  beforeAll(async () => {
+    const created = await admin.auth.admin.createUser({
+      email: `quota-${randomUUID()}@example.test`,
+      password: `Quota-Test-${randomUUID()}-aA1!`,
+      email_confirm: true,
+    });
+    if (created.error || !created.data.user) {
+      throw new Error(`Could not create isolated quota test user: ${created.error?.message ?? "missing user"}`);
+    }
+    userId = created.data.user.id;
+  }, 30_000);
+
+  afterAll(async () => {
+    if (userId) {
+      const removed = await admin.auth.admin.deleteUser(userId);
+      if (removed.error) throw new Error(`Could not remove quota test user: ${removed.error.message}`);
+    }
+  });
+
+  it("enforces five PICO reservations under concurrent requests", async () => {
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () => admin.rpc("reserve_ai_usage", {
+        p_user_id: userId,
+        p_feature: "pico",
+      })),
+    );
+    for (const result of results) expect(result.error).toBeNull();
+    const rows = results.flatMap((result) => result.data ?? []);
+    expect(rows.filter((row) => row.allowed)).toHaveLength(5);
+    expect(rows.filter((row) => !row.allowed)).toHaveLength(3);
+    const reservations = rows.filter((row) => row.allowed && row.reservation_id);
+    expect(reservations).toHaveLength(5);
+
+    const refunded = await admin.rpc("settle_ai_usage", {
+      p_reservation_id: reservations[0]!.reservation_id,
+      p_outcome: "refund",
+    });
+    expect(refunded).toMatchObject({ data: true, error: null });
+
+    const replacement = await admin.rpc("reserve_ai_usage", {
+      p_user_id: userId,
+      p_feature: "pico",
+    });
+    expect(replacement.error).toBeNull();
+    expect(replacement.data?.[0]?.allowed).toBe(true);
+    expect(replacement.data?.[0]?.remaining).toBe(0);
+  });
+
+  it("enforces three independent evidence-analysis reservations", async () => {
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => admin.rpc("reserve_ai_usage", {
+        p_user_id: userId,
+        p_feature: "evidence-analysis",
+      })),
+    );
+    for (const result of results) expect(result.error).toBeNull();
+    const rows = results.flatMap((result) => result.data ?? []);
+    expect(rows.filter((row) => row.allowed)).toHaveLength(3);
+    expect(rows.filter((row) => !row.allowed)).toHaveLength(2);
+  });
+
+  it("does not expose reservation records or RPC execution to an anonymous client", async () => {
+    const tableRead = await anon.from("ai_usage_reservations").select("id").limit(1);
+    expect(tableRead.error).not.toBeNull();
+    const rpcCall = await anon.rpc("reserve_ai_usage", {
+      p_user_id: userId,
+      p_feature: "pico",
+    });
+    expect(rpcCall.error).not.toBeNull();
+  });
+});
