@@ -12,15 +12,17 @@ const enabled = Boolean(
 );
 
 describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
-  const admin = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-  const anon = createClient(supabaseUrl, publishableKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
+  let admin: ReturnType<typeof createClient>;
+  let anon: ReturnType<typeof createClient>;
   let userId = "";
 
   beforeAll(async () => {
+    admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    anon = createClient(supabaseUrl, publishableKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
     const created = await admin.auth.admin.createUser({
       email: `quota-${randomUUID()}@example.test`,
       password: `Quota-Test-${randomUUID()}-aA1!`,
