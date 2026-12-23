@@ -56,8 +56,13 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
     const reservations = rows.filter((row) => row.allowed && row.reservation_id);
     expect(reservations).toHaveLength(5);
 
+    const firstReservationId = reservations[0]?.reservation_id;
+    if (!firstReservationId) {
+      throw new Error("Expected an allowed PICO reservation ID before refunding.");
+    }
+
     const refunded = await admin.rpc("settle_ai_usage", {
-      p_reservation_id: reservations[0]!.reservation_id,
+      p_reservation_id: firstReservationId,
       p_outcome: "refund",
     });
     expect(refunded).toMatchObject({ data: true, error: null });
