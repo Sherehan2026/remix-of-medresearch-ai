@@ -7,7 +7,7 @@ import { fetchPubMedStudies } from "./pubmed";
 export const analyzeEvidence = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => evidenceInputSchema.parse(input))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     setResponseHeader("Cache-Control", "no-store");
 
     // Never trust client-supplied abstracts or identity flags as evidence.
@@ -33,8 +33,24 @@ export const analyzeEvidence = createServerFn({ method: "POST" })
 
     const apiKey = process.env["LOVABLE_API_KEY"];
     if (!apiKey) return { ok: false as const, status: 503, message: "AI Evidence Analysis is not configured. You can still compare the original source-linked study data below." };
-    const { runEvidenceAnalysis } = await import("./ai/evidence.server");
-    const result = await runEvidenceAnalysis(apiKey, verifiedStudies, getRequest().signal);
-    if (result.ok && result.runId) setResponseHeader("X-Lovable-AIG-Run-ID", result.runId);
-    return result;
+
+    const { reserveAiUsage, settleAiUsage } = await import("./ai/quota.server");
+    const reservation = await reserveAiUsage(context.userId, "evidence-analysis");
+    if (!reservation.ok) {
+      return reservation.kind === "exhausted"
+        ? { ok: false as const, status: 429, message: "Daily Evidence Analysis limit reached (3 per UTC day). Try again after the daily reset." }
+        : { ok: false as const, status: 503, message: "AI usage limits could not be checked. No analysis was started." };
+    }
+
+    try {
+      const { runEvidenceAnalysis } = await import("./ai/evidence.server");
+      const result = await runEvidenceAnalysis(apiKey, verifiedStudies, getRequest().signal);
+      if (result.ok && result.runId) setResponseHeader("X-Lovable-AIG-Run-ID", result.runId);
+      const settled = await settleAiUsage(reservation.reservationId, result.ok ? "consume" : "refund");
+      if (!settled) console.error("Evidence AI quota settlement deferred; reservation will expire safely.");
+      return result;
+    } catch (error) {
+      await settleAiUsage(reservation.reservationId, "refund");
+      throw error;
+    }
   });
