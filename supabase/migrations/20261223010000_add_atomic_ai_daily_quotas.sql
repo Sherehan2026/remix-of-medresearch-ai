@@ -74,7 +74,7 @@ begin
      and feature = p_feature
      and quota_date = v_today
      and (
-       status = 'consumed'
+       status in ('consumed', 'expired')
        or (status = 'reserved' and expires_at > pg_catalog.now())
      );
 
