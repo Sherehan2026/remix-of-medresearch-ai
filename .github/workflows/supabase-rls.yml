@@ -144,5 +144,6 @@ jobs:
             cat "$RUNNER_TEMP/evidence-auth-vitest.log" "$RUNNER_TEMP/ai-quota-vitest.log"
             exit 1
           fi
+      - name: Stop isolated local Supabase stack
         if: always()
         run: supabase stop --no-backup
