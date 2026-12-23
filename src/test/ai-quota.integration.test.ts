@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { randomUUID } from "node:crypto";
 
 const supabaseUrl = process.env["SUPABASE_URL"] ?? "";
@@ -12,15 +13,15 @@ const enabled = Boolean(
 );
 
 describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
-  let admin: ReturnType<typeof createClient>;
-  let anon: ReturnType<typeof createClient>;
+  let admin: SupabaseClient<Database>;
+  let anon: SupabaseClient<Database>;
   let userId = "";
 
   beforeAll(async () => {
-    admin = createClient(supabaseUrl, serviceRoleKey, {
+    admin = createClient<Database>(supabaseUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-    anon = createClient(supabaseUrl, publishableKey, {
+    anon = createClient<Database>(supabaseUrl, publishableKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
     const created = await admin.auth.admin.createUser({
