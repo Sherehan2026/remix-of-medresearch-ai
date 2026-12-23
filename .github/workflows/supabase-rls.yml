@@ -14,6 +14,10 @@ on:
       - "scripts/supabase-auth-integration.ts"
       - "scripts/supabase-anonymous-auth-integration.ts"
       - "src/test/evidence-auth.integration.test.ts"
+      - "src/test/ai-quota.integration.test.ts"
+      - "src/lib/ai/quota.server.ts"
+      - "src/lib/evidence.functions.ts"
+      - "src/lib/pico.functions.ts"
       - "src/lib/auth-lifecycle.ts"
       - "src/routes/auth.tsx"
       - "src/routes/compare.tsx"
@@ -125,14 +129,20 @@ jobs:
           export JWT_SECRET="$JWT_SECRET"
           set -o pipefail
           bunx vitest run src/test/evidence-auth.integration.test.ts 2>&1 | tee "$RUNNER_TEMP/evidence-auth-vitest.log"
+      - name: Verify atomic daily AI quota reservations and concurrency isolation
+        run: |
+          export SUPABASE_URL="$API_URL"
+          export SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          set -o pipefail
+          bunx vitest run src/test/ai-quota.integration.test.ts 2>&1 | tee "$RUNNER_TEMP/ai-quota-vitest.log"
       - name: Verify no mandatory local Supabase integration tests were skipped
         shell: bash
         run: |
-          if grep -qE 'Tests[[:space:]]+.*skipped|Test Files[[:space:]]+.*skipped' "$RUNNER_TEMP/evidence-auth-vitest.log"; then
+          if grep -qE 'Tests[[:space:]]+.*skipped|Test Files[[:space:]]+.*skipped' "$RUNNER_TEMP/evidence-auth-vitest.log" "$RUNNER_TEMP/ai-quota-vitest.log"; then
             echo "::error::Local Supabase integration tests must not be skipped."
-            cat "$RUNNER_TEMP/evidence-auth-vitest.log"
+            cat "$RUNNER_TEMP/evidence-auth-vitest.log" "$RUNNER_TEMP/ai-quota-vitest.log"
             exit 1
           fi
-      - name: Stop isolated local Supabase stack
         if: always()
         run: supabase stop --no-backup
