@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  handler: undefined as undefined | ((args: { data: unknown }) => Promise<unknown>),
+  handler: undefined as undefined | ((args: { data: unknown; context?: { userId: string; claims: Record<string, unknown> } }) => Promise<unknown>),
   inputValidator: undefined as undefined | ((input: unknown) => unknown),
   middlewareFunctions: [] as unknown[],
   authMiddleware: undefined as undefined | ((args: { next: (args?: unknown) => Promise<unknown> }) => Promise<unknown>),
@@ -22,7 +22,7 @@ vi.mock("@tanstack/react-start", () => ({
         inputValidator: (validator: (input: unknown) => unknown) => {
           mocks.inputValidator = validator;
           return {
-            handler: (handler: (args: { data: unknown }) => Promise<unknown>) => {
+            handler: (handler: (args: { data: unknown; context?: { userId: string; claims: Record<string, unknown> } }) => Promise<unknown>) => {
               mocks.handler = handler;
               return {};
             },
@@ -78,9 +78,10 @@ async function invoke(studies: EvidenceStudy[] = [candidateOne, candidateTwo]) {
     throw new Error("Evidence handler, validator, and production auth middleware must be registered.");
   }
   // Execute the actual production middleware before entering the captured evidence handler.
-  return mocks.authMiddleware({ next: async () => {
+  return mocks.authMiddleware({ next: async (args?: unknown) => {
     const data = mocks.inputValidator?.({ studies });
-    return mocks.handler?.({ data });
+    const context = (args as { context?: { userId: string; claims: Record<string, unknown> } } | undefined)?.context;
+    return mocks.handler?.({ data, context });
   } });
 }
 
