@@ -399,19 +399,59 @@ async function main() {
     const guestPageErrors = [];
     const guestSupabaseRequests = [];
     const guestServerPostRequests = [];
-    guestPage.on("pageerror", error => guestPageErrors.push(error.message));
-    // Observe the guest browser itself: no Supabase Auth/REST traffic or
-    // same-origin POST (including server-function mutations) is expected while
-    // using the public, in-memory-only demo routes.
-    guestPage.on("request", request => {
+    const guestAiRequests = [];
+    const guestNetworkDiagnostics = [];
+    const guestWebSocketDiagnostics = [];
+    const guestWorkerDiagnostics = [];
+    const guestServiceWorkerDiagnostics = [];
+    const classifyGuestNetwork = rawUrl => {
+      const url = new URL(rawUrl);
+      const host = url.hostname.toLowerCase();
+      if (url.origin === new URL(supabaseUrl).origin) return "supabase";
+      if (url.origin === new URL(baseUrl).origin) return "same-origin";
+      if (host === "ai.gateway.lovable.dev" || host === "api.openai.com" ||
+          host === "api.anthropic.com" || host === "generativelanguage.googleapis.com" ||
+          host === "api.groq.com" || host === "api.together.xyz" ||
+          host === "api.deepseek.com" || host === "api.mistral.ai" ||
+          host === "gateway.ai.cloudflare.com") return "ai-provider";
+      if (host === "eutils.ncbi.nlm.nih.gov" || host === "pubmed.ncbi.nlm.nih.gov") return "pubmed";
+      if (host === "www.ebi.ac.uk" || host.endsWith(".ebi.ac.uk")) return "europe-pmc";
+      if (host === "api.openalex.org") return "openalex";
+      if (host === "api.crossref.org") return "crossref";
+      return "other-external";
+    };
+    const recordGuestNetwork = (type, request, status) => {
       const url = new URL(request.url());
-      if (url.origin === new URL(supabaseUrl).origin &&
-          (url.pathname.startsWith("/auth/v1/") || url.pathname.startsWith("/rest/v1/"))) {
+      const category = classifyGuestNetwork(request.url());
+      const entry = { type, category, method: request.method(), path: url.pathname };
+      if (typeof status === "number") entry.status = status;
+      guestNetworkDiagnostics.push(entry);
+      if (category === "supabase" && (url.pathname.startsWith("/auth/v1/") || url.pathname.startsWith("/rest/v1/"))) {
         guestSupabaseRequests.push({ method: request.method(), path: url.pathname });
       }
-      if (url.origin === new URL(baseUrl).origin && request.method() === "POST") {
+      if (category === "same-origin" && request.method() === "POST") {
         guestServerPostRequests.push({ method: request.method(), path: url.pathname });
       }
+      if (category === "ai-provider") guestAiRequests.push({ method: request.method(), host: url.hostname, path: url.pathname });
+    };
+    guestPage.on("pageerror", error => guestPageErrors.push(error.message));
+    // BrowserContext events cover every page in this guest session, not only
+    // the first page. Record paths and categories only; never record query
+    // strings, headers, request bodies, tokens, or medical search terms.
+    guestContext.on("request", request => recordGuestNetwork("request", request));
+    guestContext.on("response", response => recordGuestNetwork("response", response.request(), response.status()));
+    guestContext.on("requestfailed", request => recordGuestNetwork("requestfailed", request));
+    guestPage.on("websocket", socket => {
+      const url = new URL(socket.url());
+      guestWebSocketDiagnostics.push({ category: classifyGuestNetwork(socket.url()), host: url.hostname, path: url.pathname });
+    });
+    guestContext.on("serviceworker", worker => {
+      const url = new URL(worker.url());
+      guestServiceWorkerDiagnostics.push({ host: url.hostname, path: url.pathname });
+    });
+    guestPage.on("worker", worker => {
+      const url = new URL(worker.url());
+      guestWorkerDiagnostics.push({ host: url.hostname, path: url.pathname });
     });
 
     // Guest-only route transitions must stay within the SPA so module-memory
@@ -470,6 +510,8 @@ async function main() {
     assert.equal(await guestPage.getByRole("navigation", { name: "Evidence workflow" }).count(), 0, "account-only evidence workflow must not be rendered for guests");
     assert.deepEqual(guestSupabaseRequests, [], "guest Planner, Search, and Compare must not call Supabase Auth or REST endpoints");
     assert.deepEqual(guestServerPostRequests, [], "guest Planner, Search, and Compare must not issue same-origin POST/server-function mutations");
+    assert.deepEqual(guestAiRequests, [], "guest Planner, Search, and Compare must not contact AI gateways or model-provider APIs");
+    assert.deepEqual(guestWebSocketDiagnostics.filter(entry => entry.category === "ai-provider" || entry.category === "supabase"), [], "guest routes must not open AI-provider or Supabase WebSockets");
 
     // Keep this document alive through sign-in: clearing must come from the
     // auth identity transition, not from a full reload resetting module memory.
@@ -527,6 +569,11 @@ async function main() {
           anonymousSavedStudyRowsVisible: anonymousRows.data.length,
           uncaughtPageErrors: uncaughtPageErrors.length + guestPageErrors.length,
           guestPageErrors,
+          guestAiProviderRequests: guestAiRequests.length,
+          guestNetworkDiagnostics,
+          guestWebSocketDiagnostics,
+          guestWorkerDiagnostics,
+          guestServiceWorkerDiagnostics,
         },
         browserDiagnostics,
       }, null, 2),
