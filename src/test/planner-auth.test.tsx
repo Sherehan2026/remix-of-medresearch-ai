@@ -160,6 +160,24 @@ describe("Research Planner centralized authentication and account isolation", ()
     expect(authMock.projectRequestUsers).toEqual([]);
   });
 
+  it("clears a non-empty guest PICO draft immediately when an account signs in", async () => {
+    authMock.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    authMock.projectRows["account-b"] = [project("project-b", "Account B project")];
+
+    render(<AuthLifecycleHarness />);
+    const population = await screen.findByLabelText("Population / Problem");
+    await waitFor(() => expect(population).not.toBeDisabled());
+    fireEvent.change(population, { target: { value: "Private temporary guest draft" } });
+    expect(population).toHaveValue("Private temporary guest draft");
+
+    act(() => authMock.listener?.("SIGNED_IN", { user: { id: "account-b" } }));
+
+    await waitFor(() => expect(screen.getByLabelText("Population / Problem")).toHaveValue(""));
+    expect(await screen.findByRole("option", { name: "Account B project" })).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Private temporary guest draft")).not.toBeInTheDocument();
+    expect(authMock.projectRequestUsers).toContain("account-b");
+  });
+
   it("keeps guest PICO drafts in memory and does not persist them to browser storage", async () => {
     authMock.getUser.mockResolvedValue({ data: { user: null }, error: null });
     const setItem = vi.spyOn(Storage.prototype, "setItem");
