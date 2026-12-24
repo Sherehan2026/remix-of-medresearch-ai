@@ -397,7 +397,22 @@ async function main() {
     const guestContext = await browser.newContext();
     const guestPage = await guestContext.newPage();
     const guestPageErrors = [];
+    const guestSupabaseRequests = [];
+    const guestServerPostRequests = [];
     guestPage.on("pageerror", error => guestPageErrors.push(error.message));
+    // Observe the guest browser itself: no Supabase Auth/REST traffic or
+    // same-origin POST (including server-function mutations) is expected while
+    // using the public, in-memory-only demo routes.
+    guestPage.on("request", request => {
+      const url = new URL(request.url());
+      if (url.origin === new URL(supabaseUrl).origin &&
+          (url.pathname.startsWith("/auth/v1/") || url.pathname.startsWith("/rest/v1/"))) {
+        guestSupabaseRequests.push({ method: request.method(), path: url.pathname });
+      }
+      if (url.origin === new URL(baseUrl).origin && request.method() === "POST") {
+        guestServerPostRequests.push({ method: request.method(), path: url.pathname });
+      }
+    });
 
     // Guest-only route transitions must stay within the SPA so module-memory
     // comparison state survives until the authentication lifecycle clears it.
@@ -453,6 +468,8 @@ async function main() {
     assert.equal(await guestCompareCheckboxes.count(), 2, "Guest comparison must display both temporary source-linked studies");
     await guestPage.getByText(/AI interpretation and statistical pooling remain account-only/).waitFor();
     assert.equal(await guestPage.getByRole("navigation", { name: "Evidence workflow" }).count(), 0, "account-only evidence workflow must not be rendered for guests");
+    assert.deepEqual(guestSupabaseRequests, [], "guest Planner, Search, and Compare must not call Supabase Auth or REST endpoints");
+    assert.deepEqual(guestServerPostRequests, [], "guest Planner, Search, and Compare must not issue same-origin POST/server-function mutations");
 
     // Keep this document alive through sign-in: clearing must come from the
     // auth identity transition, not from a full reload resetting module memory.
