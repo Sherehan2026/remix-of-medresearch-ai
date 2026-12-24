@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: browser-e2e-security-branch
@@ -78,11 +78,11 @@ jobs:
       - name: Build production application
         run: bun run build
 
-      - name: Start local application for real browser journey
+      - name: Start production Nitro build for real browser journey
         shell: bash
         run: |
           set -euo pipefail
-          nohup bun run dev -- --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/medresearch-dev.log" 2>&1 &
+          nohup bun run preview -- --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/medresearch-preview.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/medresearch-dev.pid"
           for attempt in $(seq 1 60); do
             if curl --silent --fail http://127.0.0.1:4173/ > /dev/null; then
@@ -92,7 +92,7 @@ jobs:
             sleep 2
           done
           echo "::error::Local MedResearch server did not become ready."
-          tail -n 100 "$RUNNER_TEMP/medresearch-dev.log"
+          tail -n 100 "$RUNNER_TEMP/medresearch-preview.log"
           exit 1
 
       - name: Run real Chromium research workflow
