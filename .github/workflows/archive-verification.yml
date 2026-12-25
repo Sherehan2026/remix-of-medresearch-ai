@@ -1,0 +1,71 @@
+name: Read-Only Archive Verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: "Required immutable base commit SHA"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: archive-verification-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-archives:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Prepare report directory
+        shell: bash
+        run: mkdir -p verification-output
+
+      - name: Checkout workflow commit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Verify branch, commit and immutable base
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          REQUIRED_SHA: 8b5ae1c26826b8839bba70f79462f6d90bfca821
+          REQUIRED_BRANCH: feature/guest-demo-mode-phase-4
+          EVENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$EXPECTED_SHA" = "$REQUIRED_SHA"
+          test "$GITHUB_REF" = "refs/heads/$REQUIRED_BRANCH"
+          ACTUAL_HEAD="$(git ls-remote origin "refs/heads/$REQUIRED_BRANCH" | awk 'NR==1 {print $1}')"
+          test "$ACTUAL_HEAD" = "$EVENT_SHA"
+          test "$(git rev-parse HEAD)" = "$EVENT_SHA"
+          test "$(git rev-parse HEAD^)" = "$REQUIRED_SHA"
+          git show "$REQUIRED_SHA:bun.lock" > "$RUNNER_TEMP/bun.lock"
+
+      - name: Verify locked package archives without installation
+        shell: bash
+        env:
+          LOCK_FILE: ${{ runner.temp }}/bun.lock
+          OUTPUT_DIR: verification-output
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: feature/guest-demo-mode-phase-4
+          BASE_SHA: 8b5ae1c26826b8839bba70f79462f6d90bfca821
+          WORKFLOW_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: node .github/scripts/verify-locked-archives.mjs
+
+      - name: Upload verification reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archive-verification-${{ github.sha }}-${{ github.run_id }}
+          path: verification-output/
+          if-no-files-found: warn
+          retention-days: 14
