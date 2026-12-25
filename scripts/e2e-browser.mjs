@@ -457,6 +457,10 @@ async function main() {
     // Guest-only route transitions must stay within the SPA so module-memory
     // comparison state survives until the authentication lifecycle clears it.
     diagnosticPage = guestPage;
+    // Verify the dashboard exposes the no-account entry point and routes guests into search.
+    await guestPage.goto(`${baseUrl}/`);
+    await guestPage.getByRole("link", { name: "Try as guest", exact: true }).click();
+    await guestPage.waitForURL(url => url.pathname === "/search", { timeout: 10000 });
     // Verify that Guest Planner drafts remain usable in memory only and disappear on reload.
     await guestPage.goto(`${baseUrl}/planner`);
     await guestPage.waitForFunction(() => {
