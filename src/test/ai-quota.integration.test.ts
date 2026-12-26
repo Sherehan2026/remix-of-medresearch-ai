@@ -125,6 +125,72 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
     expect(conflictingRefund).toMatchObject({ data: false, error: null });
   });
 
+  it("rejects consume and refund after a reservation has expired", async () => {
+    const reserved = await admin.rpc("reserve_ai_usage", {
+      p_user_id: userId,
+      p_feature: "pico",
+    });
+    expect(reserved.error).toBeNull();
+    const reservationId = reserved.data?.[0]?.reservation_id;
+    expect(reserved.data?.[0]?.allowed).toBe(true);
+    if (!reservationId) throw new Error("Expected an expiring reservation ID.");
+
+    const expired = await admin.from("ai_usage_reservations")
+      .update({ expires_at: new Date(Date.now() - 60_000).toISOString() })
+      .eq("id", reservationId);
+    expect(expired.error).toBeNull();
+
+    const consume = await admin.rpc("settle_ai_usage", {
+      p_reservation_id: reservationId,
+      p_outcome: "consume",
+    });
+    expect(consume).toMatchObject({ data: false, error: null });
+
+    const refund = await admin.rpc("settle_ai_usage", {
+      p_reservation_id: reservationId,
+      p_outcome: "refund",
+    });
+    expect(refund).toMatchObject({ data: false, error: null });
+
+    const stored = await admin.from("ai_usage_reservations")
+      .select("status")
+      .eq("id", reservationId)
+      .single();
+    expect(stored).toMatchObject({ data: { status: "expired" }, error: null });
+
+    const replacement = await admin.rpc("reserve_ai_usage", {
+      p_user_id: userId,
+      p_feature: "pico",
+    });
+    expect(replacement.error).toBeNull();
+    expect(replacement.data?.[0]?.allowed).toBe(true);
+  });
+
+  it("allows exactly one outcome when consume races refund", async () => {
+    const reserved = await admin.rpc("reserve_ai_usage", {
+      p_user_id: userId,
+      p_feature: "evidence-analysis",
+    });
+    expect(reserved.error).toBeNull();
+    const reservationId = reserved.data?.[0]?.reservation_id;
+    if (!reservationId) throw new Error("Expected a reservation ID for competing settlement.");
+
+    const outcomes = await Promise.all([
+      admin.rpc("settle_ai_usage", { p_reservation_id: reservationId, p_outcome: "consume" }),
+      admin.rpc("settle_ai_usage", { p_reservation_id: reservationId, p_outcome: "refund" }),
+    ]);
+    for (const outcome of outcomes) expect(outcome.error).toBeNull();
+    expect(outcomes.filter((outcome) => outcome.data === true)).toHaveLength(1);
+    expect(outcomes.filter((outcome) => outcome.data === false)).toHaveLength(1);
+
+    const stored = await admin.from("ai_usage_reservations")
+      .select("status")
+      .eq("id", reservationId)
+      .single();
+    expect(stored.error).toBeNull();
+    expect(["consumed", "refunded"]).toContain(stored.data?.status);
+  });
+
   it("enforces three independent evidence-analysis reservations", async () => {
     const results = await Promise.all(
       Array.from({ length: 5 }, () => admin.rpc("reserve_ai_usage", {
