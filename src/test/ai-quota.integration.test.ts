@@ -100,6 +100,29 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
     expect(replacement.error).toBeNull();
     expect(replacement.data?.[0]?.allowed).toBe(true);
     expect(replacement.data?.[0]?.remaining).toBe(0);
+
+    const replacementReservationId = replacement.data?.[0]?.reservation_id;
+    if (!replacementReservationId) {
+      throw new Error("Expected a replacement reservation ID before consuming it.");
+    }
+
+    const consumed = await admin.rpc("settle_ai_usage", {
+      p_reservation_id: replacementReservationId,
+      p_outcome: "consume",
+    });
+    expect(consumed).toMatchObject({ data: true, error: null });
+
+    const idempotentConsume = await admin.rpc("settle_ai_usage", {
+      p_reservation_id: replacementReservationId,
+      p_outcome: "consume",
+    });
+    expect(idempotentConsume).toMatchObject({ data: true, error: null });
+
+    const conflictingRefund = await admin.rpc("settle_ai_usage", {
+      p_reservation_id: replacementReservationId,
+      p_outcome: "refund",
+    });
+    expect(conflictingRefund).toMatchObject({ data: false, error: null });
   });
 
   it("enforces three independent evidence-analysis reservations", async () => {
