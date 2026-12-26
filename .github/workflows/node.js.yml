@@ -119,7 +119,7 @@ jobs:
           bun audit --prod --json > verification-output/bun-audit-production.json 2> verification-output/bun-audit-production.stderr
           audit_status=$?
           set -e
-          printf '%s\\n' "$audit_status" > verification-output/bun-audit-exit-code.txt
+          printf '%s\n' "$audit_status" > verification-output/bun-audit-exit-code.txt
           exit "$audit_status"
 
       - name: Verify locked archives with independent SHA-512
