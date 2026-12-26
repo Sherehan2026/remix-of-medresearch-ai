@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudyCard } from "@/components/StudyCard";
-import { useSaved } from "@/lib/library";
+import { decodeStudy, useSaved } from "@/lib/library";
 import type { Study } from "@/lib/pubmed";
 
 const mockState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>> }));
@@ -48,6 +48,24 @@ describe("Saved PubMed records", () => {
     await waitFor(() => expect(mockState.rows).toHaveLength(0));
     expect(screen.getByTestId("saved-pmids")).toBeEmptyDOMElement();
   });
+  it("falls back to database columns when stored study JSON is malformed", () => {
+    const recovered = decodeStudy({
+      pmid: "DOI:10.1000/recovered",
+      title: "Recovered database reference",
+      authors: "Jones AB; Smith CD",
+      journal: "Journal of Recovery",
+      publication_year: "2024",
+      abstract: "Fallback abstract text",
+      notes: "MEDRESEARCH_STUDY_JSON:" + JSON.stringify({ pmid: "DOI:10.1000/recovered", title: 42, authors: "not-an-array" }),
+    });
+    expect(recovered).toMatchObject({
+      pmid: "DOI:10.1000/recovered",
+      title: "Recovered database reference",
+      authors: ["Jones AB", "Smith CD"],
+      abstract: [{ label: "", text: "Fallback abstract text" }],
+    });
+  });
+
   it("saves a DOI-only non-PubMed record without replacing its stable source identifier", async () => {
     const crossrefStudy: Study = {
       ...study,
