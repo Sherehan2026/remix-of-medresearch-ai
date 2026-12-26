@@ -252,7 +252,7 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
   });
 
 
-  it("fails closed when the quota database endpoint is unavailable", async () => {
+  it("fails closed when the quota RPC endpoint is unreachable before database execution", async () => {
     const isolatedUserId = await createIsolatedQuotaUser();
     const quotaDate = new Date().toISOString().slice(0, 10);
     const before = await admin.from("ai_usage_reservations")
@@ -300,15 +300,40 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
     const reservationId = reservationIds[0];
     if (!reservationId) throw new Error("Expected a reservation ID for lost-response retry.");
 
-    // The server-side transaction commits the refund, but the caller discards
-    // the acknowledgement to model a connection drop after commit.
-    const committed = await admin.rpc("settle_ai_usage", {
+    // Let the real RPC reach PostgREST and PostgreSQL, read the successful
+    // HTTP response inside the transport, then drop it before supabase-js sees
+    // the acknowledgement. This exercises a committed operation with a lost
+    // client-visible response rather than manufacturing an error object.
+    const lostAcknowledgementClient = createClient<Database>(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+      global: {
+        fetch: async (input, init) => {
+          const response = await fetch(input, init);
+          const requestUrl = typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
+          if (requestUrl.includes("/rest/v1/rpc/settle_ai_usage")) {
+            await response.clone().arrayBuffer();
+            throw new TypeError("simulated transport loss after database commit");
+          }
+          return response;
+        },
+      },
+    });
+    const lostResponse = await lostAcknowledgementClient.rpc("settle_ai_usage", {
       p_reservation_id: reservationId,
       p_outcome: "refund",
     });
-    expect(committed).toMatchObject({ data: true, error: null });
-    const simulatedLostAcknowledgement = { data: null, error: new Error("simulated response lost after commit") };
-    expect(simulatedLostAcknowledgement.data).toBeNull();
+    expect(lostResponse.error).not.toBeNull();
+
+    // Verify the DB commit independently before retrying the operation.
+    const committedState = await admin.from("ai_usage_reservations")
+      .select("status")
+      .eq("id", reservationId)
+      .single();
+    expect(committedState).toMatchObject({ data: { status: "refunded" }, error: null });
 
     const retry = await admin.rpc("settle_ai_usage", {
       p_reservation_id: reservationId,
