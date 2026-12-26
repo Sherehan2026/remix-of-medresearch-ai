@@ -31,9 +31,17 @@ function Dashboard() {
         <p className="text-sm font-medium text-accent">For clinicians, students & researchers</p>
         <h1 className="mt-2 max-w-2xl text-3xl font-semibold md:text-4xl">Evidence you can trace back to the source.</h1>
         <p className="mt-3 max-w-xl text-primary-foreground/75">Discover research across scholarly databases. Every record links back to its source.</p>
-        <Link to="/search" className="mt-6 inline-flex items-center gap-2 rounded-md bg-accent px-5 py-2.5 font-medium text-accent-foreground">
-          <Search className="h-4 w-4" /> Start searching
-        </Link>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <Link to="/search" className="inline-flex items-center gap-2 rounded-md bg-accent px-5 py-2.5 font-medium text-accent-foreground">
+            <Search className="h-4 w-4" /> Try as guest
+          </Link>
+          <Link to="/auth" className="inline-flex items-center rounded-md border border-primary-foreground/40 px-5 py-2.5 font-medium text-primary-foreground hover:bg-primary-foreground/10">
+            Create an account
+          </Link>
+        </div>
+        <p className="mt-4 max-w-2xl text-sm text-primary-foreground/75">
+          No account is needed to search, temporarily compare up to four studies, or draft a PICO question. Sign in to save references and projects or use AI analysis and statistical pooling.
+        </p>
       </section>
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         {sections.map((s) => (

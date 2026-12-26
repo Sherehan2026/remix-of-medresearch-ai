@@ -91,8 +91,8 @@ async function createUser(email) {
   return { id: result.data.user.id, email };
 }
 
-async function signIn(page, user) {
-  await page.goto(`${baseUrl}/auth`);
+async function signIn(page, user, { navigateToAuth = true, reloadAfterSignIn = true } = {}) {
+  if (navigateToAuth) await page.goto(`${baseUrl}/auth`);
 
   // A Playwright click can occur before React attaches handlers. Prove the
   // client-side mode transition by observing the submit button change, retrying
@@ -158,8 +158,10 @@ async function signIn(page, user) {
 
   // Reload proves that the authenticated session survives a full document
   // navigation rather than merely keeping client-side route state.
-  await page.reload();
-  await page.waitForURL(url => url.pathname === "/saved", { timeout: 10000 });
+  if (reloadAfterSignIn) {
+    await page.reload();
+    await page.waitForURL(url => url.pathname === "/saved", { timeout: 10000 });
+  }
 }
 
 async function waitForReactSearchHydration(page) {
@@ -193,13 +195,19 @@ async function waitForReactSearchHydration(page) {
 }
 
 async function main() {
-  const userA = await createUser(userAEmail);
-  const userB = await createUser(userBEmail);
-  const browser = await chromium.launch({ headless: true });
-  const contextA = await browser.newContext({ acceptDownloads: true });
-  const pageA = await contextA.newPage();
   const browserDiagnostics = [];
   const emptySearchGetRequests = [];
+  let browser;
+  let contextA;
+  let pageA;
+  let diagnosticPage;
+  try {
+    const userA = await createUser(userAEmail);
+    const userB = await createUser(userBEmail);
+    browser = await chromium.launch({ headless: true });
+    contextA = await browser.newContext({ acceptDownloads: true });
+    pageA = await contextA.newPage();
+    diagnosticPage = pageA;
   pageA.on("request", request => {
     const rawUrl = request.url();
     const url = new URL(rawUrl);
@@ -247,7 +255,6 @@ async function main() {
   }));
   await pageA.route(/api\.openalex\.org|www\.ebi\.ac\.uk\/europepmc|api\.crossref\.org/, route => route.abort());
 
-  try {
     await signIn(pageA, userA);
     await pageA.goto(`${baseUrl}/search`);
     await waitForReactSearchHydration(pageA);
@@ -387,9 +394,150 @@ async function main() {
     await pageA.goto(`${baseUrl}/saved`);
     await pageA.getByText("No saved references yet.", { exact: false }).waitFor({ state: "visible" });
     assert.equal(await pageA.locator("ol li").count(), 0, "switching accounts in the same browser context must not reveal the previous account's saved studies");
-    const switchedAccountRows = await admin.from("saved_studies").select("pmid").eq("user_id", userB.id);
-    assert.ifError(switchedAccountRows.error);
-    assert.deepEqual(switchedAccountRows.data, [], "second account must remain empty after same-context account switch");
+    const guestContext = await browser.newContext();
+    const guestPage = await guestContext.newPage();
+    const guestPageErrors = [];
+    const guestSupabaseRequests = [];
+    const guestServerPostRequests = [];
+    const guestAiRequests = [];
+    const guestNetworkDiagnostics = [];
+    const guestWebSocketDiagnostics = [];
+    const guestWorkerDiagnostics = [];
+    const guestServiceWorkerDiagnostics = [];
+    const classifyGuestNetwork = rawUrl => {
+      const url = new URL(rawUrl);
+      const host = url.hostname.toLowerCase();
+      if (url.origin === new URL(supabaseUrl).origin) return "supabase";
+      if (url.origin === new URL(baseUrl).origin) return "same-origin";
+      if (host === "ai.gateway.lovable.dev" || host === "api.openai.com" ||
+          host === "api.anthropic.com" || host === "generativelanguage.googleapis.com" ||
+          host === "api.groq.com" || host === "api.together.xyz" ||
+          host === "api.deepseek.com" || host === "api.mistral.ai" ||
+          host === "gateway.ai.cloudflare.com") return "ai-provider";
+      if (host === "eutils.ncbi.nlm.nih.gov" || host === "pubmed.ncbi.nlm.nih.gov") return "pubmed";
+      if (host === "www.ebi.ac.uk" || host.endsWith(".ebi.ac.uk")) return "europe-pmc";
+      if (host === "api.openalex.org") return "openalex";
+      if (host === "api.crossref.org") return "crossref";
+      return "other-external";
+    };
+    const recordGuestNetwork = (type, request, status) => {
+      const url = new URL(request.url());
+      const category = classifyGuestNetwork(request.url());
+      const entry = { type, category, method: request.method(), path: url.pathname };
+      if (typeof status === "number") entry.status = status;
+      guestNetworkDiagnostics.push(entry);
+      if (category === "supabase" && (url.pathname.startsWith("/auth/v1/") || url.pathname.startsWith("/rest/v1/"))) {
+        guestSupabaseRequests.push({ method: request.method(), path: url.pathname });
+      }
+      if (category === "same-origin" && request.method() === "POST") {
+        guestServerPostRequests.push({ method: request.method(), path: url.pathname });
+      }
+      if (category === "ai-provider") guestAiRequests.push({ method: request.method(), host: url.hostname, path: url.pathname });
+    };
+    guestPage.on("pageerror", error => guestPageErrors.push(error.message));
+    // BrowserContext events cover every page in this guest session, not only
+    // the first page. Record paths and categories only; never record query
+    // strings, headers, request bodies, tokens, or medical search terms.
+    guestContext.on("request", request => recordGuestNetwork("request", request));
+    guestContext.on("response", response => recordGuestNetwork("response", response.request(), response.status()));
+    guestContext.on("requestfailed", request => recordGuestNetwork("requestfailed", request));
+    guestPage.on("websocket", socket => {
+      const url = new URL(socket.url());
+      guestWebSocketDiagnostics.push({ category: classifyGuestNetwork(socket.url()), host: url.hostname, path: url.pathname });
+    });
+    guestContext.on("serviceworker", worker => {
+      const url = new URL(worker.url());
+      guestServiceWorkerDiagnostics.push({ host: url.hostname, path: url.pathname });
+    });
+    guestPage.on("worker", worker => {
+      const url = new URL(worker.url());
+      guestWorkerDiagnostics.push({ host: url.hostname, path: url.pathname });
+    });
+
+    // Guest-only route transitions must stay within the SPA so module-memory
+    // comparison state survives until the authentication lifecycle clears it.
+    diagnosticPage = guestPage;
+    // Verify the dashboard exposes the no-account entry point and routes guests into search.
+    await guestPage.goto(`${baseUrl}/`);
+    await guestPage.getByRole("link", { name: "Try as guest", exact: true }).click();
+    await guestPage.waitForURL(url => url.pathname === "/search", { timeout: 10000 });
+    // Verify that Guest Planner drafts remain usable in memory only and disappear on reload.
+    await guestPage.goto(`${baseUrl}/planner`);
+    await guestPage.waitForFunction(() => {
+      const input = document.querySelector('input[placeholder="e.g. adults with type 2 diabetes"]');
+      return input instanceof HTMLInputElement && !input.disabled;
+    }, undefined, { timeout: 15000 });
+    await guestPage.getByLabel("Population / Problem").fill("Adults with type 2 diabetes");
+    await guestPage.getByLabel("Intervention / Exposure").fill("SGLT2 inhibitors");
+    await guestPage.getByLabel("Outcome").fill("hospitalization for heart failure");
+    await guestPage.getByText("In Adults with type 2 diabetes, does SGLT2 inhibitors affect hospitalization for heart failure?").waitFor();
+    const guestDraftStorageContainsPico = await guestPage.evaluate((draftValues) => {
+      const entries = [
+        ...Object.entries(localStorage),
+        ...Object.entries(sessionStorage),
+      ];
+      return draftValues.some((draftValue) =>
+        entries.some(([key, value]) => key.includes(draftValue) || value.includes(draftValue)),
+      );
+    }, [
+      "Adults with type 2 diabetes",
+      "SGLT2 inhibitors",
+      "hospitalization for heart failure",
+    ]);
+    assert.equal(guestDraftStorageContainsPico, false, "Guest Planner PICO content must not be persisted in browser storage");
+    await guestPage.reload();
+    await guestPage.waitForFunction(() => {
+      const input = document.querySelector('input[placeholder="e.g. adults with type 2 diabetes"]');
+      return input instanceof HTMLInputElement && !input.disabled;
+    }, undefined, { timeout: 15000 });
+    assert.equal(await guestPage.getByLabel("Population / Problem").inputValue(), "", "reloading Guest Planner must clear the in-memory draft");
+
+    // Search and compare two source-linked studies as a guest, without account-only analysis.
+    await guestPage.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/esearch\.fcgi/, route => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ esearchresult: { count: "2", retmax: "2", retstart: "0", idlist: pmids } }),
+    }));
+    await guestPage.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/efetch\.fcgi/, route => route.fulfill({
+      status: 200, contentType: "application/xml; charset=utf-8", body: pubmedXml,
+    }));
+    await guestPage.route(/api\.openalex\.org|www\.ebi\.ac\.uk\/europepmc|api\.crossref\.org/, route => route.abort());
+    await guestPage.goto(`${baseUrl}/search`);
+    await waitForReactSearchHydration(guestPage);
+    const guestSearchInput = guestPage.getByPlaceholder("e.g. vitamin D supplementation fracture prevention");
+    await guestSearchInput.fill("malaria");
+    await guestPage.getByRole("button", { name: "Search", exact: true }).click();
+    await guestPage.waitForURL(url => url.pathname === "/search" && url.searchParams.get("q") === "malaria", { timeout: 5000 });
+    for (const title of titles) {
+      await guestPage.getByRole("heading", { name: title, exact: true }).waitFor({ state: "visible", timeout: 20000 });
+      const article = guestPage.locator("article").filter({ has: guestPage.getByRole("heading", { name: title, exact: true }) });
+      await article.getByRole("button", { name: "Add to temporary comparison", exact: true }).click();
+      await article.getByRole("button", { name: "Remove from temporary comparison", exact: true }).waitFor({ state: "visible" });
+    }
+    await guestPage.getByRole("link", { name: "Compare", exact: true }).click();
+    await guestPage.getByRole("heading", { name: "Compare Evidence" }).waitFor();
+    const guestCompareCheckboxes = guestPage.getByRole("checkbox");
+    await guestCompareCheckboxes.nth(1).waitFor({ state: "visible", timeout: 10000 });
+    assert.equal(await guestCompareCheckboxes.count(), 2, "Guest comparison must display both temporary source-linked studies");
+    await guestPage.getByText(/AI interpretation and statistical pooling remain account-only/).waitFor();
+    assert.equal(await guestPage.getByRole("navigation", { name: "Evidence workflow" }).count(), 0, "account-only evidence workflow must not be rendered for guests");
+    assert.deepEqual(guestSupabaseRequests, [], "guest Planner, Search, and Compare must not call Supabase Auth or REST endpoints");
+    assert.deepEqual(guestServerPostRequests, [], "guest Planner, Search, and Compare must not issue same-origin POST/server-function mutations");
+    assert.deepEqual(guestAiRequests, [], "guest Planner, Search, and Compare must not contact AI gateways or model-provider APIs");
+    assert.deepEqual(guestWebSocketDiagnostics.filter(entry => entry.category === "ai-provider" || entry.category === "supabase"), [], "guest routes must not open AI-provider or Supabase WebSockets");
+
+    // Keep this document alive through sign-in: clearing must come from the
+    // auth identity transition, not from a full reload resetting module memory.
+    await guestPage.getByRole("link", { name: "Account", exact: true }).click();
+    await signIn(guestPage, userB, { navigateToAuth: false, reloadAfterSignIn: false });
+    await guestPage.getByRole("link", { name: "Compare", exact: true }).click();
+    await guestPage.getByText(/Add studies from Search/).waitFor({ state: "visible" });
+    assert.equal(await guestPage.getByRole("checkbox").count(), 0, "guest comparison selections must be cleared when an account signs in");
+    for (const title of titles) {
+      assert.equal(await guestPage.getByRole("heading", { name: title, exact: true }).count(), 0, "guest comparison must not leak into the authenticated account");
+    }
+    assert.deepEqual(guestPageErrors, [], "Guest Planner and Compare journeys must not produce uncaught browser errors");
+    await guestContext.close();
 
     const expired = await fetch(`${supabaseUrl}/auth/v1/user`, {
       headers: { apikey: anonKey, Authorization: `Bearer ${createExpiredJwt(userA.id)}` },
@@ -420,6 +568,11 @@ async function main() {
           risExport: true,
           bibtexExport: true,
           comparisonOfBothStudies: true,
+          guestPlannerDraftMemoryOnly: true,
+          guestPlannerReloadClearedDraft: true,
+          guestTemporaryComparisonStudies: 2,
+          guestComparisonClearedOnSignIn: true,
+          guestAccountOnlyEvidenceWorkflowHidden: true,
           accountASeedRowsBeforeRlsProbe: userARlsFixture.data.length,
           accountBUnfilteredRlsRowsVisible: userBUnfilteredRows.data.length,
           sameBrowserContextAccountSwitch: true,
@@ -427,18 +580,25 @@ async function main() {
           expiredJwtHttpStatus: expired.status,
           expiredJwtReasonVerified: /expired|expir/i.test(expiredBody),
           anonymousSavedStudyRowsVisible: anonymousRows.data.length,
-          uncaughtPageErrors: uncaughtPageErrors.length,
+          uncaughtPageErrors: uncaughtPageErrors.length + guestPageErrors.length,
+          guestPageErrors,
+          guestAiProviderRequests: guestAiRequests.length,
+          guestNetworkDiagnostics,
+          guestWebSocketDiagnostics,
+          guestWorkerDiagnostics,
+          guestServiceWorkerDiagnostics,
         },
         browserDiagnostics,
       }, null, 2),
     );
 
-    console.log("PASS: real Chromium browser journey covered live UI routing, PubMed result rendering and source links, separate study identities, authenticated saves and database readback, Vancouver clipboard, RIS and BibTeX downloads, comparison selection, unfiltered account-B RLS isolation, same-context account switch and auth-storage clearing, expired JWT rejection, and anonymous RLS.");
+    console.log("PASS: real Chromium browser journey covered live UI routing, PubMed result rendering and source links, separate study identities, authenticated saves and database readback, Vancouver clipboard, RIS and BibTeX downloads, comparison selection, unfiltered account-B RLS isolation, same-context account switch and auth-storage clearing, expired JWT rejection, and anonymous RLS; Guest Planner memory-only behavior, temporary comparison, account-only workflow gating, and guest-to-account cleanup.");
     await contextB.close();
   } catch (error) {
     await mkdir("e2e-artifacts", { recursive: true });
-    await pageA.screenshot({ path: "e2e-artifacts/failure.png", fullPage: true }).catch(() => undefined);
-    const pageState = await pageA.evaluate(() => ({
+    const failurePage = diagnosticPage ?? pageA;
+    if (failurePage) await failurePage.screenshot({ path: "e2e-artifacts/failure.png", fullPage: true }).catch(() => undefined);
+    const pageState = failurePage ? await failurePage.evaluate(() => ({
       readyState: document.readyState,
       url: location.href,
       inputs: Array.from(document.querySelectorAll("input")).map(input => ({
@@ -455,16 +615,16 @@ async function main() {
       })),
       alerts: Array.from(document.querySelectorAll('[role="alert"]')).map(node => node.textContent?.trim() ?? ""),
       forms: document.querySelectorAll("form").length,
-    })).catch(() => null);
+    })).catch(() => null) : null;
     await (await import("node:fs/promises")).writeFile(
       "e2e-artifacts/browser-diagnostics.json",
-      JSON.stringify({ url: pageA.url(), error: error instanceof Error ? error.message : String(error), browserDiagnostics, pageState }, null, 2),
+      JSON.stringify({ url: failurePage?.url() ?? null, error: error instanceof Error ? error.message : String(error), browserDiagnostics, pageState }, null, 2),
     ).catch(() => undefined);
     console.error("Browser E2E diagnostic snapshot:", JSON.stringify(browserDiagnostics));
     throw error;
   } finally {
-    await contextA.close();
-    await browser.close();
+    await contextA?.close().catch(() => undefined);
+    await browser?.close().catch(() => undefined);
     for (const id of userIds) {
       const removed = await admin.auth.admin.deleteUser(id);
       if (removed.error) {

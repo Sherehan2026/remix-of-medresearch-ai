@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { createHmac, randomUUID } from "node:crypto";
 
 const mocks = vi.hoisted(() => ({
-  handler: undefined as undefined | ((args: { data: unknown }) => Promise<unknown>),
+  handler: undefined as undefined | ((args: { data: unknown; context?: { userId: string; claims: Record<string, unknown> } }) => Promise<unknown>),
   inputValidator: undefined as undefined | ((input: unknown) => unknown),
   authMiddleware: undefined as undefined | ((args: { next: (args?: unknown) => Promise<unknown> }) => Promise<unknown>),
   fetchPubMedStudies: vi.fn(),
@@ -23,7 +23,7 @@ vi.mock("@tanstack/react-start", () => ({
       inputValidator: (validator: (input: unknown) => unknown) => {
         mocks.inputValidator = validator;
         return {
-          handler: (handler: (args: { data: unknown }) => Promise<unknown>) => {
+          handler: (handler: (args: { data: unknown; context?: { userId: string; claims: Record<string, unknown> } }) => Promise<unknown>) => {
             mocks.handler = handler;
             return {};
           },
@@ -135,9 +135,10 @@ async function invoke(authorization: string | null = `Bearer ${accessToken}`) {
   const request = new Request("http://127.0.0.1/api/evidence-analysis-test", { headers });
   mocks.getRequest.mockReturnValue(request);
   return mocks.authMiddleware({
-    next: async () => {
+    next: async (args?: unknown) => {
       const data = mocks.inputValidator?.({ studies: candidates });
-      return mocks.handler?.({ data });
+      const context = (args as { context?: { userId: string; claims: Record<string, unknown> } } | undefined)?.context;
+      return mocks.handler?.({ data, ...(context ? { context } : {}) });
     },
   });
 }
@@ -194,6 +195,22 @@ describe.skipIf(!hasLocalSupabase)("real Supabase JWT to analyzeEvidence integra
     expect(verifiedStudies[0]?.journal).toBe("Journal of Testing");
     expect(verifiedStudies[0]?.abstract).toEqual(sourceOne.abstract);
     expect(verifiedStudies[0]?.sourceReferences).toEqual(sourceOne.sourceReferences);
+  });
+
+  it("refunds an evidence-analysis reservation when AI reports a failure", async () => {
+    mocks.runEvidenceAnalysis.mockResolvedValueOnce({
+      ok: false, status: 500, message: "The AI did not return a verifiable analysis.",
+    });
+
+    await expect(invoke()).resolves.toMatchObject({ ok: false, status: 500 });
+    const { data: rows, error } = await admin.from("ai_usage_reservations")
+      .select("status")
+      .eq("user_id", userId)
+      .eq("feature", "evidence-analysis")
+      .order("created_at", { ascending: false })
+      .limit(1);
+    expect(error).toBeNull();
+    expect((rows as Array<{ status: string }> | null)?.[0]?.status).toBe("refunded");
   });
 
   it("rejects missing credentials before PubMed or AI", async () => {

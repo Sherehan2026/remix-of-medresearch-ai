@@ -25,7 +25,7 @@ describe("Supabase function authentication middleware", () => {
     vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test-key");
     mocks.getRequest.mockReset(); mocks.getClaims.mockReset(); mocks.createClient.mockReset();
     mocks.createClient.mockReturnValue({ auth: { getClaims: mocks.getClaims } });
-    mocks.getClaims.mockResolvedValue({ data: { claims: { sub: "user-123", role: "authenticated" } }, error: null });
+    mocks.getClaims.mockResolvedValue({ data: { claims: { sub: "user-123", role: "authenticated", is_anonymous: false } }, error: null });
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
@@ -81,7 +81,12 @@ describe("Supabase function authentication middleware", () => {
 
   it("rejects verified claims without a subject or with a non-authenticated role", async () => {
     mocks.getRequest.mockReturnValue({ headers: new Headers({ authorization: "Bearer a.b.c" }) });
-    for (const claims of [{ role: "authenticated" }, { sub: "user-123", role: "anon" }]) {
+    for (const claims of [
+      { role: "authenticated", is_anonymous: false },
+      { sub: "user-123", role: "anon", is_anonymous: false },
+      { sub: "anonymous-user", role: "authenticated", is_anonymous: true },
+      { sub: "user-123", role: "authenticated" },
+    ]) {
       mocks.getClaims.mockResolvedValueOnce({ data: { claims }, error: null });
       const next = vi.fn(async (args?: unknown) => args);
       await expect(invoke(next)).rejects.toMatchObject({ statusCode: 401 });
@@ -95,7 +100,7 @@ describe("Supabase function authentication middleware", () => {
     await invoke(next);
     expect(mocks.getClaims).toHaveBeenCalledWith("a.b.c");
     expect(next).toHaveBeenCalledWith({ context: expect.objectContaining({
-      userId: "user-123", claims: { sub: "user-123", role: "authenticated" },
+      userId: "user-123", claims: { sub: "user-123", role: "authenticated", is_anonymous: false },
     }) });
   });
 });

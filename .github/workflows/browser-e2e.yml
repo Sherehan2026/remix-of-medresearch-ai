@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - security/vite-cve-2026-140097-validation
+      - feature/guest-demo-mode-phase-4
     paths:
       - ".github/workflows/browser-e2e.yml"
       - "scripts/e2e-browser.mjs"
@@ -14,10 +15,22 @@ on:
       - "scripts/supabase-auth-integration.ts"
       - "src/**"
       - "supabase/**"
+  pull_request:
+    branches:
+      - security/vite-cve-2026-140097-validation
+    paths:
+      - ".github/workflows/browser-e2e.yml"
+      - "scripts/e2e-browser.mjs"
+      - "scripts/provider-live-smoke-helpers.mjs"
+      - "scripts/provider-live-smoke-helpers.test.mjs"
+      - "scripts/supabase-auth-integration.ts"
+      - "scripts/supabase-anonymous-auth-integration.ts"
+      - "src/**"
+      - "supabase/**"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: browser-e2e-security-branch
@@ -28,10 +41,55 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+
+      - name: Verify event, exact ref, immutable SHA and PR parents
+        shell: bash
+        env:
+          EXPECTED_PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EXPECTED_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          checkout_sha="$(git rev-parse HEAD)"
+          echo "CI_EVENT_TYPE=$GITHUB_EVENT_NAME"
+          echo "CI_GITHUB_REF=$GITHUB_REF"
+          echo "CI_GITHUB_SHA=$GITHUB_SHA"
+          echo "CI_CHECKOUT_SHA=$checkout_sha"
+          if [ "$checkout_sha" != "$GITHUB_SHA" ]; then
+            echo "::error::Refusing to run: checked-out SHA differs from event SHA"
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            test -n "$EXPECTED_PR_NUMBER"
+            test "$GITHUB_REF" = "refs/pull/$EXPECTED_PR_NUMBER/merge"
+            test -n "$EXPECTED_PR_BASE_SHA"
+            test -n "$EXPECTED_PR_HEAD_SHA"
+            parent_line="$(git rev-list --parents -n 1 "$GITHUB_SHA")"
+            read -r merge_sha base_parent head_parent extra_parent <<< "$parent_line"
+            test "$merge_sha" = "$GITHUB_SHA"
+            test "$base_parent" = "$EXPECTED_PR_BASE_SHA"
+            test "$head_parent" = "$EXPECTED_PR_HEAD_SHA"
+            test -z "${extra_parent:-}"
+            echo "CI_PR_NUMBER=$EXPECTED_PR_NUMBER"
+            echo "CI_PR_BASE_SHA=$base_parent"
+            echo "CI_PR_HEAD_SHA=$head_parent"
+            echo "CI_PR_MERGE_SHA=$GITHUB_SHA"
+          elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            case "$GITHUB_REF" in
+              refs/heads/feature/guest-demo-mode-phase-4|refs/heads/security/vite-cve-2026-140097-validation) ;;
+              *) echo "::error::Refusing to run: unexpected push ref $GITHUB_REF"; exit 1 ;;
+            esac
+            remote_sha="$(git ls-remote --exit-code origin "$GITHUB_REF" | awk '{print $1}')"
+            test -n "$remote_sha" && test "$remote_sha" = "$GITHUB_SHA"
+          else
+            echo "::error::Refusing to run: unsupported event $GITHUB_EVENT_NAME"
+            exit 1
+          fi
+          echo "PASS: event, exact ref, checkout SHA and applicable parent/remote SHA guards passed."
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
@@ -65,6 +123,7 @@ jobs:
           {
             printf 'SUPABASE_URL=%s\n' "$API_URL"
             printf 'SUPABASE_ANON_KEY=%s\n' "$ANON_KEY"
+            printf 'SUPABASE_PUBLISHABLE_KEY=%s\n' "$ANON_KEY"
             printf 'SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SERVICE_ROLE_KEY"
             printf 'JWT_SECRET=%s\n' "$JWT_SECRET"
             printf 'VITE_SUPABASE_URL=%s\n' "$API_URL"
@@ -73,15 +132,20 @@ jobs:
 
       - name: Apply migrations to the ephemeral local database
         run: supabase db reset --local
+      - name: Record applied local Supabase migrations
+        run: supabase migration list --local
+
+      - name: Run local Supabase auth and quota integration tests
+        run: bunx vitest run src/test/evidence-auth.integration.test.ts src/test/ai-quota.integration.test.ts
 
       - name: Build production application
         run: bun run build
 
-      - name: Start local application for real browser journey
+      - name: Start production Nitro build for real browser journey
         shell: bash
         run: |
           set -euo pipefail
-          nohup bun run dev -- --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/medresearch-dev.log" 2>&1 &
+          nohup bunx --yes wrangler@4 dev --config .output/server/wrangler.json --ip 127.0.0.1 --port 4173 > "$RUNNER_TEMP/medresearch-preview.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/medresearch-dev.pid"
           for attempt in $(seq 1 60); do
             if curl --silent --fail http://127.0.0.1:4173/ > /dev/null; then
@@ -91,7 +155,7 @@ jobs:
             sleep 2
           done
           echo "::error::Local MedResearch server did not become ready."
-          tail -n 100 "$RUNNER_TEMP/medresearch-dev.log"
+          tail -n 100 "$RUNNER_TEMP/medresearch-preview.log"
           exit 1
 
       - name: Run real Chromium research workflow

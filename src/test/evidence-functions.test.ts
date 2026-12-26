@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  handler: undefined as undefined | ((args: { data: unknown }) => Promise<unknown>),
+  handler: undefined as undefined | ((args: { data: unknown; context?: { userId: string; claims: Record<string, unknown> } }) => Promise<unknown>),
   inputValidator: undefined as undefined | ((input: unknown) => unknown),
   middlewareFunctions: [] as unknown[],
   authMiddleware: undefined as undefined | ((args: { next: (args?: unknown) => Promise<unknown> }) => Promise<unknown>),
@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   runEvidenceAnalysis: vi.fn(),
   getRequest: vi.fn(),
   setResponseHeader: vi.fn(),
+  reserveAiUsage: vi.fn(),
+  settleAiUsage: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-start", () => ({
@@ -22,7 +24,7 @@ vi.mock("@tanstack/react-start", () => ({
         inputValidator: (validator: (input: unknown) => unknown) => {
           mocks.inputValidator = validator;
           return {
-            handler: (handler: (args: { data: unknown }) => Promise<unknown>) => {
+            handler: (handler: (args: { data: unknown; context?: { userId: string; claims: Record<string, unknown> } }) => Promise<unknown>) => {
               mocks.handler = handler;
               return {};
             },
@@ -37,6 +39,10 @@ vi.mock("@tanstack/react-start/server", () => ({
   setResponseHeader: mocks.setResponseHeader,
 }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
+vi.mock("@/lib/ai/quota.server", () => ({
+  reserveAiUsage: mocks.reserveAiUsage,
+  settleAiUsage: mocks.settleAiUsage,
+}));
 vi.mock("@/lib/pubmed", () => ({
   fetchPubMedStudies: mocks.fetchPubMedStudies,
   verifiedStudyAbstractSourceUrl: (study: Study | undefined) =>
@@ -78,9 +84,10 @@ async function invoke(studies: EvidenceStudy[] = [candidateOne, candidateTwo]) {
     throw new Error("Evidence handler, validator, and production auth middleware must be registered.");
   }
   // Execute the actual production middleware before entering the captured evidence handler.
-  return mocks.authMiddleware({ next: async () => {
+  return mocks.authMiddleware({ next: async (args?: unknown) => {
     const data = mocks.inputValidator?.({ studies });
-    return mocks.handler?.({ data });
+    const context = (args as { context?: { userId: string; claims: Record<string, unknown> } } | undefined)?.context;
+    return mocks.handler?.({ data, ...(context ? { context } : {}) });
   } });
 }
 
@@ -90,7 +97,7 @@ describe("Evidence Analysis server verification boundary", () => {
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test-key");
     mocks.createClient.mockReset().mockReturnValue({ auth: { getClaims: mocks.getClaims } });
-    mocks.getClaims.mockReset().mockResolvedValue({ data: { claims: { sub: "test-user", role: "authenticated" } }, error: null });
+    mocks.getClaims.mockReset().mockResolvedValue({ data: { claims: { sub: "test-user", role: "authenticated", is_anonymous: false } }, error: null });
     mocks.getRequest.mockReturnValue({
       headers: new Headers({ Authorization: "Bearer a.b.c" }),
       signal: new AbortController().signal,
@@ -98,6 +105,14 @@ describe("Evidence Analysis server verification boundary", () => {
     mocks.fetchPubMedStudies.mockReset().mockResolvedValue([sourceOne, sourceTwo]);
     mocks.runEvidenceAnalysis.mockReset().mockResolvedValue({ ok: true });
     mocks.setResponseHeader.mockReset();
+    mocks.reserveAiUsage.mockReset().mockResolvedValue({
+      ok: true,
+      reservationId: "test-reservation",
+      used: 1,
+      remaining: 2,
+      resetsAt: "2026-12-25T00:00:00.000Z",
+    });
+    mocks.settleAiUsage.mockReset().mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -109,6 +124,7 @@ describe("Evidence Analysis server verification boundary", () => {
     await invoke();
     expect(mocks.getClaims).toHaveBeenCalledWith("a.b.c");
     expect(mocks.fetchPubMedStudies).toHaveBeenCalledTimes(1);
+    expect(mocks.reserveAiUsage).toHaveBeenCalledWith("test-user", "evidence-analysis");
   });
 
   it("rejects an unauthenticated request before PubMed or AI is contacted", async () => {
@@ -180,5 +196,6 @@ describe("Evidence Analysis server verification boundary", () => {
     expect(passedStudies[0]?.journal).toBe("Journal of Testing");
     expect(passedStudies[0]?.abstract).toEqual(sourceOne.abstract);
     expect(passedStudies[0]?.sourceReferences).toEqual(sourceOne.sourceReferences);
+    expect(mocks.settleAiUsage).toHaveBeenCalledWith("test-reservation", "consume");
   });
 });

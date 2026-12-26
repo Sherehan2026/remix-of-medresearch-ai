@@ -4,10 +4,10 @@ import { Plus, X, Save, FolderOpen, Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { PicoRefinement } from "@/components/PicoRefinement";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuthLifecycle } from "@/lib/auth-lifecycle";
 
 export const Route = createFileRoute("/planner")({ component: Planner });
 
-const KEY = "medresearch.plan.v1";
 function validPlan(value: unknown): value is Plan {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
@@ -30,15 +30,13 @@ const MARKER = "MEDRESEARCH_PICO_V1:";
 export function Planner() {
   const [plan, setPlan] = useState<Plan>(empty);
   const [loaded, setLoaded] = useState(false);
-  const [authResolved, setAuthResolved] = useState(false);
-  const [activeStorageKey, setActiveStorageKey] = useState<string | null>(null);
-  const [localDraftReady, setLocalDraftReady] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const auth = useAuthLifecycle();
   const projectLoadVersion = useRef(0);
   const activeUserId = useRef<string | null>(null);
 
@@ -47,108 +45,77 @@ export function Planner() {
     const { data, error } = await supabase.from("research_projects").select("id,title,description,query,created_at").eq("user_id", uid).order("created_at", { ascending: false });
     if (error) throw error;
     if (version !== projectLoadVersion.current || activeUserId.current !== uid) return;
-    const { data: auth, error: authError } = await supabase.auth.getUser();
-    if (authError) throw authError;
-    if (version !== projectLoadVersion.current || activeUserId.current !== uid || auth.user?.id !== uid) return;
+    if (version !== projectLoadVersion.current || activeUserId.current !== uid) return;
     setProjects(data ?? []);
   }
 
   useEffect(() => {
     let alive = true;
-    let authEventVersion = 0;
-    const activateAccount = (uid: string | null) => {
-      const changed = activeUserId.current !== uid;
-      activeUserId.current = uid;
-      const version = ++projectLoadVersion.current;
-      setLoaded(false);
-      setAuthResolved(true);
-      setUserId(uid);
-      if (changed) {
-        setPlan(empty);
-        setActiveStorageKey(null);
-        setProjects([]);
-        setSelectedId(null);
-        setNotice("");
-        setError("");
-        setBusy(false);
-      }
-      if (!uid) {
-        setProjects([]);
-        setSelectedId(null);
-        setLoaded(true);
-        return;
-      }
-      // Defer network work until after Supabase's synchronous auth callback returns.
-      void Promise.resolve().then(() => {
-        if (!alive || version !== projectLoadVersion.current || activeUserId.current !== uid) return;
-        return refreshProjects(uid, version);
-      }).then(() => {
-        if (alive && version === projectLoadVersion.current && activeUserId.current === uid) setLoaded(true);
-      }).catch((cause) => {
-        if (alive && version === projectLoadVersion.current && activeUserId.current === uid) {
-          setError(cause instanceof Error ? cause.message : "Could not load your research projects.");
-          setLoaded(true);
-        }
-      });
-    };
-    const initialAuthEventVersion = authEventVersion;
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      authEventVersion += 1;
-      if (alive) activateAccount(session?.user.id ?? null);
-    });
-    void supabase.auth.getUser().then(({ data, error }) => {
-      if (error) throw error;
-      if (alive && authEventVersion === initialAuthEventVersion) activateAccount(data.user?.id ?? null);
-    }).catch((cause) => {
-      if (alive && authEventVersion === initialAuthEventVersion) {
-        activeUserId.current = null;
+    const uid = auth.status === "authenticated" ? auth.userId : null;
+    const changed = activeUserId.current !== uid;
+    activeUserId.current = uid;
+    const version = ++projectLoadVersion.current;
+
+    setLoaded(false);
+    setUserId(uid);
+    if (changed) {
+      setPlan(empty);
+      setProjects([]);
+      setSelectedId(null);
+      setNotice("");
+      setError("");
+      setBusy(false);
+    }
+
+    if (auth.status === "loading") {
+      return () => {
+        alive = false;
         projectLoadVersion.current += 1;
-        setUserId(null);
-        setAuthResolved(false);
-        setProjects([]);
-        setSelectedId(null);
-        setPlan(empty);
-        setActiveStorageKey(null);
-        setError(cause instanceof Error ? cause.message : "Could not load your account.");
+      };
+    }
+
+    if (auth.status === "error") {
+      setProjects([]);
+      setSelectedId(null);
+      setPlan(empty);
+      setError(auth.error ?? "Could not verify your account. Sign in again before accessing private projects.");
+      setLoaded(true);
+      return () => {
+        alive = false;
+        projectLoadVersion.current += 1;
+      };
+    }
+
+    if (!uid) {
+      setProjects([]);
+      setSelectedId(null);
+      setLoaded(true);
+      return () => {
+        alive = false;
+        projectLoadVersion.current += 1;
+      };
+    }
+
+    void Promise.resolve().then(() => {
+      if (!alive || version !== projectLoadVersion.current || activeUserId.current !== uid) return;
+      return refreshProjects(uid, version);
+    }).then(() => {
+      if (alive && version === projectLoadVersion.current && activeUserId.current === uid) setLoaded(true);
+    }).catch((cause) => {
+      if (alive && version === projectLoadVersion.current && activeUserId.current === uid) {
+        setError(cause instanceof Error ? cause.message : "Could not load your research projects.");
         setLoaded(true);
       }
     });
+
     return () => {
       alive = false;
       projectLoadVersion.current += 1;
-      activeUserId.current = null;
-      listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [auth.userId, auth.status, auth.identityVersion, auth.error]);
 
-  useEffect(() => {
-    if (!authResolved) return;
-    const scopedKey = `${KEY}.${userId ?? "anonymous"}`;
-    setActiveStorageKey(null);
-    setLocalDraftReady(false);
-    try {
-      const draft = localStorage.getItem(scopedKey);
-      if (draft) {
-        const parsed: unknown = JSON.parse(draft);
-        if (!validPlan(parsed)) throw new Error("Invalid saved PICO draft");
-        setPlan(parsed);
-      } else setPlan(empty);
-      setActiveStorageKey(scopedKey);
-      setLocalDraftReady(true);
-    } catch {
-      // A failed read must never authorize writing the empty fallback over the
-      // existing draft. Keep persistence disabled until a later successful read.
-      setError("The local research draft could not be read or has an invalid format. It was preserved and not overwritten; your cloud projects are unchanged.");
-      setPlan(empty);
-    }
-  }, [userId, authResolved]);
-
-  useEffect(() => {
-    const expectedStorageKey = `${KEY}.${userId ?? "anonymous"}`;
-    if (!authResolved || !localDraftReady || !activeStorageKey || activeStorageKey !== expectedStorageKey) return;
-    try { localStorage.setItem(activeStorageKey, JSON.stringify(plan)); }
-    catch { setError("Could not save this local draft. Your cloud projects are unchanged."); }
-  }, [plan, activeStorageKey, authResolved, localDraftReady, userId]);
+  // Guest and signed-in drafts stay in React memory until explicitly saved to the account.
+  // No research topic or PICO content is persisted in localStorage/sessionStorage.
 
   const question = plan.p && plan.i && plan.o
     ? `In ${plan.p}, does ${plan.i}${plan.c ? ` compared with ${plan.c}` : ""} affect ${plan.o}?` : "";
@@ -194,7 +161,8 @@ export function Planner() {
 
   return (
     <div>
-      <PageHeader title="Research Planner" sub="Frame your research question with PICO and save project outlines securely to your account." />
+      <PageHeader title="Research Planner" sub="Frame a research question with PICO. Guest drafts remain temporary in this tab; saving projects requires an account." />
+      {!userId && <p className="mb-4 rounded-md border p-3 text-sm text-muted-foreground">Guest mode: this outline is held in memory only. It is cleared when you leave or reload this page. Do not enter patient-identifying or confidential information.</p>}
       <div className="mb-6 rounded-lg border p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="font-semibold">Your research projects</h2><p className="text-sm text-muted-foreground">{userId ? "Projects are private to your signed-in account." : "Sign in to save and retrieve projects across devices."}</p></div>
@@ -236,7 +204,7 @@ export function Planner() {
           {searchTerm && <Link to="/search" search={{ q: searchTerm, page: 1 }} className="mt-5 inline-block rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Search research databases</Link>}
         </section>
       </div>
-      {loaded && <PicoRefinement question={question} onUseObjectives={(objectives) => setPlan({ ...plan, objectives })} />}
+      {loaded && userId && <PicoRefinement question={question} onUseObjectives={(objectives) => setPlan({ ...plan, objectives })} />}
     </div>
   );
 }

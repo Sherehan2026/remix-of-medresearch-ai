@@ -7,26 +7,66 @@ on:
     branches:
       - audit/evidence-interpretation-guard
       - security/vite-cve-2026-140097-validation
+      - feature/guest-demo-mode-phase-4
     paths:
       - ".github/workflows/supabase-rls.yml"
       - "scripts/supabase-rls-isolation.mjs"
       - "scripts/supabase-auth-integration.ts"
+      - "scripts/supabase-anonymous-auth-integration.ts"
       - "src/test/evidence-auth.integration.test.ts"
+      - "src/test/ai-quota.integration.test.ts"
+      - "src/lib/ai/quota.server.ts"
+      - "src/lib/evidence.functions.ts"
+      - "src/lib/pico.functions.ts"
+      - "src/lib/auth-lifecycle.ts"
+      - "src/routes/auth.tsx"
+      - "src/routes/compare.tsx"
+      - "src/routes/planner.tsx"
+      - "src/test/auth-session.test.tsx"
+      - "src/test/compare-state.test.tsx"
+      - "src/test/planner-auth.test.tsx"
+      - "src/test/guest-comparison.test.ts"
       - "scripts/provider-live-smoke-helpers.mjs"
       - "scripts/provider-live-smoke-helpers.test.mjs"
       - "src/integrations/supabase/auth-middleware.custom.ts"
+      - "src/test/supabase-auth-middleware.test.ts"
+      - "src/lib/auth-lifecycle.ts"
+      - "src/routes/auth.tsx"
+      - "src/routes/compare.tsx"
+      - "src/routes/planner.tsx"
+      - "src/test/auth-session.test.tsx"
+      - "src/test/compare-state.test.tsx"
+      - "src/test/planner-auth.test.tsx"
+      - "src/test/guest-comparison.test.ts"
       - "supabase/config.toml"
       - "supabase/migrations/**"
       - "package.json"
       - "bun.lock"
   pull_request:
     branches:
-      - integration/verified-search-fallback-with-identity-guards
+      - security/vite-cve-2026-140097-validation
     paths:
       - ".github/workflows/supabase-rls.yml"
       - "scripts/supabase-rls-isolation.mjs"
       - "scripts/supabase-auth-integration.ts"
+      - "scripts/supabase-anonymous-auth-integration.ts"
+      - "scripts/provider-live-smoke-helpers.mjs"
+      - "scripts/provider-live-smoke-helpers.test.mjs"
+      - "src/test/evidence-auth.integration.test.ts"
+      - "src/test/ai-quota.integration.test.ts"
+      - "src/lib/ai/quota.server.ts"
+      - "src/lib/evidence.functions.ts"
+      - "src/lib/pico.functions.ts"
+      - "src/lib/auth-lifecycle.ts"
+      - "src/routes/auth.tsx"
+      - "src/routes/compare.tsx"
+      - "src/routes/planner.tsx"
+      - "src/test/auth-session.test.tsx"
+      - "src/test/compare-state.test.tsx"
+      - "src/test/planner-auth.test.tsx"
+      - "src/test/guest-comparison.test.ts"
       - "src/integrations/supabase/auth-middleware.custom.ts"
+      - "src/test/supabase-auth-middleware.test.ts"
       - "supabase/config.toml"
       - "supabase/migrations/**"
       - "package.json"
@@ -41,7 +81,55 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Verify event, exact ref, immutable SHA and PR parents
+        shell: bash
+        env:
+          EXPECTED_PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EXPECTED_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          checkout_sha="$(git rev-parse HEAD)"
+          echo "CI_EVENT_TYPE=$GITHUB_EVENT_NAME"
+          echo "CI_GITHUB_REF=$GITHUB_REF"
+          echo "CI_GITHUB_SHA=$GITHUB_SHA"
+          echo "CI_CHECKOUT_SHA=$checkout_sha"
+          test "$checkout_sha" = "$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            test -n "$EXPECTED_PR_NUMBER"
+            test "$GITHUB_REF" = "refs/pull/$EXPECTED_PR_NUMBER/merge"
+            test -n "$EXPECTED_PR_BASE_SHA"
+            test -n "$EXPECTED_PR_HEAD_SHA"
+            parent_line="$(git rev-list --parents -n 1 "$GITHUB_SHA")"
+            read -r merge_sha base_parent head_parent extra_parent <<< "$parent_line"
+            test "$merge_sha" = "$GITHUB_SHA"
+            test "$base_parent" = "$EXPECTED_PR_BASE_SHA"
+            test "$head_parent" = "$EXPECTED_PR_HEAD_SHA"
+            test -z "${extra_parent:-}"
+            echo "CI_PR_NUMBER=$EXPECTED_PR_NUMBER"
+            echo "CI_PR_BASE_SHA=$base_parent"
+            echo "CI_PR_HEAD_SHA=$head_parent"
+            echo "CI_PR_MERGE_SHA=$GITHUB_SHA"
+          elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            case "$GITHUB_REF" in
+              refs/heads/audit/evidence-interpretation-guard|refs/heads/security/vite-cve-2026-140097-validation|refs/heads/feature/guest-demo-mode-phase-4) ;;
+              *) echo "::error::Refusing to run: unexpected push ref $GITHUB_REF"; exit 1 ;;
+            esac
+            remote_sha="$(git ls-remote --exit-code origin "$GITHUB_REF" | awk '{print $1}')"
+            test -n "$remote_sha" && test "$remote_sha" = "$GITHUB_SHA"
+          else
+            echo "::error::Refusing to run: unsupported event $GITHUB_EVENT_NAME"
+            exit 1
+          fi
+          echo "PASS: event, exact ref, checkout SHA and applicable parent/remote SHA guards passed."
+      - name: Set up Node.js for Supabase CLI
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
       - name: Install locked dependencies
@@ -64,11 +152,14 @@ jobs:
           set -a
           source "$RUNNER_TEMP/supabase.env"
           set +a
+          # Mask the ephemeral local JWT signing secret before exposing it to later steps.
+          echo "::add-mask::$JWT_SECRET"
           {
             printf 'API_URL=%s\n' "$API_URL"
             printf 'ANON_KEY=%s\n' "$ANON_KEY"
             printf 'SERVICE_ROLE_KEY=%s\n' "$SERVICE_ROLE_KEY"
             printf 'JWT_SECRET=%s\n' "$JWT_SECRET"
+            printf 'DB_URL=%s\n' "$DB_URL"
           } >> "$GITHUB_ENV"
       - name: Verify two-user RLS isolation using real Auth JWTs
         run: |
@@ -76,6 +167,14 @@ jobs:
           SUPABASE_ANON_KEY="$ANON_KEY" \
           SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
           node scripts/supabase-rls-isolation.mjs
+      - name: Verify real anonymous Auth JWTs and PostgreSQL identities
+        run: |
+          SUPABASE_URL="$API_URL" \
+          SUPABASE_ANON_KEY="$ANON_KEY" \
+          SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+          JWT_SECRET="$JWT_SECRET" \
+          SUPABASE_DB_URL="$DB_URL" \
+          bun run scripts/supabase-anonymous-auth-integration.ts
       - name: Verify production authentication middleware with a real local JWT
         run: |
           SUPABASE_URL="$API_URL" \
@@ -84,11 +183,27 @@ jobs:
           bun run scripts/supabase-auth-integration.ts
       - name: Verify real Supabase JWT to analyzeEvidence with isolated provider mocks
         run: |
-          SUPABASE_URL="$API_URL" \
-          SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
-          SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
-          JWT_SECRET="$JWT_SECRET" \
-          bunx vitest run src/test/evidence-auth.integration.test.ts
+          export SUPABASE_URL="$API_URL"
+          export SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export JWT_SECRET="$JWT_SECRET"
+          set -o pipefail
+          bunx vitest run src/test/evidence-auth.integration.test.ts 2>&1 | tee "$RUNNER_TEMP/evidence-auth-vitest.log"
+      - name: Verify atomic daily AI quota reservations and concurrency isolation
+        run: |
+          export SUPABASE_URL="$API_URL"
+          export SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          set -o pipefail
+          bunx vitest run src/test/ai-quota.integration.test.ts 2>&1 | tee "$RUNNER_TEMP/ai-quota-vitest.log"
+      - name: Verify no mandatory local Supabase integration tests were skipped
+        shell: bash
+        run: |
+          if grep -qE 'Tests[[:space:]]+.*skipped|Test Files[[:space:]]+.*skipped' "$RUNNER_TEMP/evidence-auth-vitest.log" "$RUNNER_TEMP/ai-quota-vitest.log"; then
+            echo "::error::Local Supabase integration tests must not be skipped."
+            cat "$RUNNER_TEMP/evidence-auth-vitest.log" "$RUNNER_TEMP/ai-quota-vitest.log"
+            exit 1
+          fi
       - name: Stop isolated local Supabase stack
         if: always()
         run: supabase stop --no-backup
