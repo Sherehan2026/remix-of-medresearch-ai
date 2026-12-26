@@ -17,6 +17,7 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
   let anon: SupabaseClient<Database>;
   let authenticated: SupabaseClient<Database>;
   let userId = "";
+  const cleanupUserIds: string[] = [];
 
   beforeAll(async () => {
     admin = createClient<Database>(supabaseUrl, serviceRoleKey, {
@@ -39,6 +40,7 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
       throw new Error(`Could not create isolated quota test user: ${created.error?.message ?? "missing user"}`);
     }
     userId = created.data.user.id;
+    cleanupUserIds.push(userId);
 
     const signedIn = await authenticated.auth.signInWithPassword({
       email: created.data.user.email!,
@@ -49,9 +51,22 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
     }
   }, 30_000);
 
+  async function createIsolatedQuotaUser(): Promise<string> {
+    const created = await admin.auth.admin.createUser({
+      email: `quota-isolated-${randomUUID()}@example.test`,
+      password: `Quota-Isolated-${randomUUID()}-aA1!`,
+      email_confirm: true,
+    });
+    if (created.error || !created.data.user) {
+      throw new Error(`Could not create isolated quota test user: ${created.error?.message ?? "missing user"}`);
+    }
+    cleanupUserIds.push(created.data.user.id);
+    return created.data.user.id;
+  }
+
   afterAll(async () => {
-    if (userId) {
-      const removed = await admin.auth.admin.deleteUser(userId);
+    for (const id of cleanupUserIds) {
+      const removed = await admin.auth.admin.deleteUser(id);
       if (removed.error) throw new Error(`Could not remove quota test user: ${removed.error.message}`);
     }
   });
@@ -94,7 +109,7 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
     expect(conflictingSettlement).toMatchObject({ data: false, error: null });
 
     const replacement = await admin.rpc("reserve_ai_usage", {
-      p_user_id: userId,
+      p_user_id: isolatedUserId,
       p_feature: "pico",
     });
     expect(replacement.error).toBeNull();
@@ -126,8 +141,9 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
   });
 
   it("rejects consume and refund after a reservation has expired", async () => {
+    const isolatedUserId = await createIsolatedQuotaUser();
     const reserved = await admin.rpc("reserve_ai_usage", {
-      p_user_id: userId,
+      p_user_id: isolatedUserId,
       p_feature: "pico",
     });
     expect(reserved.error).toBeNull();
@@ -167,8 +183,9 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
   });
 
   it("allows exactly one outcome when consume races refund", async () => {
+    const isolatedUserId = await createIsolatedQuotaUser();
     const reserved = await admin.rpc("reserve_ai_usage", {
-      p_user_id: userId,
+      p_user_id: isolatedUserId,
       p_feature: "evidence-analysis",
     });
     expect(reserved.error).toBeNull();
