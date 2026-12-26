@@ -74,8 +74,8 @@ begin
      and feature = p_feature
      and quota_date = v_today
      and (
-       status in ('consumed', 'expired')
-       or (status = 'reserved' and expires_at > pg_catalog.now())
+       status = 'consumed'
+       or (status = 'reserved' and expires_at > pg_catalog.clock_timestamp())
      );
 
   if v_used >= v_limit then
