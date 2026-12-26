@@ -4,7 +4,7 @@ on:
   push:
     branches: [ "main", "integration/verified-search-fallback-with-identity-guards", "feature/guest-demo-mode-phase-4" ]
   pull_request:
-    branches: [ "main", "integration/verified-search-fallback-with-identity-guards" ]
+    branches: [ "main", "integration/verified-search-fallback-with-identity-guards", "security/vite-cve-2026-140097-validation" ]
 
 permissions:
   contents: read
