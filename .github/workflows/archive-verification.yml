@@ -1,6 +1,10 @@
 name: Read-Only Archive Verification
 
 on:
+  pull_request:
+    branches:
+      - security/vite-cve-2026-140097-validation
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       expected_sha:
@@ -12,13 +16,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: archive-verification-${{ github.ref }}
+  group: archive-verification-pr32
   cancel-in-progress: false
 
 jobs:
   verify-archives:
+    if: github.event_name != 'pull_request' || github.event.pull_request.number == 32
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Prepare report directory
         shell: bash
@@ -31,31 +36,82 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify branch, commit and immutable base
+      - name: Verify exact branch, event SHA and ordered PR merge parents
         shell: bash
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
-          REQUIRED_SHA: 0b9cdb28649a9fbb70e792b7d94f2a5ca46f02f9
+          REQUIRED_BASE_SHA: 0b9cdb28649a9fbb70e792b7d94f2a5ca46f02f9
           REQUIRED_BRANCH: feature/guest-demo-mode-phase-4
           EVENT_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          test "$EXPECTED_SHA" = "$REQUIRED_SHA"
-          test "$GITHUB_REF" = "refs/heads/$REQUIRED_BRANCH"
-          ACTUAL_HEAD="$(git ls-remote --exit-code origin "refs/heads/$REQUIRED_BRANCH" | awk 'NR==1 {print $1}')"
-          test "$ACTUAL_HEAD" = "$EVENT_SHA"
-          test "$(git rev-parse HEAD)" = "$EVENT_SHA"
-          git cat-file -e "$REQUIRED_SHA^{commit}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            test "$PR_NUMBER" = "32"
+            test "$PR_HEAD_REF" = "$REQUIRED_BRANCH"
+            test "$PR_BASE_REF" = "security/vite-cve-2026-140097-validation"
+            test "$PR_BASE_SHA" = "$REQUIRED_BASE_SHA"
+            EXPECTED_HEAD_SHA="$PR_HEAD_SHA"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            test "$EXPECTED_SHA" = "$REQUIRED_BASE_SHA"
+            test "$GITHUB_REF" = "refs/heads/$REQUIRED_BRANCH"
+            EXPECTED_HEAD_SHA="$EVENT_SHA"
+          else
+            echo "::error::Unsupported event: $EVENT_NAME"
+            exit 1
+          fi
+
+          REMOTE_HEAD="$(git ls-remote --exit-code origin "refs/heads/$REQUIRED_BRANCH" | awk 'NR==1 {print $1}')"
+          test -n "$REMOTE_HEAD"
+          test "$REMOTE_HEAD" = "$EXPECTED_HEAD_SHA"
+          git cat-file -e "$REQUIRED_BASE_SHA^{commit}"
+
           git fetch --no-tags origin refs/pull/32/merge
           MERGE_LINE="$(git rev-list --parents -n 1 FETCH_HEAD)"
           read -r MERGE_SHA BASE_PARENT HEAD_PARENT EXTRA_PARENT <<< "$MERGE_LINE"
           test -n "$MERGE_SHA"
-          test "$BASE_PARENT" = "$REQUIRED_SHA"
-          test "$HEAD_PARENT" = "$EVENT_SHA"
+          test "$BASE_PARENT" = "$REQUIRED_BASE_SHA"
+          test "$HEAD_PARENT" = "$EXPECTED_HEAD_SHA"
           test -z "${EXTRA_PARENT:-}"
-          git show "$REQUIRED_SHA:bun.lock" > "$RUNNER_TEMP/bun.lock"
 
-      - name: Verify locked package archives without installation
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            test "$MERGE_SHA" = "$EVENT_SHA"
+          fi
+          git checkout --detach "$MERGE_SHA"
+          test "$(git rev-parse HEAD)" = "$MERGE_SHA"
+          git show "$MERGE_SHA:bun.lock" > "$RUNNER_TEMP/bun.lock"
+          echo "ARCHIVE_MERGE_SHA=$MERGE_SHA" >> "$GITHUB_ENV"
+          echo "PASS: PR #32 merge SHA and ordered base/head parents verified."
+
+      - name: Set up pinned Bun runtime
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+
+      - name: Record Bun version and run production-only advisory audit
+        id: production_audit
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun --version | tee verification-output/bun-version.txt
+          date -u +%Y-%m-%dT%H:%M:%SZ > verification-output/bun-audit-checked-at.txt
+          set +e
+          bun audit --prod --json > verification-output/bun-audit-production.json 2> verification-output/bun-audit-production.stderr
+          audit_status=$?
+          set -e
+          printf '%s\n' "$audit_status" > verification-output/bun-audit-exit-code.txt
+          if [ "$audit_status" -ne 0 ]; then
+            echo "::error::Production-only Bun audit did not return a clean result (exit $audit_status)."
+          fi
+          exit "$audit_status"
+
+      - name: Verify locked package archives and independent SHA-512 digests
+        id: archive_check
+        continue-on-error: true
         shell: bash
         env:
           LOCK_FILE: ${{ runner.temp }}/bun.lock
@@ -63,16 +119,29 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           BRANCH: feature/guest-demo-mode-phase-4
           BASE_SHA: 0b9cdb28649a9fbb70e792b7d94f2a5ca46f02f9
-          WORKFLOW_SHA: ${{ github.sha }}
+          WORKFLOW_SHA: ${{ env.ARCHIVE_MERGE_SHA }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: node .github/scripts/verify-locked-archives.mjs
 
-      - name: Upload verification reports
+      - name: Upload audit and archive verification evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: archive-verification-${{ github.sha }}-${{ github.run_id }}
+          name: archive-security-evidence-${{ env.ARCHIVE_MERGE_SHA }}-${{ github.run_id }}
           path: verification-output/
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Enforce complete audit and archive verification
+        if: always()
+        shell: bash
+        env:
+          AUDIT_OUTCOME: ${{ steps.production_audit.outcome }}
+          ARCHIVE_OUTCOME: ${{ steps.archive_check.outcome }}
+        run: |
+          set -euo pipefail
+          test "$AUDIT_OUTCOME" = "success"
+          test "$ARCHIVE_OUTCOME" = "success"
+          test "$(cat verification-output/bun-audit-exit-code.txt)" = "0"
+          echo "PASS: production audit and all required archive checks succeeded."

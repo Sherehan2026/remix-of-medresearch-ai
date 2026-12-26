@@ -85,6 +85,8 @@ jobs:
       - run: bun run build
       - name: Scan production browser assets for server-only secrets
         run: node scripts/check-client-bundle.mjs
+      - name: Scan production Nitro SSR output for embedded credentials
+        run: node scripts/check-server-bundle.mjs
       - run: bunx tsc --noEmit
       - run: bun run test
       - run: bun run lint

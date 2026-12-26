@@ -35,8 +35,14 @@ const report = {
 };
 
 function lockTuple(text, target) {
+  // Bun lockfiles repeat dependency keys in workspace manifests and package
+  // records. Resolve targets only inside the top-level packages section.
+  const marker = '"packages": {';
+  const sectionStart = text.indexOf(marker);
+  if (sectionStart < 0) throw Error("LOCK_PACKAGES_SECTION_MISSING");
+  const packageSection = text.slice(sectionStart + marker.length);
   const prefix = '"' + target.key + '":';
-  const matches = text.split(/\r?\n/).filter(line => line.trimStart().startsWith(prefix));
+  const matches = packageSection.split(/\r?\n/).filter(line => line.trimStart().startsWith(prefix));
   if (matches.length !== 1) throw Error("LOCK_ENTRY_COUNT_" + matches.length);
   const tuple = JSON.parse(matches[0].trim().slice(prefix.length).trim().replace(/,$/, ""));
   if (!Array.isArray(tuple) || tuple.length < 4) throw Error("LOCK_TUPLE_INVALID");
