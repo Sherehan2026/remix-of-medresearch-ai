@@ -210,7 +210,7 @@ describe.skipIf(!hasLocalSupabase)("real Supabase JWT to analyzeEvidence integra
       .order("created_at", { ascending: false })
       .limit(1);
     expect(error).toBeNull();
-    expect(rows?.[0]?.status).toBe("refunded");
+    expect((rows as Array<{ status: string }> | null)?.[0]?.status).toBe("refunded");
   });
 
   it("rejects missing credentials before PubMed or AI", async () => {
