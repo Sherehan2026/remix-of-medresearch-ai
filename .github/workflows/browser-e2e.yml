@@ -74,6 +74,8 @@ jobs:
 
       - name: Apply migrations to the ephemeral local database
         run: supabase db reset --local
+      - name: Record applied local Supabase migrations
+        run: supabase migration list --local
 
       - name: Build production application
         run: bun run build
