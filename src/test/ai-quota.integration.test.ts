@@ -192,6 +192,18 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
     const reservationId = reserved.data?.[0]?.reservation_id;
     if (!reservationId) throw new Error("Expected a reservation ID for competing settlement.");
 
+    const nullOutcome = await admin.rpc("settle_ai_usage", {
+      p_reservation_id: reservationId,
+      p_outcome: null,
+    });
+    expect(nullOutcome.error).not.toBeNull();
+
+    const unchanged = await admin.from("ai_usage_reservations")
+      .select("status")
+      .eq("id", reservationId)
+      .single();
+    expect(unchanged).toMatchObject({ data: { status: "reserved" }, error: null });
+
     const outcomes = await Promise.all([
       admin.rpc("settle_ai_usage", { p_reservation_id: reservationId, p_outcome: "consume" }),
       admin.rpc("settle_ai_usage", { p_reservation_id: reservationId, p_outcome: "refund" }),
