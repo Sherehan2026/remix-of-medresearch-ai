@@ -66,6 +66,7 @@ jobs:
           {
             printf 'SUPABASE_URL=%s\n' "$API_URL"
             printf 'SUPABASE_ANON_KEY=%s\n' "$ANON_KEY"
+            printf 'SUPABASE_PUBLISHABLE_KEY=%s\n' "$ANON_KEY"
             printf 'SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SERVICE_ROLE_KEY"
             printf 'JWT_SECRET=%s\n' "$JWT_SECRET"
             printf 'VITE_SUPABASE_URL=%s\n' "$API_URL"
@@ -76,6 +77,9 @@ jobs:
         run: supabase db reset --local
       - name: Record applied local Supabase migrations
         run: supabase migration list --local
+
+      - name: Run local Supabase auth and quota integration tests
+        run: bunx vitest run src/test/evidence-auth.integration.test.ts src/test/ai-quota.integration.test.ts
 
       - name: Build production application
         run: bun run build
