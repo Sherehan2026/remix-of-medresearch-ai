@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 
 const MAX_ARCHIVE = 100 * 1024 * 1024;
 const MAX_METADATA = 2 * 1024 * 1024;
-const ALLOWED_HOSTS = new Set(["registry.npmjs.org", "europe-west1-npm.pkg.dev"]);
+const ALLOWED_HOSTS = new Set(["registry.npmjs.org", "europe-west1-npm.pkg.dev", "storage.googleapis.com"]);
 const targets = [
   // Vite 8's bundled Rolldown and the independently resolved Nitro Rolldown.
   { name: "vite", version: "8.3.7", key: "vite" },
@@ -58,6 +58,9 @@ function safeUrl(raw) {
   const u = new URL(raw);
   if (u.protocol !== "https:" || !ALLOWED_HOSTS.has(u.hostname) || u.username || u.password) throw Error("URL_NOT_ALLOWLISTED");
   if (u.hostname === "europe-west1-npm.pkg.dev" && !u.pathname.startsWith("/lovable-core-prod/sandbox-npm-cache/")) throw Error("ARTIFACT_REGISTRY_PATH_NOT_ALLOWLISTED");
+  // Artifact Registry may redirect an approved tarball to Google's signed
+  // artifact-download object. Permit only this host and its download prefix.
+  if (u.hostname === "storage.googleapis.com" && !u.pathname.startsWith("/artifacts-downloads/")) throw Error("ARTIFACT_STORAGE_PATH_NOT_ALLOWLISTED");
   return u;
 }
 
