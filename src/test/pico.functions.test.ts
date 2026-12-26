@@ -119,6 +119,24 @@ describe("PICO refinement authentication boundary", () => {
     expect(mocks.runPicoRefinement).not.toHaveBeenCalled();
   });
 
+  it("refunds the reservation when the PICO AI service returns a failure", async () => {
+    mocks.runPicoRefinement.mockResolvedValueOnce({
+      ok: false, status: 500, message: "The AI service could not complete this request.",
+    });
+
+    await expect(invoke()).resolves.toMatchObject({ ok: false, status: 500 });
+    expect(mocks.settleAiUsage).toHaveBeenCalledTimes(1);
+    expect(mocks.settleAiUsage).toHaveBeenCalledWith("test-reservation", "refund");
+  });
+
+  it("refunds the reservation when the PICO AI service throws", async () => {
+    mocks.runPicoRefinement.mockRejectedValueOnce(new Error("provider transport failed"));
+
+    await expect(invoke()).rejects.toThrow("provider transport failed");
+    expect(mocks.settleAiUsage).toHaveBeenCalledTimes(1);
+    expect(mocks.settleAiUsage).toHaveBeenCalledWith("test-reservation", "refund");
+  });
+
   it("allows a verified authenticated user to reach PICO quota and AI services", async () => {
     await expect(invoke()).resolves.toMatchObject({ ok: true, runId: "test-run-id" });
     expect(mocks.getClaims).toHaveBeenCalledWith("a.b.c");
