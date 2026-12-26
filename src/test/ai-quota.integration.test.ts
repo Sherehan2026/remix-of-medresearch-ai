@@ -194,7 +194,7 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
 
     const nullOutcome = await admin.rpc("settle_ai_usage", {
       p_reservation_id: reservationId,
-      p_outcome: null,
+      p_outcome: null as unknown as string,
     });
     expect(nullOutcome.error).not.toBeNull();
 
