@@ -1,13 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSaved } from "@/lib/library";
+import { supabase } from "@/integrations/supabase/client";
 import { studyIdentifierLabel } from "@/lib/pubmed";
 import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { EvidenceAnalysis } from "@/components/EvidenceAnalysis";
 import { StudyComparison } from "@/components/StudyComparison";
 import { MetaAnalysisWorkbench } from "@/components/MetaAnalysisWorkbench";
-import { toggleComparisonSelection, type EvidenceAnalysis as Analysis } from "@/lib/evidence";
+import { retainAvailableComparisonSelections, toggleComparisonSelection, type EvidenceAnalysis as Analysis } from "@/lib/evidence";
 
 export const Route = createFileRoute("/compare")({
   head: () => ({
@@ -28,7 +29,27 @@ function Compare() {
   const [sel, setSel] = useState<string[]>([]);
   const [step, setStep] = useState<"characteristics" | "data" | "eligibility" | "results">("characteristics");
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
-  const chosen = saved.filter((s) => sel.includes(s.pmid));
+
+  // Clear account-scoped UI state at the auth event itself. Waiting only for the
+  // saved-library update could retain selections if two accounts share a PMID.
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
+        setSel([]);
+        setAnalysis(null);
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  // Also remove selections for studies deleted from the current saved library.
+  useEffect(() => {
+    const savedIds = saved.map((study) => study.pmid);
+    setSel((current) => retainAvailableComparisonSelections(current, savedIds));
+    setAnalysis(null);
+  }, [saved]);
+
+  const chosen = saved.filter((s) => sel.includes(s.pmid) && s.identityStatus !== "unresolved");
   const toggle = (id: string) => { setSel((c) => toggleComparisonSelection(c, id)); setAnalysis(null); };
   return (
     <div>
@@ -43,8 +64,8 @@ function Compare() {
           <div className="mt-3 space-y-2">
             {saved.map((s) => (
               <label key={s.pmid} className="flex cursor-pointer gap-3 rounded-md border p-3 text-sm has-[:checked]:border-accent">
-                <input type="checkbox" checked={sel.includes(s.pmid)} disabled={!sel.includes(s.pmid) && chosen.length >= 4} onChange={() => toggle(s.pmid)} className="mt-1 shrink-0 accent-accent" />
-                <span className="min-w-0 break-words"><span className="font-medium">{s.title}</span> <span className="text-muted-foreground">({s.year || "Year unavailable"}) · {studyIdentifierLabel(s)}</span></span>
+                <input type="checkbox" checked={sel.includes(s.pmid)} disabled={s.identityStatus === "unresolved" || (!sel.includes(s.pmid) && chosen.length >= 4)} onChange={() => toggle(s.pmid)} className="mt-1 shrink-0 accent-accent" />
+                <span className="min-w-0 break-words"><span className="font-medium">{s.title}</span> <span className="text-muted-foreground">({s.year || "Year unavailable"}) · {studyIdentifierLabel(s)}</span>{s.identityStatus === "unresolved" && <span className="mt-1 block text-xs text-amber-700 dark:text-amber-300">Unresolved publication identity · excluded from evidence analysis and statistical pooling</span>}</span>
               </label>
             ))}
           </div>

@@ -1,0 +1,27 @@
+name: Live provider smoke
+
+on:
+  push:
+    branches: ["integration/verified-search-fallback-with-identity-guards"]
+  pull_request:
+    branches: ["main"]
+    paths:
+      - ".github/workflows/provider-live-smoke.yml"
+      - "scripts/provider-live-smoke.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  provider-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - name: Verify live research provider APIs
+        run: node scripts/provider-live-smoke.mjs
