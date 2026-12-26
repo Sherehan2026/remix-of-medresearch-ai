@@ -10,9 +10,33 @@ let loadVersion = 0;
 const EMPTY: Study[] = [];
 
 function emit() { listeners.forEach((listener) => listener()); }
+function isStudyPayload(value: unknown): value is Study {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.pmid === "string"
+    && typeof candidate.title === "string"
+    && Array.isArray(candidate.authors) && candidate.authors.every((item) => typeof item === "string")
+    && typeof candidate.journal === "string"
+    && typeof candidate.journalFull === "string"
+    && typeof candidate.year === "string"
+    && typeof candidate.volume === "string"
+    && typeof candidate.issue === "string"
+    && typeof candidate.pages === "string"
+    && typeof candidate.doi === "string"
+    && Array.isArray(candidate.abstract) && candidate.abstract.every((item) =>
+      !!item && typeof item === "object"
+      && typeof (item as Record<string, unknown>).label === "string"
+      && typeof (item as Record<string, unknown>).text === "string")
+    && Array.isArray(candidate.pubTypes) && candidate.pubTypes.every((item) => typeof item === "string");
+}
+
 function decodeStudy(row: { pmid: string | null; title: string; authors: string | null; journal: string | null; publication_year: string | null; abstract: string | null; notes: string | null }): Study {
   if (row.notes?.startsWith("MEDRESEARCH_STUDY_JSON:")) {
-    try { return JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length)) as Study; } catch { /* use columns below */ }
+    try {
+      const parsed: unknown = JSON.parse(row.notes.slice("MEDRESEARCH_STUDY_JSON:".length));
+      if (isStudyPayload(parsed)) return parsed;
+      console.warn("[MedResearch] Saved study metadata had an unexpected shape; using database columns.");
+    } catch { /* use database columns below */ }
   }
   return {
     pmid: row.pmid ?? "", title: row.title, authors: row.authors ? row.authors.split("; ").filter(Boolean) : [],
