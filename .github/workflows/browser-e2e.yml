@@ -29,10 +29,32 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+
+      - name: Verify branch and immutable workflow SHA
+        shell: bash
+        env:
+          EXPECTED_BRANCH: refs/heads/feature/guest-demo-mode-phase-4
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "$EXPECTED_BRANCH" ]; then
+            echo "::error::Refusing to run: unexpected ref $GITHUB_REF"
+            exit 1
+          fi
+          checkout_sha="$(git rev-parse HEAD)"
+          if [ "$checkout_sha" != "$GITHUB_SHA" ]; then
+            echo "::error::Refusing to run: checked-out SHA differs from the workflow event SHA"
+            exit 1
+          fi
+          remote_sha="$(git ls-remote --exit-code origin "$EXPECTED_BRANCH" | awk '{print $1}')"
+          if [ -z "$remote_sha" ] || [ "$remote_sha" != "$GITHUB_SHA" ]; then
+            echo "::error::Refusing to run: remote branch HEAD differs from the workflow event SHA"
+            exit 1
+          fi
+          echo "PASS: expected branch, checkout SHA, event SHA, and remote branch HEAD agree."
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
