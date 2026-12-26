@@ -7,10 +7,14 @@ on:
       - integration/verified-search-fallback-with-identity-guards
       - security/vite-cve-2026-140097-validation
   pull_request:
-    branches: ["main"]
+    branches:
+      - main
+      - security/vite-cve-2026-140097-validation
     paths:
       - ".github/workflows/provider-live-smoke.yml"
       - "scripts/provider-live-smoke.mjs"
+      - "scripts/provider-live-smoke-helpers.mjs"
+      - "scripts/provider-live-smoke-helpers.test.mjs"
   workflow_dispatch:
 
 permissions:
