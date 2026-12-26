@@ -130,7 +130,7 @@ jobs:
           set -euo pipefail
           date -u +%Y-%m-%dT%H:%M:%SZ > "$RUNNER_TEMP/verification-output/bun-audit-checked-at.txt"
           set +e
-          bun audit --prod --json > "$RUNNER_TEMP/verification-output/bun-audit-production.json 2> ""$RUNNER_TEMP/verification-output/bun-audit-production.stderr"
+          bun audit --prod --json > "$RUNNER_TEMP/verification-output/bun-audit-production.json 2> "$RUNNER_TEMP/verification-output/bun-audit-production.stderr"
           audit_status=$?
           set -e
           printf '%s\n' "$audit_status" > "$RUNNER_TEMP/verification-output/bun-audit-exit-code.txt"
@@ -173,7 +173,7 @@ jobs:
           set -euo pipefail
           test "$AUDIT_OUTCOME" = "success"
           test "$ARCHIVE_OUTCOME" = "success"
-          test "$(cat "$RUNNER_TEMP/verification-output/bun-audit-exit-code.txt)"" = "0"
-          test "$(cat "$RUNNER_TEMP/verification-output/git-head.txt)"" = "$ARCHIVE_VERIFIED_SHA"
+          test "$(cat "$RUNNER_TEMP/verification-output/bun-audit-exit-code.txt)" = "0"
+          test "$(cat "$RUNNER_TEMP/verification-output/git-head.txt)" = "$ARCHIVE_VERIFIED_SHA"
           test ! -s "$RUNNER_TEMP/verification-output/git-status-short.txt"
           echo "PASS: exact-SHA runtime attestation, production audit and archive checks succeeded."
