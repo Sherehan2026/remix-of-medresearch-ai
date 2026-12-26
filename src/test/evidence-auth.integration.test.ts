@@ -197,6 +197,22 @@ describe.skipIf(!hasLocalSupabase)("real Supabase JWT to analyzeEvidence integra
     expect(verifiedStudies[0]?.sourceReferences).toEqual(sourceOne.sourceReferences);
   });
 
+  it("refunds an evidence-analysis reservation when AI reports a failure", async () => {
+    mocks.runEvidenceAnalysis.mockResolvedValueOnce({
+      ok: false, status: 500, message: "The AI did not return a verifiable analysis.",
+    });
+
+    await expect(invoke()).resolves.toMatchObject({ ok: false, status: 500 });
+    const { data: rows, error } = await admin.from("ai_usage_reservations")
+      .select("status")
+      .eq("user_id", userId)
+      .eq("feature", "evidence-analysis")
+      .order("created_at", { ascending: false })
+      .limit(1);
+    expect(error).toBeNull();
+    expect(rows?.[0]?.status).toBe("refunded");
+  });
+
   it("rejects missing credentials before PubMed or AI", async () => {
     await expect(invoke(null)).rejects.toMatchObject({ statusCode: 401 });
     expect(mocks.fetchPubMedStudies).not.toHaveBeenCalled();
