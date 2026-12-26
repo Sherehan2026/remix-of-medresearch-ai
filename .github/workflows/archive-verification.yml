@@ -46,7 +46,13 @@ jobs:
           test "$ACTUAL_HEAD" = "$EVENT_SHA"
           test "$(git rev-parse HEAD)" = "$EVENT_SHA"
           git cat-file -e "$REQUIRED_SHA^{commit}"
-          git merge-base --is-ancestor "$REQUIRED_SHA" "$EVENT_SHA"
+          git fetch --no-tags origin refs/pull/32/merge
+          MERGE_LINE="$(git rev-list --parents -n 1 FETCH_HEAD)"
+          read -r MERGE_SHA BASE_PARENT HEAD_PARENT EXTRA_PARENT <<< "$MERGE_LINE"
+          test -n "$MERGE_SHA"
+          test "$BASE_PARENT" = "$REQUIRED_SHA"
+          test "$HEAD_PARENT" = "$EVENT_SHA"
+          test -z "${EXTRA_PARENT:-}"
           git show "$REQUIRED_SHA:bun.lock" > "$RUNNER_TEMP/bun.lock"
 
       - name: Verify locked package archives without installation
