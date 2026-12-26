@@ -5,6 +5,7 @@ import type { Study } from "./pubmed";
 const listeners = new Set<() => void>();
 let cache: Study[] = [];
 let loaded = false;
+let loadError: string | null = null;
 let loading: Promise<void> | null = null;
 let loadVersion = 0;
 const EMPTY: Study[] = [];
@@ -25,7 +26,7 @@ async function loadSaved() {
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (version !== loadVersion) return;
-  if (!auth.user) { cache = []; loaded = true; emit(); return; }
+  if (!auth.user) { cache = []; loadError = null; loaded = true; emit(); return; }
   const { data, error } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
   if (error) throw error;
   // A slower response from a previous account must never overwrite the current account cache.
@@ -34,13 +35,52 @@ async function loadSaved() {
   if (currentAuthError) throw currentAuthError;
   if (version !== loadVersion || currentAuth.user?.id !== auth.user.id) return;
   cache = (data ?? []).map(decodeStudy).filter((study) => study.pmid);
+  loadError = null;
   loaded = true;
   emit();
 }
 function ensureLoaded() {
-  if (!loaded && !loading) loading = loadSaved().catch((error) => { console.error("[MedResearch] Could not load saved studies:", error); }).finally(() => { loading = null; });
+  if (!loaded && !loading) {
+    const request = loadSaved()
+      .catch((error) => {
+        // Ignore failures from requests invalidated by sign-out or account switching.
+        if (loading !== request) return;
+        loadError = "Could not load saved references. Please check your connection and retry.";
+        console.error("[MedResearch] Could not load saved studies:", error);
+        emit();
+      })
+      .finally(() => {
+        // An older request must not clear a newer account's in-flight load.
+        if (loading === request) loading = null;
+      });
+    loading = request;
+  }
   return loading ?? Promise.resolve();
 }
+export function useSavedLoaded() {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      void ensureLoaded();
+      return () => { listeners.delete(listener); };
+    },
+    () => loaded,
+    () => false,
+  );
+}
+
+export function useSavedStatus() {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      void ensureLoaded();
+      return () => { listeners.delete(listener); };
+    },
+    () => loadError,
+    () => null,
+  );
+}
+
 export function useSaved() {
   return useSyncExternalStore(
     (listener) => {
@@ -50,10 +90,18 @@ export function useSaved() {
         if (event === "SIGNED_OUT" || event === "SIGNED_IN" || event === "USER_UPDATED") {
           loadVersion++;
           cache = [];
+          loadError = null;
           loaded = false;
           loading = null;
           emit();
-          if (session?.user) void Promise.resolve().then(() => ensureLoaded());
+          if (session?.user) {
+            void Promise.resolve().then(() => ensureLoaded());
+          } else if (event === "SIGNED_OUT") {
+            // Resolve the signed-out state immediately; do not leave Saved References
+            // waiting for a load request that cannot run without an authenticated user.
+            loaded = true;
+            emit();
+          }
         }
       });
       return () => { listeners.delete(listener); data.subscription.unsubscribe(); };
