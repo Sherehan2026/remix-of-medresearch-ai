@@ -24,9 +24,21 @@ jobs:
 
       - name: Verify branch and immutable workflow SHA
         shell: bash
+        env:
+          EXPECTED_PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
           checkout_sha="$(git rev-parse HEAD)"
+
+          echo "CI_EVENT_TYPE=$GITHUB_EVENT_NAME"
+          echo "CI_GITHUB_REF=$GITHUB_REF"
+          echo "CI_GITHUB_SHA=$GITHUB_SHA"
+          echo "CI_CHECKOUT_SHA=$checkout_sha"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            echo "CI_PR_NUMBER=$EXPECTED_PR_NUMBER"
+            echo "CI_PR_MERGE_SHA=$GITHUB_SHA"
+          fi
+
           if [ "$checkout_sha" != "$GITHUB_SHA" ]; then
             echo "::error::Refusing to run: checked-out SHA differs from the workflow event SHA"
             exit 1
@@ -46,19 +58,21 @@ jobs:
               exit 1
             fi
           elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            case "$GITHUB_REF" in
-              refs/pull/*/merge) ;;
-              *)
-                echo "::error::Refusing to run: pull_request event does not reference its merge ref"
-                exit 1
-                ;;
-            esac
+            if [ -z "$EXPECTED_PR_NUMBER" ]; then
+              echo "::error::Refusing to run: pull_request number is unavailable"
+              exit 1
+            fi
+            expected_ref="refs/pull/$EXPECTED_PR_NUMBER/merge"
+            if [ "$GITHUB_REF" != "$expected_ref" ]; then
+              echo "::error::Refusing to run: pull_request event ref does not match its PR merge ref"
+              exit 1
+            fi
           else
             echo "::error::Refusing to run: unsupported event $GITHUB_EVENT_NAME"
             exit 1
           fi
 
-          echo "PASS: checkout SHA matches event SHA; event ref checks passed."
+          echo "PASS: event type, exact event ref, checkout SHA, and event SHA checks passed."
 
       - name: Use Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
