@@ -109,7 +109,7 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
     expect(conflictingSettlement).toMatchObject({ data: false, error: null });
 
     const replacement = await admin.rpc("reserve_ai_usage", {
-      p_user_id: isolatedUserId,
+      p_user_id: userId,
       p_feature: "pico",
     });
     expect(replacement.error).toBeNull();
