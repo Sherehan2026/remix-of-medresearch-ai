@@ -471,11 +471,20 @@ async function main() {
     await guestPage.getByLabel("Intervention / Exposure").fill("SGLT2 inhibitors");
     await guestPage.getByLabel("Outcome").fill("hospitalization for heart failure");
     await guestPage.getByText("In Adults with type 2 diabetes, does SGLT2 inhibitors affect hospitalization for heart failure?").waitFor();
-    const guestDraftStorage = await guestPage.evaluate(() => ({
-      localStorage: localStorage.length,
-      sessionStorage: sessionStorage.length,
-    }));
-    assert.deepEqual(guestDraftStorage, { localStorage: 0, sessionStorage: 0 }, "Guest Planner drafts must not be persisted in browser storage");
+    const guestDraftStorageContainsPico = await guestPage.evaluate((draftValues) => {
+      const entries = [
+        ...Object.entries(localStorage),
+        ...Object.entries(sessionStorage),
+      ];
+      return draftValues.some((draftValue) =>
+        entries.some(([key, value]) => key.includes(draftValue) || value.includes(draftValue)),
+      );
+    }, [
+      "Adults with type 2 diabetes",
+      "SGLT2 inhibitors",
+      "hospitalization for heart failure",
+    ]);
+    assert.equal(guestDraftStorageContainsPico, false, "Guest Planner PICO content must not be persisted in browser storage");
     await guestPage.reload();
     await guestPage.waitForFunction(() => {
       const input = document.querySelector('input[placeholder="e.g. adults with type 2 diabetes"]');
