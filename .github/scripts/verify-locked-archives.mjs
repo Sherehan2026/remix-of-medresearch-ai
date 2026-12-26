@@ -21,7 +21,7 @@ const targets = [
   { name: "@rolldown/pluginutils", version: "1.0.0-rc.3", key: "@rolldown/pluginutils" },
   // Linux x64 glibc is the actual ubuntu-24.04 CI runtime platform.
   { name: "@rolldown/binding-linux-x64-gnu", version: "1.2.19", key: "vite/rolldown/@rolldown/binding-linux-x64-gnu" },
-  { name: "@rolldown/binding-linux-x64-gnu", version: "1.2.1", key: "rolldown/@rolldown/binding-linux-x64-gnu" },
+  { name: "@rolldown/binding-linux-x64-gnu", version: "1.2.1", key: "@rolldown/binding-linux-x64-gnu" },
   { name: "@lovable.dev/vite-tanstack-config", version: "2.27.1", key: "@lovable.dev/vite-tanstack-config" }
 ];
 const out = process.env.OUTPUT_DIR || "verification-output";
