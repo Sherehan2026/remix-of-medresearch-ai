@@ -175,7 +175,7 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
     expect(stored).toMatchObject({ data: { status: "expired" }, error: null });
 
     const replacement = await admin.rpc("reserve_ai_usage", {
-      p_user_id: userId,
+      p_user_id: isolatedUserId,
       p_feature: "pico",
     });
     expect(replacement.error).toBeNull();
