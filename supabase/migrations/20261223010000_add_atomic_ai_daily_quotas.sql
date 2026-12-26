@@ -112,20 +112,29 @@ begin
   end if;
   v_target_status := case p_outcome when 'consume' then 'consumed' else 'refunded' end;
 
+  -- A reservation can be settled only while it is still live. The UPDATE
+  -- locks the row and rechecks its predicate after any concurrent settlement.
+  -- clock_timestamp() observes expiry after lock waits (unlike transaction now()).
   update public.ai_usage_reservations
-     set status = v_target_status, completed_at = pg_catalog.now()
+     set status = case
+           when expires_at <= pg_catalog.clock_timestamp() then 'expired'
+           else v_target_status
+         end,
+         completed_at = pg_catalog.clock_timestamp()
    where id = p_reservation_id
-     and status = 'reserved';
+     and status = 'reserved'
+  returning status into v_current_status;
 
   if found then
-    return true;
+    return v_current_status = v_target_status;
   end if;
 
+  -- Only the exact winning outcome is idempotently acknowledged. A competing
+  -- outcome, an expired reservation, or an unknown ID cannot settle the quota.
   select status into v_current_status
     from public.ai_usage_reservations
    where id = p_reservation_id;
 
-  -- Idempotent retries are accepted only when the requested outcome already holds.
   return v_current_status = v_target_status;
 end;
 $$;
