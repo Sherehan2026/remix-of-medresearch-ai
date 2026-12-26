@@ -8,7 +8,20 @@ const MAX_ARCHIVE = 100 * 1024 * 1024;
 const MAX_METADATA = 2 * 1024 * 1024;
 const ALLOWED_HOSTS = new Set(["registry.npmjs.org", "europe-west1-npm.pkg.dev"]);
 const targets = [
+  // Vite 8's bundled Rolldown and the independently resolved Nitro Rolldown.
+  { name: "vite", version: "8.3.7", key: "vite" },
+  { name: "rolldown", version: "1.2.19", key: "vite/rolldown" },
+  { name: "rolldown", version: "1.2.1", key: "rolldown" },
   { name: "nitro", version: "3.0.260603-beta", key: "nitro" },
+  // Both Rolldown dependency subtrees plus the React Vite plugin's own utility.
+  { name: "@oxc-project/types", version: "0.156.0", key: "vite/rolldown/@oxc-project/types" },
+  { name: "@oxc-project/types", version: "0.142.0", key: "rolldown/@oxc-project/types" },
+  { name: "@rolldown/pluginutils", version: "1.0.1", key: "vite/rolldown/@rolldown/pluginutils" },
+  { name: "@rolldown/pluginutils", version: "1.0.1", key: "rolldown/@rolldown/pluginutils" },
+  { name: "@rolldown/pluginutils", version: "1.0.0-rc.3", key: "@rolldown/pluginutils" },
+  // Linux x64 glibc is the actual ubuntu-24.04 CI runtime platform.
+  { name: "@rolldown/binding-linux-x64-gnu", version: "1.2.19", key: "vite/rolldown/@rolldown/binding-linux-x64-gnu" },
+  { name: "@rolldown/binding-linux-x64-gnu", version: "1.2.1", key: "rolldown/@rolldown/binding-linux-x64-gnu" },
   { name: "@lovable.dev/vite-tanstack-config", version: "2.27.1", key: "@lovable.dev/vite-tanstack-config" }
 ];
 const out = process.env.OUTPUT_DIR || "verification-output";
