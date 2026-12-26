@@ -163,21 +163,26 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
       expect(expired.error).toBeNull();
     }
 
+    const firstExpiredReservationId = expiredReservationIds[0];
+    if (!firstExpiredReservationId) {
+      throw new Error("Expected at least one expired reservation ID.");
+    }
+
     const consume = await admin.rpc("settle_ai_usage", {
-      p_reservation_id: expiredReservationIds[0],
+      p_reservation_id: firstExpiredReservationId,
       p_outcome: "consume",
     });
     expect(consume).toMatchObject({ data: false, error: null });
 
     const refund = await admin.rpc("settle_ai_usage", {
-      p_reservation_id: expiredReservationIds[0],
+      p_reservation_id: firstExpiredReservationId,
       p_outcome: "refund",
     });
     expect(refund).toMatchObject({ data: false, error: null });
 
     const stored = await admin.from("ai_usage_reservations")
       .select("status")
-      .eq("id", expiredReservationIds[0])
+      .eq("id", firstExpiredReservationId)
       .single();
     expect(stored).toMatchObject({ data: { status: "expired" }, error: null });
 
