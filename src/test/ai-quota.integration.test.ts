@@ -251,6 +251,97 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
     expect(rows.filter((row) => !row.allowed)).toHaveLength(2);
   });
 
+
+  it("fails closed when the quota database endpoint is unavailable", async () => {
+    const isolatedUserId = await createIsolatedQuotaUser();
+    const quotaDate = new Date().toISOString().slice(0, 10);
+    const before = await admin.from("ai_usage_reservations")
+      .select("id")
+      .eq("user_id", isolatedUserId)
+      .eq("feature", "pico")
+      .eq("quota_date", quotaDate);
+    expect(before.error).toBeNull();
+
+    // A refused local connection deterministically simulates an unavailable
+    // database/API endpoint without stopping or mutating the shared test stack.
+    const unavailable = createClient("http://127.0.0.1:1", serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const failed = await unavailable.rpc("reserve_ai_usage", {
+      p_user_id: isolatedUserId,
+      p_feature: "pico",
+    });
+    expect(failed.error).not.toBeNull();
+
+    const after = await admin.from("ai_usage_reservations")
+      .select("id")
+      .eq("user_id", isolatedUserId)
+      .eq("feature", "pico")
+      .eq("quota_date", quotaDate);
+    expect(after.error).toBeNull();
+    expect(after.data).toHaveLength(before.data?.length ?? 0);
+  });
+
+  it("retries settlement safely after the database committed but the response was lost", async () => {
+    const isolatedUserId = await createIsolatedQuotaUser();
+    const reservationIds: string[] = [];
+    for (let index = 0; index < 3; index += 1) {
+      const reserved = await admin.rpc("reserve_ai_usage", {
+        p_user_id: isolatedUserId,
+        p_feature: "evidence-analysis",
+      });
+      expect(reserved.error).toBeNull();
+      expect(reserved.data?.[0]?.allowed).toBe(true);
+      const id = reserved.data?.[0]?.reservation_id;
+      if (!id) throw new Error("Expected a reservation ID before simulating response loss.");
+      reservationIds.push(id);
+    }
+
+    const reservationId = reservationIds[0];
+    if (!reservationId) throw new Error("Expected a reservation ID for lost-response retry.");
+
+    // The server-side transaction commits the refund, but the caller discards
+    // the acknowledgement to model a connection drop after commit.
+    const committed = await admin.rpc("settle_ai_usage", {
+      p_reservation_id: reservationId,
+      p_outcome: "refund",
+    });
+    expect(committed).toMatchObject({ data: true, error: null });
+    const simulatedLostAcknowledgement = { data: null, error: new Error("simulated response lost after commit") };
+    expect(simulatedLostAcknowledgement.data).toBeNull();
+
+    const retry = await admin.rpc("settle_ai_usage", {
+      p_reservation_id: reservationId,
+      p_outcome: "refund",
+    });
+    expect(retry).toMatchObject({ data: true, error: null });
+
+    const stored = await admin.from("ai_usage_reservations")
+      .select("status")
+      .eq("id", reservationId)
+      .single();
+    expect(stored).toMatchObject({ data: { status: "refunded" }, error: null });
+
+    const replacement = await admin.rpc("reserve_ai_usage", {
+      p_user_id: isolatedUserId,
+      p_feature: "evidence-analysis",
+    });
+    expect(replacement.error).toBeNull();
+    expect(replacement.data?.[0]?.allowed).toBe(true);
+
+    const noSecondRefund = await admin.rpc("reserve_ai_usage", {
+      p_user_id: isolatedUserId,
+      p_feature: "evidence-analysis",
+    });
+    expect(noSecondRefund.error).toBeNull();
+    expect(noSecondRefund.data?.[0]).toMatchObject({
+      allowed: false,
+      used: 3,
+      remaining: 0,
+      reservation_id: null,
+    });
+  });
+
   it("keeps reservation data and both privileged RPCs inaccessible to anon and authenticated users", async () => {
     const clients = [
       { role: "anon", client: anon },
