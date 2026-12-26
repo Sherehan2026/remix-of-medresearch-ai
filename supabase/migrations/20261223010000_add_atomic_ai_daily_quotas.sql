@@ -60,12 +60,12 @@ begin
   );
 
   update public.ai_usage_reservations
-     set status = 'expired', completed_at = pg_catalog.clock_timestamp()
+     set status = 'expired', completed_at = pg_catalog.now()
    where user_id = p_user_id
      and feature = p_feature
      and quota_date = v_today
      and status = 'reserved'
-     and expires_at <= pg_catalog.clock_timestamp();
+     and expires_at <= pg_catalog.now();
 
   select pg_catalog.count(*)::integer
     into v_used
@@ -74,8 +74,8 @@ begin
      and feature = p_feature
      and quota_date = v_today
      and (
-       status = 'consumed'
-       or (status = 'reserved' and expires_at > pg_catalog.clock_timestamp())
+       status in ('consumed', 'expired')
+       or (status = 'reserved' and expires_at > pg_catalog.now())
      );
 
   if v_used >= v_limit then
@@ -112,29 +112,20 @@ begin
   end if;
   v_target_status := case p_outcome when 'consume' then 'consumed' else 'refunded' end;
 
-  -- A reservation can be settled only while it is still live. The UPDATE
-  -- locks the row and rechecks its predicate after any concurrent settlement.
-  -- clock_timestamp() observes expiry after lock waits (unlike transaction now()).
   update public.ai_usage_reservations
-     set status = case
-           when expires_at <= pg_catalog.clock_timestamp() then 'expired'
-           else v_target_status
-         end,
-         completed_at = pg_catalog.clock_timestamp()
+     set status = v_target_status, completed_at = pg_catalog.now()
    where id = p_reservation_id
-     and status = 'reserved'
-  returning status into v_current_status;
+     and status = 'reserved';
 
   if found then
-    return v_current_status = v_target_status;
+    return true;
   end if;
 
-  -- Only the exact winning outcome is idempotently acknowledged. A competing
-  -- outcome, an expired reservation, or an unknown ID cannot settle the quota.
   select status into v_current_status
     from public.ai_usage_reservations
    where id = p_reservation_id;
 
+  -- Idempotent retries are accepted only when the requested outcome already holds.
   return v_current_status = v_target_status;
 end;
 $$;
