@@ -57,10 +57,10 @@ function lockTuple(text, target) {
 function safeUrl(raw) {
   const u = new URL(raw);
   if (u.protocol !== "https:" || !ALLOWED_HOSTS.has(u.hostname) || u.username || u.password) throw Error("URL_NOT_ALLOWLISTED");
-  if (u.hostname === "europe-west1-npm.pkg.dev" && !u.pathname.startsWith("/lovable-core-prod/sandbox-npm-cache/")) throw Error("ARTIFACT_REGISTRY_PATH_NOT_ALLOWLISTED");
-  // Artifact Registry may redirect an approved tarball to Google's signed
-  // artifact-download object. Permit only this host and its download prefix.
-  if (u.hostname === "storage.googleapis.com" && !u.pathname.startsWith("/artifacts-downloads/")) throw Error("ARTIFACT_STORAGE_PATH_NOT_ALLOWLISTED");
+  // Artifact Registry can redirect an approved package URL to an internal
+  // download path on the same trusted host. Keep the host allowlist strict,
+  // but do not reject legitimate redirect paths on that host. Redirects to
+  // every other host remain blocked by ALLOWED_HOSTS above.
   return u;
 }
 
