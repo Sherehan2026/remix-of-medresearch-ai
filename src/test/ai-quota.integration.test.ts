@@ -140,46 +140,59 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
     expect(conflictingRefund).toMatchObject({ data: false, error: null });
   });
 
-  it("rejects consume and refund after a reservation has expired", async () => {
+  it("counts expired unsettled reservations against the daily limit (fail closed)", async () => {
     const isolatedUserId = await createIsolatedQuotaUser();
-    const reserved = await admin.rpc("reserve_ai_usage", {
-      p_user_id: isolatedUserId,
-      p_feature: "pico",
-    });
-    expect(reserved.error).toBeNull();
-    const reservationId = reserved.data?.[0]?.reservation_id;
-    expect(reserved.data?.[0]?.allowed).toBe(true);
-    if (!reservationId) throw new Error("Expected an expiring reservation ID.");
+    const expiredReservationIds: string[] = [];
 
-    const expired = await admin.from("ai_usage_reservations")
-      .update({ expires_at: new Date(Date.now() - 60_000).toISOString() })
-      .eq("id", reservationId);
-    expect(expired.error).toBeNull();
+    // Simulate five provider calls whose settlement could not be confirmed.
+    // Each expired reservation must continue to occupy one daily quota slot.
+    for (let index = 0; index < 5; index += 1) {
+      const reserved = await admin.rpc("reserve_ai_usage", {
+        p_user_id: isolatedUserId,
+        p_feature: "pico",
+      });
+      expect(reserved.error).toBeNull();
+      expect(reserved.data?.[0]?.allowed).toBe(true);
+      const reservationId = reserved.data?.[0]?.reservation_id;
+      if (!reservationId) throw new Error("Expected an expiring reservation ID.");
+      expiredReservationIds.push(reservationId);
+
+      const expired = await admin.from("ai_usage_reservations")
+        .update({ expires_at: new Date(Date.now() - 60_000).toISOString() })
+        .eq("id", reservationId);
+      expect(expired.error).toBeNull();
+    }
 
     const consume = await admin.rpc("settle_ai_usage", {
-      p_reservation_id: reservationId,
+      p_reservation_id: expiredReservationIds[0],
       p_outcome: "consume",
     });
     expect(consume).toMatchObject({ data: false, error: null });
 
     const refund = await admin.rpc("settle_ai_usage", {
-      p_reservation_id: reservationId,
+      p_reservation_id: expiredReservationIds[0],
       p_outcome: "refund",
     });
     expect(refund).toMatchObject({ data: false, error: null });
 
     const stored = await admin.from("ai_usage_reservations")
       .select("status")
-      .eq("id", reservationId)
+      .eq("id", expiredReservationIds[0])
       .single();
     expect(stored).toMatchObject({ data: { status: "expired" }, error: null });
 
-    const replacement = await admin.rpc("reserve_ai_usage", {
+    // A sixth request must be denied even though all five settlements were lost.
+    const overLimit = await admin.rpc("reserve_ai_usage", {
       p_user_id: isolatedUserId,
       p_feature: "pico",
     });
-    expect(replacement.error).toBeNull();
-    expect(replacement.data?.[0]?.allowed).toBe(true);
+    expect(overLimit.error).toBeNull();
+    expect(overLimit.data?.[0]).toMatchObject({
+      allowed: false,
+      used: 5,
+      remaining: 0,
+      reservation_id: null,
+    });
   });
 
   it("allows exactly one outcome when consume races refund", async () => {
