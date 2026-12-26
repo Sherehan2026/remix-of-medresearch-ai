@@ -276,15 +276,23 @@ export function interleaveStudiesBySource(studies: Study[], max: number): Study[
 }
 
 function normalizedDoi(doi: string): string {
-  return doi.trim().toLowerCase().replace(/^https?:\/\/doi\.org\//i, "");
+  return doi.trim().toLowerCase().replace(/^doi:/i, "").replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
+}
+
+function normalizedPmcid(value: string): string {
+  const trimmed = value.trim().replace(/\/+$/, "");
+  // Accept a bare PMCID or a PMCID as a complete URL path segment.
+  // Do not extract PMC digits from arbitrary malformed text.
+  const match = trimmed.match(/(?:^|[/:])(PMC\d+)(?:\/|$)/i);
+  return match ? match[1].toUpperCase() : trimmed.toUpperCase();
 }
 
 function studyIdentityKeys(study: Study): string[] {
   const keys: string[] = [];
   const id = study.pmid.trim();
   if (/^\d+$/.test(id)) keys.push("pmid:" + id);
-  else if (id.startsWith("PMCID:")) keys.push("pmcid:" + id.slice(6).toLowerCase());
-  else if (id.startsWith("DOI:")) keys.push("doi:" + normalizedDoi(id.slice(4)));
+  else if (/^PMCID:/i.test(id)) keys.push("pmcid:" + normalizedPmcid(id.slice(6)));
+  else if (/^DOI:/i.test(id)) keys.push("doi:" + normalizedDoi(id.slice(4)));
   else if (id) keys.push("id:" + id.toLowerCase());
   if (study.doi.trim()) keys.push("doi:" + normalizedDoi(study.doi));
   return [...new Set(keys)];
@@ -309,9 +317,57 @@ function mergeStudyMetadata(target: Study, incoming: Study): void {
 export function mergeStudiesByIdentity(records: Study[]): Study[] {
   const merged = new Map<string, Study>();
   const aliases = new Map<string, string>();
-  for (const incoming of records) {
+  // A shared secondary identifier is unsafe after it appears on records
+  // with different verified PMIDs (for example, a reused DOI).
+  const ambiguousAliases = new Set<string>();
+  // Process verified PMID records first. DOI/PMCID-only records are then
+  // attached only when their aliases resolve unambiguously, making results
+  // independent of source response order.
+  const orderedRecords = [...records].sort((a, b) =>
+    Number(!/^\d+$/.test(a.pmid)) - Number(!/^\d+$/.test(b.pmid))
+  );
+  for (const incoming of orderedRecords) {
     const keys = studyIdentityKeys(incoming);
-    const matches = [...new Set(keys.map((key) => aliases.get(key)).filter((key): key is string => Boolean(key)))];
+    const incomingPmid = /^\d+$/.test(incoming.pmid) ? incoming.pmid : "";
+    // A DOI/PMCID-only bridge whose every identity key is already known
+    // to conflict cannot safely be retained as a separate publication.
+    if (!incomingPmid && keys.length && keys.every((key) => ambiguousAliases.has(key))) continue;
+    let matches = [...new Set(keys
+      .filter((key) => !ambiguousAliases.has(key))
+      .map((key) => aliases.get(key))
+      .filter((key): key is string => Boolean(key)))];
+
+
+    const matchedPmids = new Set(matches
+      .map((match) => merged.get(match)?.pmid ?? "")
+      .filter((pmid) => /^\d+$/.test(pmid)));
+    if (incomingPmid) matchedPmids.add(incomingPmid);
+
+    // Never collapse two already-verified PMID identities through a DOI,
+    // PMCID, or a multi-identifier bridge record.
+    const hasPmidConflict = matchedPmids.size > 1;
+    const conflictingMatches = new Set<string>();
+    if (hasPmidConflict) {
+      for (const match of matches) conflictingMatches.add(match);
+    } else if (incomingPmid) {
+      for (const match of matches) {
+        const existing = merged.get(match);
+        if (existing && /^\d+$/.test(existing.pmid) && existing.pmid !== incomingPmid) {
+          conflictingMatches.add(match);
+        }
+      }
+    }
+    if (hasPmidConflict || conflictingMatches.size) {
+      for (const key of keys) {
+        const owner = aliases.get(key);
+        if (owner && (hasPmidConflict || conflictingMatches.has(owner))) {
+          ambiguousAliases.add(key);
+          aliases.delete(key);
+        }
+      }
+      matches = matches.filter((match) => !conflictingMatches.has(match));
+    }
+
     let canonicalKey = matches[0] ?? incoming.pmid;
     let target = matches.length ? merged.get(canonicalKey) : undefined;
 
@@ -333,8 +389,8 @@ export function mergeStudiesByIdentity(records: Study[]): Study[] {
       if (value === target && key !== canonicalKey) merged.delete(key);
     }
     merged.set(canonicalKey, target);
-    for (const key of keys) aliases.set(key, canonicalKey);
-    for (const key of studyIdentityKeys(target)) aliases.set(key, canonicalKey);
+    for (const key of keys) if (!ambiguousAliases.has(key)) aliases.set(key, canonicalKey);
+    for (const key of studyIdentityKeys(target)) if (!ambiguousAliases.has(key)) aliases.set(key, canonicalKey);
   }
   return [...merged.values()];
 }
