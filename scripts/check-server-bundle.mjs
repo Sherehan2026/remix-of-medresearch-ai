@@ -3,10 +3,10 @@ import path from "node:path";
 
 const root = path.resolve(".output/server");
 const patterns = [
-  ["Supabase secret key", /\\bsb_secret_[A-Za-z0-9_-]{8,}/],
-  ["OpenAI secret key", /\\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}/],
-  ["Google API key", /\\bAIza[0-9A-Za-z_-]{30,}/],
-  ["credentialed PostgreSQL URL", /\\bpostgres(?:ql)?:\\/\\/[^/\\s:@]+:[^@\\s/]+@/i],
+  ["Supabase secret key", /\bsb_secret_[A-Za-z0-9_-]{8,}/],
+  ["OpenAI secret key", /\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}/],
+  ["Google API key", /\bAIza[0-9A-Za-z_-]{30,}/],
+  ["credentialed PostgreSQL URL", /\bpostgres(?:ql)?:\/\/[^/\s:@]+:[^@\s/]+@/i],
   ["embedded private key", /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/],
 ];
 
@@ -22,7 +22,7 @@ async function walk(directory) {
 }
 
 function hasServiceRoleJwt(source) {
-  const tokens = source.match(/\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\b/g) || [];
+  const tokens = source.match(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g) || [];
   for (const token of tokens) {
     try {
       const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
