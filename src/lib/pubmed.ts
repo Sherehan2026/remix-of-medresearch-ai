@@ -348,8 +348,13 @@ export async function searchStudies(term: string, start = 0, max = 10): Promise<
     if (pubmed.total === 0) {
       for (const alt of broaderQueries(term)) {
         await new Promise((resolve) => setTimeout(resolve, 400));
-        const broader = await esearch(alt, start, max);
-        if (broader.total > 0) { pubmed = broader; used = alt; break; }
+        try {
+          const broader = await esearch(alt, start, max);
+          if (broader.total > 0) { pubmed = broader; used = alt; break; }
+        } catch {
+          // A failed optional broadening attempt must not overwrite a successful exact zero-result response.
+          break;
+        }
       }
     }
   } catch {
