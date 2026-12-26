@@ -15,6 +15,7 @@ const enabled = Boolean(
 describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
   let admin: SupabaseClient<Database>;
   let anon: SupabaseClient<Database>;
+  let authenticated: SupabaseClient<Database>;
   let userId = "";
 
   beforeAll(async () => {
@@ -24,15 +25,28 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
     anon = createClient<Database>(supabaseUrl, publishableKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
+    authenticated = createClient<Database>(supabaseUrl, publishableKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+
+    const password = `Quota-Test-${randomUUID()}-aA1!`;
     const created = await admin.auth.admin.createUser({
       email: `quota-${randomUUID()}@example.test`,
-      password: `Quota-Test-${randomUUID()}-aA1!`,
+      password,
       email_confirm: true,
     });
     if (created.error || !created.data.user) {
       throw new Error(`Could not create isolated quota test user: ${created.error?.message ?? "missing user"}`);
     }
     userId = created.data.user.id;
+
+    const signedIn = await authenticated.auth.signInWithPassword({
+      email: created.data.user.email!,
+      password,
+    });
+    if (signedIn.error || !signedIn.data.session) {
+      throw new Error(`Could not sign in isolated quota test user: ${signedIn.error?.message ?? "missing session"}`);
+    }
   }, 30_000);
 
   afterAll(async () => {
@@ -67,6 +81,18 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
     });
     expect(refunded).toMatchObject({ data: true, error: null });
 
+    const idempotentRefund = await admin.rpc("settle_ai_usage", {
+      p_reservation_id: firstReservationId,
+      p_outcome: "refund",
+    });
+    expect(idempotentRefund).toMatchObject({ data: true, error: null });
+
+    const conflictingSettlement = await admin.rpc("settle_ai_usage", {
+      p_reservation_id: firstReservationId,
+      p_outcome: "consume",
+    });
+    expect(conflictingSettlement).toMatchObject({ data: false, error: null });
+
     const replacement = await admin.rpc("reserve_ai_usage", {
       p_user_id: userId,
       p_feature: "pico",
@@ -89,13 +115,36 @@ describe.skipIf(!enabled)("atomic daily AI quota integration", () => {
     expect(rows.filter((row) => !row.allowed)).toHaveLength(2);
   });
 
-  it("does not expose reservation records or RPC execution to an anonymous client", async () => {
-    const tableRead = await anon.from("ai_usage_reservations").select("id").limit(1);
-    expect(tableRead.error).not.toBeNull();
-    const rpcCall = await anon.rpc("reserve_ai_usage", {
-      p_user_id: userId,
-      p_feature: "pico",
-    });
-    expect(rpcCall.error).not.toBeNull();
+  it("keeps reservation data and both privileged RPCs inaccessible to anon and authenticated users", async () => {
+    const clients = [
+      { role: "anon", client: anon },
+      { role: "authenticated", client: authenticated },
+    ] as const;
+
+    for (const { role, client } of clients) {
+      const tableRead = await client.from("ai_usage_reservations").select("id").limit(1);
+      expect(tableRead.error, `${role} must not read reservation records`).not.toBeNull();
+
+      const tableInsert = await client.from("ai_usage_reservations").insert({
+        user_id: userId,
+        feature: "pico",
+        quota_date: new Date().toISOString().slice(0, 10),
+        status: "reserved",
+        expires_at: new Date(Date.now() + 60_000).toISOString(),
+      });
+      expect(tableInsert.error, `${role} must not create reservation records`).not.toBeNull();
+
+      const reserveRpc = await client.rpc("reserve_ai_usage", {
+        p_user_id: userId,
+        p_feature: "pico",
+      });
+      expect(reserveRpc.error, `${role} must not execute reserve_ai_usage`).not.toBeNull();
+
+      const settleRpc = await client.rpc("settle_ai_usage", {
+        p_reservation_id: randomUUID(),
+        p_outcome: "refund",
+      });
+      expect(settleRpc.error, `${role} must not execute settle_ai_usage`).not.toBeNull();
+    }
   });
 });
