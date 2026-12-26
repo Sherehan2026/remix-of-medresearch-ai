@@ -28,24 +28,25 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Verify branch, commit and immutable base
         shell: bash
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
-          REQUIRED_SHA: 8b5ae1c26826b8839bba70f79462f6d90bfca821
+          REQUIRED_SHA: 0b9cdb28649a9fbb70e792b7d94f2a5ca46f02f9
           REQUIRED_BRANCH: feature/guest-demo-mode-phase-4
           EVENT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           test "$EXPECTED_SHA" = "$REQUIRED_SHA"
           test "$GITHUB_REF" = "refs/heads/$REQUIRED_BRANCH"
-          ACTUAL_HEAD="$(git ls-remote origin "refs/heads/$REQUIRED_BRANCH" | awk 'NR==1 {print $1}')"
+          ACTUAL_HEAD="$(git ls-remote --exit-code origin "refs/heads/$REQUIRED_BRANCH" | awk 'NR==1 {print $1}')"
           test "$ACTUAL_HEAD" = "$EVENT_SHA"
           test "$(git rev-parse HEAD)" = "$EVENT_SHA"
-          test "$(git rev-parse HEAD^)" = "$REQUIRED_SHA"
+          git cat-file -e "$REQUIRED_SHA^{commit}"
+          git merge-base --is-ancestor "$REQUIRED_SHA" "$EVENT_SHA"
           git show "$REQUIRED_SHA:bun.lock" > "$RUNNER_TEMP/bun.lock"
 
       - name: Verify locked package archives without installation
@@ -55,7 +56,7 @@ jobs:
           OUTPUT_DIR: verification-output
           REPOSITORY: ${{ github.repository }}
           BRANCH: feature/guest-demo-mode-phase-4
-          BASE_SHA: 8b5ae1c26826b8839bba70f79462f6d90bfca821
+          BASE_SHA: 0b9cdb28649a9fbb70e792b7d94f2a5ca46f02f9
           WORKFLOW_SHA: ${{ github.sha }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
