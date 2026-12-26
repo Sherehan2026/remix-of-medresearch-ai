@@ -60,12 +60,12 @@ begin
   );
 
   update public.ai_usage_reservations
-     set status = 'expired', completed_at = pg_catalog.now()
+     set status = 'expired', completed_at = pg_catalog.clock_timestamp()
    where user_id = p_user_id
      and feature = p_feature
      and quota_date = v_today
      and status = 'reserved'
-     and expires_at <= pg_catalog.now();
+     and expires_at <= pg_catalog.clock_timestamp();
 
   select pg_catalog.count(*)::integer
     into v_used
