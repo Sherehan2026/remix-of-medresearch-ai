@@ -34,7 +34,7 @@ jobs:
 
       - name: Prepare report directory
         shell: bash
-        run: mkdir -p verification-output
+        run: mkdir -p "$RUNNER_TEMP/verification-output"
 
       - name: Verify requested commit and record exact checkout attestation
         shell: bash
@@ -95,13 +95,13 @@ jobs:
           ACTUAL_HEAD="$(git rev-parse HEAD)"
           test "$ACTUAL_HEAD" = "$VERIFIED_SHA"
           git show "$LOCK_SHA:bun.lock" > "$RUNNER_TEMP/bun.lock"
-          git status --short > verification-output/git-status-short.txt
-          test ! -s verification-output/git-status-short.txt
-          printf '%s\n' "$ACTUAL_HEAD" > verification-output/git-head.txt
-          printf '%s\n' "$EVENT_NAME" > verification-output/event-name.txt
-          printf '%s\n' "$GITHUB_REF" > verification-output/github-ref.txt
-          printf '%s\n' "$RUNNER_OS" > verification-output/runner-os.txt
-          printf '%s\n' "$RUNNER_ARCH" > verification-output/runner-arch.txt
+          git status --short > "$RUNNER_TEMP/verification-output/git-status-short.txt
+          test ! -s "$RUNNER_TEMP/verification-output/git-status-short.txt
+          printf '%s\n' "$ACTUAL_HEAD" > "$RUNNER_TEMP/verification-output/git-head.txt
+          printf '%s\n' "$EVENT_NAME" > "$RUNNER_TEMP/verification-output/event-name.txt
+          printf '%s\n' "$GITHUB_REF" > "$RUNNER_TEMP/verification-output/github-ref.txt
+          printf '%s\n' "$RUNNER_OS" > "$RUNNER_TEMP/verification-output/runner-os.txt
+          printf '%s\n' "$RUNNER_ARCH" > "$RUNNER_TEMP/verification-output/runner-arch.txt
           echo "ARCHIVE_VERIFIED_SHA=$VERIFIED_SHA" >> "$GITHUB_ENV"
           echo "ARCHIVE_LOCK_SHA=$LOCK_SHA" >> "$GITHUB_ENV"
           echo "Exact checked-out HEAD: $ACTUAL_HEAD"
@@ -115,11 +115,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --version | tee verification-output/node-version.txt
-          bun --version | tee verification-output/bun-version.txt
-          git rev-parse HEAD | tee verification-output/git-head-after-runtime.txt
-          git status --short | tee verification-output/git-status-after-runtime.txt
-          test ! -s verification-output/git-status-after-runtime.txt
+          node --version | tee "$RUNNER_TEMP/verification-output/node-version.txt
+          bun --version | tee "$RUNNER_TEMP/verification-output/bun-version.txt
+          git rev-parse HEAD | tee "$RUNNER_TEMP/verification-output/git-head-after-runtime.txt
+          git status --short | tee "$RUNNER_TEMP/verification-output/git-status-after-runtime.txt
+          test ! -s "$RUNNER_TEMP/verification-output/git-status-after-runtime.txt
           test "$(git rev-parse HEAD)" = "$ARCHIVE_VERIFIED_SHA"
 
       - name: Run production-only advisory audit
@@ -128,12 +128,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          date -u +%Y-%m-%dT%H:%M:%SZ > verification-output/bun-audit-checked-at.txt
+          date -u +%Y-%m-%dT%H:%M:%SZ > "$RUNNER_TEMP/verification-output/bun-audit-checked-at.txt
           set +e
-          bun audit --prod --json > verification-output/bun-audit-production.json 2> verification-output/bun-audit-production.stderr
+          bun audit --prod --json > "$RUNNER_TEMP/verification-output/bun-audit-production.json 2> "$RUNNER_TEMP/verification-output/bun-audit-production.stderr
           audit_status=$?
           set -e
-          printf '%s\n' "$audit_status" > verification-output/bun-audit-exit-code.txt
+          printf '%s\n' "$audit_status" > "$RUNNER_TEMP/verification-output/bun-audit-exit-code.txt
           if [ "$audit_status" -ne 0 ]; then
             echo "::error::Production-only Bun audit did not return a clean result (exit $audit_status)."
           fi
@@ -145,7 +145,7 @@ jobs:
         shell: bash
         env:
           LOCK_FILE: ${{ runner.temp }}/bun.lock
-          OUTPUT_DIR: verification-output
+          OUTPUT_DIR: ${{ runner.temp }}/verification-output
           REPOSITORY: ${{ github.repository }}
           BRANCH: feature/guest-demo-mode-phase-4
           BASE_SHA: 0b9cdb28649a9fbb70e792b7d94f2a5ca46f02f9
@@ -159,7 +159,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: archive-security-evidence-${{ env.ARCHIVE_VERIFIED_SHA }}-${{ github.run_id }}
-          path: verification-output/
+          path: "$RUNNER_TEMP/verification-output/
           if-no-files-found: warn
           retention-days: 14
 
@@ -173,7 +173,7 @@ jobs:
           set -euo pipefail
           test "$AUDIT_OUTCOME" = "success"
           test "$ARCHIVE_OUTCOME" = "success"
-          test "$(cat verification-output/bun-audit-exit-code.txt)" = "0"
-          test "$(cat verification-output/git-head.txt)" = "$ARCHIVE_VERIFIED_SHA"
-          test ! -s verification-output/git-status-short.txt
+          test "$(cat "$RUNNER_TEMP/verification-output/bun-audit-exit-code.txt)" = "0"
+          test "$(cat "$RUNNER_TEMP/verification-output/git-head.txt)" = "$ARCHIVE_VERIFIED_SHA"
+          test ! -s "$RUNNER_TEMP/verification-output/git-status-short.txt
           echo "PASS: exact-SHA runtime attestation, production audit and archive checks succeeded."
