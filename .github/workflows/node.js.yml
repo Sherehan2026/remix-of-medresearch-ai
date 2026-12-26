@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ "main", "integration/verified-search-fallback-with-identity-guards" ]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -14,12 +17,56 @@ jobs:
       matrix:
         node-version: [22.x, 24.x]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Verify branch and immutable workflow SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          checkout_sha="$(git rev-parse HEAD)"
+          if [ "$checkout_sha" != "$GITHUB_SHA" ]; then
+            echo "::error::Refusing to run: checked-out SHA differs from the workflow event SHA"
+            exit 1
+          fi
+
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            case "$GITHUB_REF" in
+              refs/heads/*) ;;
+              *)
+                echo "::error::Refusing to run: push event does not reference a branch"
+                exit 1
+                ;;
+            esac
+            remote_sha="$(git ls-remote --exit-code origin "$GITHUB_REF" | awk '{print $1}')"
+            if [ -z "$remote_sha" ] || [ "$remote_sha" != "$GITHUB_SHA" ]; then
+              echo "::error::Refusing to run: remote branch HEAD differs from the workflow event SHA"
+              exit 1
+            fi
+          elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            case "$GITHUB_REF" in
+              refs/pull/*/merge) ;;
+              *)
+                echo "::error::Refusing to run: pull_request event does not reference its merge ref"
+                exit 1
+                ;;
+            esac
+          else
+            echo "::error::Refusing to run: unsupported event $GITHUB_EVENT_NAME"
+            exit 1
+          fi
+
+          echo "PASS: checkout SHA matches event SHA; event ref checks passed."
+
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ matrix.node-version }}
-      - uses: oven-sh/setup-bun@v2
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+
       - run: bun install --frozen-lockfile
       - run: bun run build
       - name: Scan production browser assets for server-only secrets
