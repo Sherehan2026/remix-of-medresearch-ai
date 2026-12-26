@@ -91,7 +91,7 @@ declare
   v_target_status text;
   v_current_status text;
 begin
-  if p_outcome not in ('consume', 'refund') then
+  if p_outcome is null or p_outcome not in ('consume', 'refund') then
     raise exception 'unsupported reservation outcome';
   end if;
   v_target_status := case p_outcome when 'consume' then 'consumed' else 'refunded' end;
