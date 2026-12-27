@@ -40,7 +40,7 @@ jobs:
         shell: bash
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
-          REQUIRED_TARGET_SHA: 577d42f13290525dc3cb800b66e6ae0831a33c8f
+          REQUIRED_TARGET_SHA: 096b12b44970981dab5203492345d05bf9b80076
           REQUIRED_BASE_SHA: 0b9cdb28649a9fbb70e792b7d94f2a5ca46f02f9
           REQUIRED_BRANCH: feature/guest-demo-mode-phase-4
           EVENT_SHA: ${{ github.sha }}
