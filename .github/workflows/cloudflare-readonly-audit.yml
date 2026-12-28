@@ -1,0 +1,74 @@
+name: Cloudflare Read-Only Deployment Audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-readonly-audit
+  cancel-in-progress: false
+
+jobs:
+  inspect-deployments:
+    name: Inspect Worker deployments (read-only)
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/feature/guest-demo-mode-phase-4'
+    timeout-minutes: 5
+    steps:
+      - name: Validate required configuration
+        env:
+          ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${ACCOUNT_ID}" ]]; then
+            echo "::error::Missing repository variable CLOUDFLARE_ACCOUNT_ID."
+            exit 1
+          fi
+          if [[ -z "${API_TOKEN}" ]]; then
+            echo "::error::Missing repository secret CLOUDFLARE_API_TOKEN."
+            exit 1
+          fi
+          if [[ ! "${ACCOUNT_ID}" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            echo "::error::CLOUDFLARE_ACCOUNT_ID must be a 32-character hexadecimal account ID."
+            exit 1
+          fi
+          echo "Required configuration is present."
+
+      - name: Read Worker deployment metadata
+        env:
+          ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WORKER_NAME: remix-of-medresearch-ai
+        shell: bash
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+            --request GET \
+            "https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts/${WORKER_NAME}/deployments?per_page=100" \
+            --header "Authorization: Bearer ${API_TOKEN}" \
+            --header "Accept: application/json")"
+          if [[ "$status" != "200" ]]; then
+            echo "::error::Cloudflare read request failed with HTTP $status. Response details are withheld to avoid exposing account data."
+            exit 1
+          fi
+          if ! jq -e '.success == true and (.result.deployments | type == "array")' "$response_file" >/dev/null; then
+            echo "::error::Cloudflare returned an unsuccessful or unexpected response."
+            exit 1
+          fi
+          echo "Cloudflare API read succeeded. Deployment metadata:"
+          jq -r '
+            .result.deployments[] |
+            [
+              (.id // "unknown"),
+              (.created_on // "unknown"),
+              (.source // "unknown"),
+              ((.versions // []) | map((.version_id // "unknown") + ":" + ((.percentage // 0)|tostring) + "%") | join(","))
+            ] | @tsv
+          ' "$response_file"
+          echo "No deployment, Worker setting, secret, route, or traffic configuration was modified."
