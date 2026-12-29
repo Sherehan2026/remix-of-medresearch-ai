@@ -72,3 +72,35 @@ jobs:
             ] | @tsv
           ' "$response_file"
           echo "No deployment, Worker setting, secret, route, or traffic configuration was modified."
+
+      - name: Read Worker URL and Preview configuration (read-only)
+        env:
+          ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WORKER_NAME: remix-of-medresearch-ai
+        shell: bash
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \\
+            --request GET \\
+            "https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/workers/${WORKER_NAME}" \\
+            --header "Authorization: Bearer ${API_TOKEN}" \\
+            --header "Accept: application/json")"
+          if [[ "$status" != "200" ]]; then
+            echo "::error::Cloudflare Worker configuration read failed with HTTP $status. Response details are withheld."
+            exit 1
+          fi
+          if ! jq -e '.success == true and (.result | type == "object")' "$response_file" >/dev/null; then
+            echo "::error::Cloudflare returned an unsuccessful or unexpected Worker configuration response."
+            exit 1
+          fi
+          echo "Worker URL and Preview configuration (read-only):"
+          jq -r '
+            "Production workers.dev URL: " + (.result.subdomain.url // "not returned"),
+            "Preview URLs enabled: " + ((.result.subdomain.previews_enabled // false) | tostring),
+            "Preview URL suffix: " + (.result.subdomain.preview_url_suffix // "not returned"),
+            "Custom domains: " + (([.result.domains[]?.hostname] | if length == 0 then "none" else join(", ") end))
+          ' "$response_file"
+          echo "This read did not enable Preview URLs or modify Worker settings, domains, routes, deployments, or traffic."
