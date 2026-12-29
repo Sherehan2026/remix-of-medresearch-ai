@@ -481,6 +481,11 @@ async function main() {
     await guestPage.goto(`${baseUrl}/`);
     await guestPage.getByRole("link", { name: "Try as guest", exact: true }).click();
     await guestPage.waitForURL(url => url.pathname === "/search", { timeout: 10000 });
+    // Guest Saved References must explain the account requirement and offer a clear sign-in path.
+    await guestPage.goto(`${baseUrl}/saved`);
+    await guestPage.getByText("Saved references are available with a MedResearch account.").waitFor({ state: "visible" });
+    await guestPage.getByRole("link", { name: "Sign in or create an account", exact: true }).waitFor({ state: "visible" });
+    await guestPage.getByRole("link", { name: "Continue searching", exact: true }).waitFor({ state: "visible" });
     // Verify that Guest Planner drafts remain usable in memory only and disappear on reload.
     await guestPage.goto(`${baseUrl}/planner`);
     await guestPage.waitForFunction(() => {
