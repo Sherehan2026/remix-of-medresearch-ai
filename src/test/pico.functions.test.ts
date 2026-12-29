@@ -84,7 +84,7 @@ describe("PICO refinement authentication boundary", () => {
       resetsAt: "2026-12-25T00:00:00.000Z",
     });
     mocks.settleAiUsage.mockReset().mockResolvedValue(true);
-    mocks.runPicoRefinement.mockReset().mockResolvedValue({ ok: true, runId: "test-run-id" });
+    mocks.runPicoRefinement.mockReset().mockResolvedValue({ ok: true, quotaOutcome: "consume", runId: "test-run-id" });
     mocks.setResponseHeader.mockReset();
   });
 
