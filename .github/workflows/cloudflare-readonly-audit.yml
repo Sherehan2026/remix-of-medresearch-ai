@@ -83,10 +83,10 @@ jobs:
           set -euo pipefail
           response_file="$(mktemp)"
           trap 'rm -f "$response_file"' EXIT
-          status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \\
-            --request GET \\
-            "https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/workers/${WORKER_NAME}" \\
-            --header "Authorization: Bearer ${API_TOKEN}" \\
+          status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+            --request GET \
+            "https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/workers/${WORKER_NAME}" \
+            --header "Authorization: Bearer ${API_TOKEN}" \
             --header "Accept: application/json")"
           if [[ "$status" != "200" ]]; then
             echo "::error::Cloudflare Worker configuration read failed with HTTP $status. Response details are withheld."
