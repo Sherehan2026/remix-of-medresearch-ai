@@ -119,22 +119,29 @@ describe("PICO refinement authentication boundary", () => {
     expect(mocks.runPicoRefinement).not.toHaveBeenCalled();
   });
 
-  it("refunds the reservation when the PICO AI service returns a failure", async () => {
+  it("refunds only when the AI service confirms no provider request was dispatched", async () => {
     mocks.runPicoRefinement.mockResolvedValueOnce({
-      ok: false, status: 500, message: "The AI service could not complete this request.",
+      ok: false, quotaOutcome: "refund", status: 503, message: "AI access check unavailable.",
+    });
+    await expect(invoke()).resolves.toMatchObject({ ok: false, status: 503 });
+    expect(mocks.settleAiUsage).toHaveBeenCalledWith("test-reservation", "refund");
+  });
+
+  it("consumes the reservation when the provider returns an ambiguous failure after dispatch", async () => {
+    mocks.runPicoRefinement.mockResolvedValueOnce({
+      ok: false, quotaOutcome: "consume", status: 500, message: "The AI service could not complete this request.",
     });
 
     await expect(invoke()).resolves.toMatchObject({ ok: false, status: 500 });
     expect(mocks.settleAiUsage).toHaveBeenCalledTimes(1);
-    expect(mocks.settleAiUsage).toHaveBeenCalledWith("test-reservation", "refund");
+    expect(mocks.settleAiUsage).toHaveBeenCalledWith("test-reservation", "consume");
   });
 
-  it("refunds the reservation when the PICO AI service throws", async () => {
+  it("leaves the reservation pending when an unexpected exception has an unknown dispatch state", async () => {
     mocks.runPicoRefinement.mockRejectedValueOnce(new Error("provider transport failed"));
 
     await expect(invoke()).rejects.toThrow("provider transport failed");
-    expect(mocks.settleAiUsage).toHaveBeenCalledTimes(1);
-    expect(mocks.settleAiUsage).toHaveBeenCalledWith("test-reservation", "refund");
+    expect(mocks.settleAiUsage).not.toHaveBeenCalled();
   });
 
   it("allows a verified authenticated user to reach PICO quota and AI services", async () => {
