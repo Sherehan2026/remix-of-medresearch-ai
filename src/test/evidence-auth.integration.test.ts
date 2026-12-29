@@ -199,7 +199,8 @@ describe.skipIf(!hasLocalSupabase)("real Supabase JWT to analyzeEvidence integra
 
   it("refunds an evidence-analysis reservation when AI reports a failure", async () => {
     mocks.runEvidenceAnalysis.mockResolvedValueOnce({
-      ok: false, status: 500, message: "The AI did not return a verifiable analysis.",
+      ok: false, quotaOutcome: "refund" as const, status: 500,
+      message: "AI access was unavailable before provider dispatch.",
     });
 
     await expect(invoke()).resolves.toMatchObject({ ok: false, status: 500 });
