@@ -173,7 +173,7 @@ describe.skipIf(!hasLocalSupabase)("real Supabase JWT to analyzeEvidence integra
     vi.stubEnv("LOVABLE_API_KEY", "isolated-test-placeholder");
     mocks.getRequest.mockReset();
     mocks.fetchPubMedStudies.mockReset().mockResolvedValue([sourceOne, sourceTwo]);
-    mocks.runEvidenceAnalysis.mockReset().mockResolvedValue({ ok: true });
+    mocks.runEvidenceAnalysis.mockReset().mockResolvedValue({ ok: true, quotaOutcome: "consume" as const });
     mocks.setResponseHeader.mockReset();
   });
 
