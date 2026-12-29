@@ -521,6 +521,23 @@ async function main() {
     assert.equal(await guestCompareCheckboxes.count(), 2, "Guest comparison must display both temporary source-linked studies");
     await guestPage.getByText(/AI interpretation and statistical pooling remain account-only/).waitFor();
     assert.equal(await guestPage.getByRole("navigation", { name: "Evidence workflow" }).count(), 0, "account-only evidence workflow must not be rendered for guests");
+
+    // A full document reload must reset the module-memory guest comparison.
+    await guestPage.reload();
+    await guestPage.getByRole("heading", { name: "Compare Evidence" }).waitFor();
+    await guestPage.getByText(/Add studies from Search/).waitFor({ state: "visible" });
+    assert.equal(await guestPage.getByRole("checkbox").count(), 0, "guest comparison selections must disappear after a full document reload");
+
+    // Restore the two selections so the following identity-transition assertion
+    // proves that sign-in clears an active guest comparison, not an empty one.
+    await guestPage.goto(`${baseUrl}/search?q=malaria`);
+    for (const title of titles) {
+      const article = guestPage.locator("article").filter({ has: guestPage.getByRole("heading", { name: title, exact: true }) });
+      await article.getByRole("button", { name: "Add to temporary comparison", exact: true }).click();
+    }
+    await guestPage.getByRole("link", { name: "Compare", exact: true }).click();
+    await guestPage.getByRole("heading", { name: "Compare Evidence" }).waitFor();
+    assert.equal(await guestPage.getByRole("checkbox").count(), 2, "guest comparison must be repopulated before the sign-in cleanup test");
     assert.deepEqual(guestSupabaseRequests, [], "guest Planner, Search, and Compare must not call Supabase Auth or REST endpoints");
     assert.deepEqual(guestServerPostRequests, [], "guest Planner, Search, and Compare must not issue same-origin POST/server-function mutations");
     assert.deepEqual(guestAiRequests, [], "guest Planner, Search, and Compare must not contact AI gateways or model-provider APIs");
@@ -550,6 +567,9 @@ async function main() {
     const anonymousRows = await anonymous.from("saved_studies").select("id");
     assert.ifError(anonymousRows.error);
     assert.deepEqual(anonymousRows.data, [], "anonymous browser-equivalent client must not read saved references");
+    const anonymousProjects = await anonymous.from("research_projects").select("id");
+    assert.ifError(anonymousProjects.error);
+    assert.deepEqual(anonymousProjects.data, [], "anonymous browser-equivalent client must not read private research projects");
 
     const uncaughtPageErrors = browserDiagnostics.filter(entry => entry.type === "pageerror");
     assert.deepEqual(uncaughtPageErrors, [], "the browser journey must not produce uncaught page errors");
