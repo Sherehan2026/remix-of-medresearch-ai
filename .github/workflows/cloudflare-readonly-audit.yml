@@ -85,7 +85,7 @@ jobs:
           trap 'rm -f "$response_file"' EXIT
           status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
             --request GET \
-            "https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/workers/${WORKER_NAME}" \
+            "https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts/${WORKER_NAME}/subdomain" \
             --header "Authorization: Bearer ${API_TOKEN}" \
             --header "Accept: application/json")"
           if [[ "$status" != "200" ]]; then
@@ -98,9 +98,8 @@ jobs:
           fi
           echo "Worker URL and Preview configuration (read-only):"
           jq -r '
-            "Production workers.dev URL: " + (.result.subdomain.url // "not returned"),
-            "Preview URLs enabled: " + ((.result.subdomain.previews_enabled // false) | tostring),
-            "Preview URL suffix: " + (.result.subdomain.preview_url_suffix // "not returned"),
-            "Custom domains: " + (([.result.references.domains[]?.hostname] | if length == 0 then "none" else join(", ") end))
+            "workers.dev enabled: " + ((.result.enabled // false) | tostring),
+            "Preview URLs enabled: " + ((.result.previews_enabled // false) | tostring),
+            "Preview URL: not returned by this Cloudflare endpoint"
           ' "$response_file"
           echo "This read did not enable Preview URLs or modify Worker settings, domains, routes, deployments, or traffic."
