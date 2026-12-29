@@ -74,9 +74,9 @@ export function StudyCard({ s }: { s: Study }) {
             {saved ? <BookmarkCheck /> : <Bookmark />}<span>{saved ? "Saved" : "Save Study"}</span>
           </Button>
         ) : (
-          <Link to="/auth" className="inline-flex h-fit shrink-0 items-center gap-2 rounded-md border px-2 py-2 text-sm font-medium" aria-label="Sign in to save study" title="Sign in to save this study to your private references">
+          <a href="/auth" className="inline-flex h-fit shrink-0 items-center gap-2 rounded-md border px-2 py-2 text-sm font-medium" aria-label="Sign in to save study" title="Sign in to save this study to your private references">
             <Bookmark /><span>Sign in to save</span>
-          </Link>
+          </a>
         )}
       </div>
       {saveError && <p role="alert" className="mt-2 text-xs text-destructive">{saveError} <Link to="/auth" className="underline">Sign in</Link></p>}
