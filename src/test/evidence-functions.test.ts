@@ -103,7 +103,7 @@ describe("Evidence Analysis server verification boundary", () => {
       signal: new AbortController().signal,
     });
     mocks.fetchPubMedStudies.mockReset().mockResolvedValue([sourceOne, sourceTwo]);
-    mocks.runEvidenceAnalysis.mockReset().mockResolvedValue({ ok: true });
+    mocks.runEvidenceAnalysis.mockReset().mockResolvedValue({ ok: true, quotaOutcome: "consume" });
     mocks.setResponseHeader.mockReset();
     mocks.reserveAiUsage.mockReset().mockResolvedValue({
       ok: true,
