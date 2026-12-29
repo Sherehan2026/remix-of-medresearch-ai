@@ -252,27 +252,35 @@ function assertDenied(result: { error: { code?: string; status?: number; message
 }
 
 async function createProjectFixture(userId: string, label: string) {
-  const result = await admin.from("research_projects").insert({
-    title: `anonymous-auth-fixture-project-${label}-${randomUUID()}`,
-    user_id: userId,
-  }).select("id").single();
-  assert.ifError(result.error);
-  assert.ok(result.data?.id);
-  projectIds.push(result.data.id);
-  return result.data.id as string;
+  // The direct PostgreSQL connection is restricted above to loopback and the
+  // ephemeral local Supabase database. Use it for privileged test fixtures so
+  // service_role does not need table INSERT/SELECT grants.
+  const rows = await db`
+    insert into public.research_projects (title, user_id)
+    values (${`anonymous-auth-fixture-project-${label}-${randomUUID()}`}, ${userId}::uuid)
+    returning id::text as id
+  `;
+  assert.equal(rows.length, 1, "Local PostgreSQL must create exactly one project fixture");
+  const id = String(rows[0].id);
+  projectIds.push(id);
+  return id;
 }
 
 async function createStudyFixture(userId: string, projectId: string, label: string) {
-  const result = await admin.from("saved_studies").insert({
-    title: `anonymous-auth-fixture-study-${label}-${randomUUID()}`,
-    user_id: userId,
-    project_id: projectId,
-    pmid: `anonymous-fixture-${randomUUID()}`,
-  }).select("id").single();
-  assert.ifError(result.error);
-  assert.ok(result.data?.id);
-  studyIds.push(result.data.id);
-  return result.data.id as string;
+  const rows = await db`
+    insert into public.saved_studies (title, user_id, project_id, pmid)
+    values (
+      ${`anonymous-auth-fixture-study-${label}-${randomUUID()}`},
+      ${userId}::uuid,
+      ${projectId}::uuid,
+      ${`anonymous-fixture-${randomUUID()}`}
+    )
+    returning id::text as id
+  `;
+  assert.equal(rows.length, 1, "Local PostgreSQL must create exactly one saved-study fixture");
+  const id = String(rows[0].id);
+  studyIds.push(id);
+  return id;
 }
 
 async function exerciseGuest(
@@ -406,15 +414,15 @@ async function cleanup() {
     }
   };
 
+  // Cleanup uses the same isolated loopback PostgreSQL connection as fixture
+  // creation; no service_role DELETE privilege is needed or granted.
   await attempt("delete temporary saved studies", async () => {
     if (!studyIds.length) return;
-    const result = await admin.from("saved_studies").delete().in("id", studyIds);
-    if (result.error) throw new Error(result.error.message);
+    await db`delete from public.saved_studies where id::text = any(${studyIds}::text[])`;
   });
   await attempt("delete temporary research projects", async () => {
     if (!projectIds.length) return;
-    const result = await admin.from("research_projects").delete().in("id", projectIds);
-    if (result.error) throw new Error(result.error.message);
+    await db`delete from public.research_projects where id::text = any(${projectIds}::text[])`;
   });
   for (const userId of createdUserIds) {
     await attempt(`delete temporary Auth user ${userId}`, async () => {
@@ -433,17 +441,19 @@ async function cleanup() {
   // themselves are never treated as proof that cleanup succeeded.
   await attempt("independently verify no temporary saved studies remain", async () => {
     if (!studyIds.length) return;
-    const result = await admin.from("saved_studies").select("id").in("id", studyIds);
-    if (result.error) throw new Error(result.error.message);
-    assert.deepEqual(result.data, [], "Independent cleanup query found temporary saved_studies rows");
-    console.log("PASS: independent saved_studies query confirms all temporary study rows are absent.");
+    const remaining = await db`
+      select id::text as id from public.saved_studies where id::text = any(${studyIds}::text[])
+    `;
+    assert.deepEqual(remaining, [], "Independent cleanup query found temporary saved_studies rows");
+    console.log("PASS: independent PostgreSQL query confirms all temporary study rows are absent.");
   });
   await attempt("independently verify no temporary projects remain", async () => {
     if (!projectIds.length) return;
-    const result = await admin.from("research_projects").select("id").in("id", projectIds);
-    if (result.error) throw new Error(result.error.message);
-    assert.deepEqual(result.data, [], "Independent cleanup query found temporary research_projects rows");
-    console.log("PASS: independent research_projects query confirms all temporary project rows are absent.");
+    const remaining = await db`
+      select id::text as id from public.research_projects where id::text = any(${projectIds}::text[])
+    `;
+    assert.deepEqual(remaining, [], "Independent cleanup query found temporary research_projects rows");
+    console.log("PASS: independent PostgreSQL query confirms all temporary project rows are absent.");
   });
   await attempt("independently verify no temporary Auth users remain", async () => {
     if (!createdUserIds.length) return;
