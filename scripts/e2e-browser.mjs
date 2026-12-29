@@ -22,8 +22,12 @@ const userIds = [];
 const titles = [
   "Impact of environmental determinants on malaria incidence: a systematic review",
   "Seasonal Variation and Abundance of Mosquito Fauna in Poultry Farms in Peninsular Malaysia",
+  "Guest E2E synthetic study 3",
+  "Guest E2E synthetic study 4",
+  "Guest E2E synthetic study 5",
 ];
 const pmids = ["43212500", "43200230"];
+const guestPmids = [...pmids, "99990003", "99990004", "99990005"];
 
 const pubmedXml = `<?xml version="1.0" encoding="UTF-8"?>
 <PubmedArticleSet>
@@ -74,6 +78,22 @@ const pubmedXml = `<?xml version="1.0" encoding="UTF-8"?>
     <PubmedData><ArticleIdList><ArticleId IdType="pubmed">43200230</ArticleId><ArticleId IdType="doi">10.1177/15303667261516283</ArticleId></ArticleIdList></PubmedData>
   </PubmedArticle>
 </PubmedArticleSet>`;
+
+const syntheticGuestArticles = [3, 4, 5].map((number) => {
+  const pmid = `9999000${number}`;
+  return `<PubmedArticle>
+    <MedlineCitation><PMID Version="1">${pmid}</PMID><Article PubModel="Electronic">
+      <Journal><JournalIssue><PubDate><Year>2026</Year></PubDate></JournalIssue><Title>Guest E2E Test Journal</Title><ISOAbbreviation>Guest E2E Test J</ISOAbbreviation></Journal>
+      <ArticleTitle>Guest E2E synthetic study ${number}</ArticleTitle>
+      <AuthorList CompleteYN="Y"><Author ValidYN="Y"><LastName>Fixture</LastName><ForeName>Author ${number}</ForeName><Initials>FA</Initials></Author></AuthorList>
+      <Language>eng</Language>
+      <PublicationTypeList><PublicationType UI="D016428">Journal Article</PublicationType></PublicationTypeList>
+      <Abstract><AbstractText Label="BACKGROUND">Synthetic browser test fixture for temporary comparison limits.</AbstractText></Abstract>
+    </Article></MedlineCitation>
+    <PubmedData><ArticleIdList><ArticleId IdType="pubmed">${pmid}</ArticleId></ArticleIdList></PubmedData>
+  </PubmedArticle>`;
+}).join("");
+const guestPubmedXml = pubmedXml.replace("</PubmedArticleSet>", `${syntheticGuestArticles}</PubmedArticleSet>`);
 
 function createExpiredJwt(subject) {
   const now = Math.floor(Date.now() / 1000);
@@ -248,10 +268,10 @@ async function main() {
   await pageA.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/esearch\.fcgi/, route => route.fulfill({
     status: 200,
     contentType: "application/json",
-    body: JSON.stringify({ esearchresult: { count: "2", retmax: "2", retstart: "0", idlist: pmids } }),
+    body: JSON.stringify({ esearchresult: { count: String(guestPmids.length), retmax: String(guestPmids.length), retstart: "0", idlist: guestPmids } }),
   }));
   await pageA.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/efetch\.fcgi/, route => route.fulfill({
-    status: 200, contentType: "application/xml; charset=utf-8", body: pubmedXml,
+    status: 200, contentType: "application/xml; charset=utf-8", body: guestPubmedXml,
   }));
   await pageA.route(/api\.openalex\.org|www\.ebi\.ac\.uk\/europepmc|api\.crossref\.org/, route => route.abort());
 
@@ -492,7 +512,7 @@ async function main() {
     }, undefined, { timeout: 15000 });
     assert.equal(await guestPage.getByLabel("Population / Problem").inputValue(), "", "reloading Guest Planner must clear the in-memory draft");
 
-    // Search and compare two source-linked studies as a guest, without account-only analysis.
+    // Search and compare four source-linked studies as a guest, then verify a fifth is blocked.
     await guestPage.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/esearch\.fcgi/, route => route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -508,17 +528,20 @@ async function main() {
     await guestSearchInput.fill("malaria");
     await guestPage.getByRole("button", { name: "Search", exact: true }).click();
     await guestPage.waitForURL(url => url.pathname === "/search" && url.searchParams.get("q") === "malaria", { timeout: 5000 });
-    for (const title of titles) {
+    for (const title of titles.slice(0, 4)) {
       await guestPage.getByRole("heading", { name: title, exact: true }).waitFor({ state: "visible", timeout: 20000 });
       const article = guestPage.locator("article").filter({ has: guestPage.getByRole("heading", { name: title, exact: true }) });
       await article.getByRole("button", { name: "Add to temporary comparison", exact: true }).click();
       await article.getByRole("button", { name: "Remove from temporary comparison", exact: true }).waitFor({ state: "visible" });
     }
+    await guestPage.getByRole("heading", { name: titles[4], exact: true }).waitFor({ state: "visible", timeout: 20000 });
+    const fifthGuestArticle = guestPage.locator("article").filter({ has: guestPage.getByRole("heading", { name: titles[4], exact: true }) });
+    assert.equal(await fifthGuestArticle.getByRole("button", { name: "Add to temporary comparison", exact: true }).isDisabled(), true, "a fifth guest study must be blocked when four are already selected");
     await guestPage.getByRole("link", { name: "Compare", exact: true }).click();
     await guestPage.getByRole("heading", { name: "Compare Evidence" }).waitFor();
     const guestCompareCheckboxes = guestPage.getByRole("checkbox");
-    await guestCompareCheckboxes.nth(1).waitFor({ state: "visible", timeout: 10000 });
-    assert.equal(await guestCompareCheckboxes.count(), 2, "Guest comparison must display both temporary source-linked studies");
+    await guestCompareCheckboxes.nth(3).waitFor({ state: "visible", timeout: 10000 });
+    assert.equal(await guestCompareCheckboxes.count(), 4, "Guest comparison must display exactly four selected temporary source-linked studies");
     await guestPage.getByText(/AI interpretation and statistical pooling remain account-only/).waitFor();
     assert.equal(await guestPage.getByRole("navigation", { name: "Evidence workflow" }).count(), 0, "account-only evidence workflow must not be rendered for guests");
 
@@ -528,16 +551,16 @@ async function main() {
     await guestPage.getByText(/Add studies from Search/).waitFor({ state: "visible" });
     assert.equal(await guestPage.getByRole("checkbox").count(), 0, "guest comparison selections must disappear after a full document reload");
 
-    // Restore the two selections so the following identity-transition assertion
+    // Restore four selections so the following identity-transition assertion
     // proves that sign-in clears an active guest comparison, not an empty one.
     await guestPage.goto(`${baseUrl}/search?q=malaria`);
-    for (const title of titles) {
+    for (const title of titles.slice(0, 4)) {
       const article = guestPage.locator("article").filter({ has: guestPage.getByRole("heading", { name: title, exact: true }) });
       await article.getByRole("button", { name: "Add to temporary comparison", exact: true }).click();
     }
     await guestPage.getByRole("link", { name: "Compare", exact: true }).click();
     await guestPage.getByRole("heading", { name: "Compare Evidence" }).waitFor();
-    assert.equal(await guestPage.getByRole("checkbox").count(), 2, "guest comparison must be repopulated before the sign-in cleanup test");
+    assert.equal(await guestPage.getByRole("checkbox").count(), 4, "four guest selections must be repopulated before the sign-in cleanup test");
     assert.deepEqual(guestSupabaseRequests, [], "guest Planner, Search, and Compare must not call Supabase Auth or REST endpoints");
     assert.deepEqual(guestServerPostRequests, [], "guest Planner, Search, and Compare must not issue same-origin POST/server-function mutations");
     assert.deepEqual(guestAiRequests, [], "guest Planner, Search, and Compare must not contact AI gateways or model-provider APIs");
@@ -590,7 +613,8 @@ async function main() {
           comparisonOfBothStudies: true,
           guestPlannerDraftMemoryOnly: true,
           guestPlannerReloadClearedDraft: true,
-          guestTemporaryComparisonStudies: 2,
+          guestTemporaryComparisonStudies: 4,
+           guestFifthComparisonStudyBlocked: true,
           guestComparisonClearedOnSignIn: true,
           guestAccountOnlyEvidenceWorkflowHidden: true,
           accountASeedRowsBeforeRlsProbe: userARlsFixture.data.length,
@@ -612,7 +636,7 @@ async function main() {
       }, null, 2),
     );
 
-    console.log("PASS: real Chromium browser journey covered live UI routing, PubMed result rendering and source links, separate study identities, authenticated saves and database readback, Vancouver clipboard, RIS and BibTeX downloads, comparison selection, unfiltered account-B RLS isolation, same-context account switch and auth-storage clearing, expired JWT rejection, and anonymous RLS; Guest Planner memory-only behavior, temporary comparison, account-only workflow gating, and guest-to-account cleanup.");
+    console.log("PASS: real Chromium browser journey covered live UI routing, PubMed result rendering and source links, separate study identities, authenticated saves and database readback, Vancouver clipboard, RIS and BibTeX downloads, comparison selection, unfiltered account-B RLS isolation, same-context account switch and auth-storage clearing, expired JWT rejection, and anonymous RLS; Guest Planner memory-only behavior, four-study temporary comparison cap, fifth-study rejection, account-only workflow gating, and guest-to-account cleanup.");
     await contextB.close();
   } catch (error) {
     await mkdir("e2e-artifacts", { recursive: true });
