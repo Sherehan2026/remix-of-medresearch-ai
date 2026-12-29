@@ -581,7 +581,7 @@ async function main() {
     await guestPage.getByRole("link", { name: "Compare", exact: true }).click();
     await guestPage.getByText(/Add studies from Search/).waitFor({ state: "visible" });
     assert.equal(await guestPage.getByRole("checkbox").count(), 0, "guest comparison selections must be cleared when an account signs in");
-    for (const title of titles) {
+    for (const title of guestTitles.slice(0, 4)) {
       assert.equal(await guestPage.getByRole("heading", { name: title, exact: true }).count(), 0, "guest comparison must not leak into the authenticated account");
     }
     assert.deepEqual(guestPageErrors, [], "Guest Planner and Compare journeys must not produce uncaught browser errors");
