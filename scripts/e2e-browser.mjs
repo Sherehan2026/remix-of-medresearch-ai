@@ -22,6 +22,9 @@ const userIds = [];
 const titles = [
   "Impact of environmental determinants on malaria incidence: a systematic review",
   "Seasonal Variation and Abundance of Mosquito Fauna in Poultry Farms in Peninsular Malaysia",
+];
+const guestTitles = [
+  ...titles,
   "Guest E2E synthetic study 3",
   "Guest E2E synthetic study 4",
   "Guest E2E synthetic study 5",
@@ -268,10 +271,10 @@ async function main() {
   await pageA.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/esearch\.fcgi/, route => route.fulfill({
     status: 200,
     contentType: "application/json",
-    body: JSON.stringify({ esearchresult: { count: String(guestPmids.length), retmax: String(guestPmids.length), retstart: "0", idlist: guestPmids } }),
+    body: JSON.stringify({ esearchresult: { count: "2", retmax: "2", retstart: "0", idlist: pmids } }),
   }));
   await pageA.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/efetch\.fcgi/, route => route.fulfill({
-    status: 200, contentType: "application/xml; charset=utf-8", body: guestPubmedXml,
+    status: 200, contentType: "application/xml; charset=utf-8", body: pubmedXml,
   }));
   await pageA.route(/api\.openalex\.org|www\.ebi\.ac\.uk\/europepmc|api\.crossref\.org/, route => route.abort());
 
@@ -521,10 +524,10 @@ async function main() {
     await guestPage.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/esearch\.fcgi/, route => route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ esearchresult: { count: "2", retmax: "2", retstart: "0", idlist: pmids } }),
+      body: JSON.stringify({ esearchresult: { count: String(guestPmids.length), retmax: String(guestPmids.length), retstart: "0", idlist: guestPmids } }),
     }));
     await guestPage.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/efetch\.fcgi/, route => route.fulfill({
-      status: 200, contentType: "application/xml; charset=utf-8", body: pubmedXml,
+      status: 200, contentType: "application/xml; charset=utf-8", body: guestPubmedXml,
     }));
     await guestPage.route(/api\.openalex\.org|www\.ebi\.ac\.uk\/europepmc|api\.crossref\.org/, route => route.abort());
     await guestPage.goto(`${baseUrl}/search`);
@@ -533,13 +536,13 @@ async function main() {
     await guestSearchInput.fill("malaria");
     await guestPage.getByRole("button", { name: "Search", exact: true }).click();
     await guestPage.waitForURL(url => url.pathname === "/search" && url.searchParams.get("q") === "malaria", { timeout: 5000 });
-    for (const title of titles.slice(0, 4)) {
+    for (const title of guestTitles.slice(0, 4)) {
       await guestPage.getByRole("heading", { name: title, exact: true }).waitFor({ state: "visible", timeout: 20000 });
       const article = guestPage.locator("article").filter({ has: guestPage.getByRole("heading", { name: title, exact: true }) });
       await article.getByRole("button", { name: "Add to temporary comparison", exact: true }).click();
       await article.getByRole("button", { name: "Remove from temporary comparison", exact: true }).waitFor({ state: "visible" });
     }
-    await guestPage.getByRole("heading", { name: titles[4], exact: true }).waitFor({ state: "visible", timeout: 20000 });
+    await guestPage.getByRole("heading", { name: guestTitles[4], exact: true }).waitFor({ state: "visible", timeout: 20000 });
     const fifthGuestArticle = guestPage.locator("article").filter({ has: guestPage.getByRole("heading", { name: titles[4], exact: true }) });
     assert.equal(await fifthGuestArticle.getByRole("button", { name: "Add to temporary comparison", exact: true }).isDisabled(), true, "a fifth guest study must be blocked when four are already selected");
     await guestPage.getByRole("link", { name: "Compare", exact: true }).click();
