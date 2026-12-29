@@ -188,6 +188,28 @@ describe("Evidence Analysis server verification boundary", () => {
     expect(mocks.runEvidenceAnalysis).not.toHaveBeenCalled();
   });
 
+  it("consumes quota when the provider reports a failure after dispatch", async () => {
+    mocks.runEvidenceAnalysis.mockResolvedValueOnce({
+      ok: false, quotaOutcome: "consume", status: 500, message: "Provider outcome is ambiguous.",
+    });
+    await invoke();
+    expect(mocks.settleAiUsage).toHaveBeenCalledWith("test-reservation", "consume");
+  });
+
+  it("refunds quota only for a confirmed pre-dispatch AI failure", async () => {
+    mocks.runEvidenceAnalysis.mockResolvedValueOnce({
+      ok: false, quotaOutcome: "refund", status: 503, message: "AI access check unavailable.",
+    });
+    await invoke();
+    expect(mocks.settleAiUsage).toHaveBeenCalledWith("test-reservation", "refund");
+  });
+
+  it("does not refund quota after an unexpected exception with unknown provider dispatch state", async () => {
+    mocks.runEvidenceAnalysis.mockRejectedValueOnce(new Error("unexpected transport failure"));
+    await expect(invoke()).rejects.toThrow("unexpected transport failure");
+    expect(mocks.settleAiUsage).not.toHaveBeenCalled();
+  });
+
   it("passes freshly fetched PubMed records, not client metadata, to AI after verification", async () => {
     await invoke();
     expect(mocks.runEvidenceAnalysis).toHaveBeenCalledTimes(1);
