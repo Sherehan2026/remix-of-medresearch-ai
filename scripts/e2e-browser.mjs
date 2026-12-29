@@ -406,7 +406,8 @@ async function main() {
     );
     assert.deepEqual(authStorageAfterSignOut, [], "sign-out must remove persisted Supabase auth tokens from the same browser context");
     await pageA.goto(`${baseUrl}/saved`);
-    await pageA.getByText("No saved references yet.", { exact: false }).waitFor({ state: "visible" });
+    await pageA.getByText("Saved references are available with a MedResearch account.").waitFor({ state: "visible" });
+    await pageA.getByRole("link", { name: "Sign in or create an account", exact: true }).waitFor({ state: "visible" });
     const userARows = await admin.from("saved_studies").select("pmid").eq("user_id", userA.id).order("pmid");
     assert.ifError(userARows.error);
     assert.deepEqual(userARows.data.map(row => row.pmid), [...pmids].sort(), "first account's records must persist after sign-out");
