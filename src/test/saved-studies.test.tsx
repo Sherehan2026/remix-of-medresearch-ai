@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudyCard } from "@/components/StudyCard";
+import { startAuthLifecycle } from "@/lib/auth-lifecycle";
 import { decodeStudy, removeSaved, retrySavedLoad, toggleSaved, useSaved, useSavedLoaded, useSavedStatus } from "@/lib/library";
 import { vancouver, type Study } from "@/lib/pubmed";
 import { toBibTeX, toRis } from "@/lib/citation-export";
@@ -33,9 +34,16 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
+let stopStudyCardAuth: (() => void) | null = null;
+async function renderAuthenticatedStudyCard(ui: Parameters<typeof render>[0]) {
+  stopStudyCardAuth = startAuthLifecycle();
+  await act(async () => { await Promise.resolve(); });
+  return render(ui);
+}
+
 const study: Study = { pmid: "123456", title: "Saved library test fixture", authors: ["Smith AB"], journal: "Journal", journalFull: "Journal", year: "2020", volume: "", issue: "", pages: "", doi: "", abstract: [], pubTypes: [] };
 function SavedReadback() { const saved = useSaved(); const loaded = useSavedLoaded(); const error = useSavedStatus(); return <><span data-testid="saved-pmids">{saved.map((s) => s.pmid).join(",")}</span><span data-testid="saved-doi-provenance">{String(saved[0]?.sourceReferences?.some((reference) => reference.identifierType === "doi") ?? false)}</span><span data-testid="saved-doi-value">{saved[0]?.doi ?? ""}</span><span data-testid="saved-doi-conflict">{String(saved[0]?.metadataConflicts?.includes("doi") ?? false)}</span><span data-testid="saved-source-url">{saved[0]?.sourceUrl ?? ""}</span><span data-testid="saved-loaded">{String(loaded)}</span><span data-testid="saved-error">{error ?? ""}</span><button onClick={() => { void retrySavedLoad(); }}>Retry saved load</button></>; }
-afterEach(() => { cleanup(); if (mockState.pendingOrderResolve) { mockState.authListener?.("SIGNED_OUT", null); mockState.pendingOrderResolve({ data: [], error: null }); } mockState.rows = []; mockState.nextOrderError = false; mockState.authActiveCount = mockState.authListener ? 1 : 0; mockState.maxAuthActiveCount = mockState.authActiveCount; mockState.authUserId = "test-user"; mockState.nextOrderPromise = null; mockState.orderCallCount = 0; mockState.pendingOrderResolve = null; mockState.nextInsertPromise = null; mockState.nextInsertError = null; mockState.nextInsertRaceRow = null; mockState.insertCallCount = 0; mockState.nextDeletePromise = null; mockState.deleteCallCount = 0; });
+afterEach(() => { cleanup(); stopStudyCardAuth?.(); stopStudyCardAuth = null; if (mockState.pendingOrderResolve) { mockState.authListener?.("SIGNED_OUT", null); mockState.pendingOrderResolve({ data: [], error: null }); } mockState.rows = []; mockState.nextOrderError = false; mockState.authActiveCount = mockState.authListener ? 1 : 0; mockState.maxAuthActiveCount = mockState.authActiveCount; mockState.authUserId = "test-user"; mockState.nextOrderPromise = null; mockState.orderCallCount = 0; mockState.pendingOrderResolve = null; mockState.nextInsertPromise = null; mockState.nextInsertError = null; mockState.nextInsertRaceRow = null; mockState.insertCallCount = 0; mockState.nextDeletePromise = null; mockState.deleteCallCount = 0; });
 describe("Saved PubMed records", () => {
 
   it("recovers from a temporary load failure with an in-place retry", async () => {
@@ -393,7 +401,7 @@ describe("Saved PubMed records", () => {
   });
 
   it("saves and unsaves the exact study in the authenticated Supabase library", async () => {
-    render(<><StudyCard s={study} /><SavedReadback /></>);
+    await renderAuthenticatedStudyCard(<><StudyCard s={study} /><SavedReadback /></>);
     await waitFor(() => expect(screen.getByTestId("saved-pmids")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Save Study" }));
     await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("123456"));
@@ -1117,7 +1125,7 @@ describe("Saved PubMed records", () => {
       ],
       title: "Crossref-only reference",
     };
-    render(<><StudyCard s={crossrefStudy} /><SavedReadback /></>);
+    await renderAuthenticatedStudyCard(<><StudyCard s={crossrefStudy} /><SavedReadback /></>);
     await waitFor(() => expect(screen.getByTestId("saved-pmids")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Save Study" }));
     await waitFor(() => expect(screen.getByTestId("saved-pmids")).toHaveTextContent("DOI:10.1000/example"));
