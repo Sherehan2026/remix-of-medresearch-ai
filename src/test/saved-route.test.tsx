@@ -12,6 +12,11 @@ const state = vi.hoisted(() => ({
   error: null as string | null,
   retry: vi.fn(),
   remove: vi.fn(),
+  auth: { status: "authenticated" as "loading" | "authenticated" | "anonymous" | "error" },
+}));
+
+vi.mock("@/lib/auth-lifecycle", () => ({
+  useAuthLifecycle: () => state.auth,
 }));
 
 vi.mock("@/lib/library", () => ({
@@ -45,6 +50,7 @@ describe("Saved References page", () => {
     state.saved = [];
     state.loaded = true;
     state.error = null;
+    state.auth = { status: "authenticated" };
     state.retry.mockReset();
     state.remove.mockReset();
   });
@@ -56,6 +62,26 @@ describe("Saved References page", () => {
     else Reflect.deleteProperty(URL, "createObjectURL");
     if (originalRevokeObjectURL) Object.defineProperty(URL, "revokeObjectURL", originalRevokeObjectURL);
     else Reflect.deleteProperty(URL, "revokeObjectURL");
+  });
+
+  it("shows guest sign-in guidance without loading private reference controls", () => {
+    state.auth = { status: "anonymous" };
+    state.saved = [{ pmid: "123456", title: "Must not be shown to a guest" }];
+    render(<SavedReferencesPage />);
+
+    expect(screen.getByText("Saved references are available with a MedResearch account.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in or create an account" })).toHaveAttribute("href", "/auth");
+    expect(screen.getByRole("link", { name: "Continue searching" })).toHaveAttribute("href", "/search");
+    expect(screen.queryByText("Must not be shown to a guest")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Export RIS" })).not.toBeInTheDocument();
+  });
+
+  it("waits for account verification before deciding whether references are available", () => {
+    state.auth = { status: "loading" };
+    render(<SavedReferencesPage />);
+    expect(screen.getByRole("status")).toHaveTextContent("Checking your account");
+    expect(screen.queryByText("No saved references yet")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Sign in or create an account" })).not.toBeInTheDocument();
   });
 
   it("shows loading and empty states without exposing export controls", () => {
