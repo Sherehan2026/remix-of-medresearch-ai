@@ -40,7 +40,6 @@ jobs:
         shell: bash
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
-          REQUIRED_TARGET_SHA: 096b12b44970981dab5203492345d05bf9b80076
           REQUIRED_BASE_SHA: 0b9cdb28649a9fbb70e792b7d94f2a5ca46f02f9
           REQUIRED_BRANCH: feature/guest-demo-mode-phase-4
           EVENT_SHA: ${{ github.sha }}
@@ -79,14 +78,14 @@ jobs:
             echo "PASS: PR #32 merge commit and ordered parents verified."
           elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             test "$GITHUB_REF" = "refs/heads/$REQUIRED_BRANCH"
-            test "$EXPECTED_SHA" = "$REQUIRED_TARGET_SHA"
-            test "$REMOTE_HEAD" = "$EVENT_SHA"
+            test -n "$EXPECTED_SHA"
+            test "$EXPECTED_SHA" = "$REMOTE_HEAD"
+            test "$EXPECTED_SHA" = "$EVENT_SHA"
             git cat-file -e "$EXPECTED_SHA^{commit}"
-            git merge-base --is-ancestor "$EXPECTED_SHA" "$REMOTE_HEAD"
             git checkout --detach "$EXPECTED_SHA"
             VERIFIED_SHA="$EXPECTED_SHA"
             LOCK_SHA="$EXPECTED_SHA"
-            echo "PASS: requested immutable target commit is checked out exactly."
+            echo "PASS: manually requested SHA matches the exact current branch head."
           else
             echo "::error::Unsupported event: $EVENT_NAME"
             exit 1
