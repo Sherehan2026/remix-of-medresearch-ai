@@ -543,7 +543,7 @@ async function main() {
       await article.getByRole("button", { name: "Remove from temporary comparison", exact: true }).waitFor({ state: "visible" });
     }
     await guestPage.getByRole("heading", { name: guestTitles[4], exact: true }).waitFor({ state: "visible", timeout: 20000 });
-    const fifthGuestArticle = guestPage.locator("article").filter({ has: guestPage.getByRole("heading", { name: titles[4], exact: true }) });
+    const fifthGuestArticle = guestPage.locator("article").filter({ has: guestPage.getByRole("heading", { name: guestTitles[4], exact: true }) });
     assert.equal(await fifthGuestArticle.getByRole("button", { name: "Add to temporary comparison", exact: true }).isDisabled(), true, "a fifth guest study must be blocked when four are already selected");
     await guestPage.getByRole("link", { name: "Compare", exact: true }).click();
     await guestPage.getByRole("heading", { name: "Compare Evidence" }).waitFor();
@@ -562,7 +562,7 @@ async function main() {
     // Restore four selections so the following identity-transition assertion
     // proves that sign-in clears an active guest comparison, not an empty one.
     await guestPage.goto(`${baseUrl}/search?q=malaria`);
-    for (const title of titles.slice(0, 4)) {
+    for (const title of guestTitles.slice(0, 4)) {
       const article = guestPage.locator("article").filter({ has: guestPage.getByRole("heading", { name: title, exact: true }) });
       await article.getByRole("button", { name: "Add to temporary comparison", exact: true }).click();
     }
