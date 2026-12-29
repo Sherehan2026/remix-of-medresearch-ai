@@ -23,11 +23,13 @@ export const refinePico = createServerFn({ method: "POST" })
       const { runPicoRefinement } = await import("./ai/pico.server");
       const result = await runPicoRefinement(apiKey, data.draft, getRequest().signal);
       if (result.ok && result.runId) setResponseHeader("X-Lovable-AIG-Run-ID", result.runId);
-      const settled = await settleAiUsage(reservation.reservationId, result.ok ? "consume" : "refund");
+      const settled = await settleAiUsage(reservation.reservationId, result.quotaOutcome);
       if (!settled) console.error("PICO AI quota settlement deferred; reservation will expire safely.");
       return result;
     } catch (error) {
-      await settleAiUsage(reservation.reservationId, "refund");
+      // An unexpected exception may occur after provider dispatch. Leave the
+      // reservation pending so expiry fails closed instead of risking a free retry.
+      console.error("AI quota settlement deferred after an unexpected error; reservation will expire safely.");
       throw error;
     }
   });
