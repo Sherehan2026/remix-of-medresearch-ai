@@ -103,3 +103,47 @@ jobs:
             "Preview URL: not returned by the script subdomain endpoint"
           ' "$response_file"
           echo "This read did not enable Preview URLs or modify Worker settings, domains, routes, deployments, or traffic."
+
+      - name: Read matching Cloudflare Preview URL (read-only)
+        env:
+          ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WORKER_NAME: remix-of-medresearch-ai
+          PREVIEW_BRANCH: feature/guest-demo-mode-phase-4
+        shell: bash
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+            --request GET \
+            "https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/workers/${WORKER_NAME}/previews?per_page=100&order_by=deployed_on&order=desc" \
+            --header "Authorization: Bearer ${API_TOKEN}" \
+            --header "Accept: application/json")"
+          if [[ "$status" != "200" ]]; then
+            echo "::error::Cloudflare Preview list read failed with HTTP $status. Response details are withheld."
+            exit 1
+          fi
+          if ! jq -e '.success == true and (.result | type == "array")' "$response_file" >/dev/null; then
+            echo "::error::Cloudflare returned an unsuccessful or unexpected Preview list response."
+            exit 1
+          fi
+          echo "Matching Cloudflare Preview records (read-only):"
+          jq -r --arg branch "$PREVIEW_BRANCH" '
+            [.result[] | select(
+              (.name // "") == $branch or
+              (.slug // "") == "feature-guest-demo-mode-phase-4" or
+              ((.name // "") | contains("guest-demo-mode-phase-4")) or
+              ((.slug // "") | contains("guest-demo-mode-phase-4"))
+            )] |
+            if length == 0 then
+              "No matching Cloudflare Preview currently exists for " + $branch
+            else
+              .[] |
+              "name: " + (.name // "unknown"),
+              "slug: " + (.slug // "unknown"),
+              "deployed_on: " + (.deployed_on // "not deployed"),
+              "URL(s): " + ((.urls // []) | join(", "))
+            end
+          ' "$response_file"
+          echo "This GET request did not create, update, deploy, or enable any Preview."
