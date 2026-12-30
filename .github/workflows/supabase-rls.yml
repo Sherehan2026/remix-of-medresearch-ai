@@ -11,6 +11,7 @@ on:
     paths:
       - ".github/workflows/supabase-rls.yml"
       - "scripts/supabase-rls-isolation.mjs"
+      - "scripts/supabase-rls-auto-enable-privileges.test.mjs"
       - "scripts/supabase-auth-integration.ts"
       - "scripts/supabase-anonymous-auth-integration.ts"
       - "src/test/evidence-auth.integration.test.ts"
@@ -48,6 +49,7 @@ on:
     paths:
       - ".github/workflows/supabase-rls.yml"
       - "scripts/supabase-rls-isolation.mjs"
+      - "scripts/supabase-rls-auto-enable-privileges.test.mjs"
       - "scripts/supabase-auth-integration.ts"
       - "scripts/supabase-anonymous-auth-integration.ts"
       - "scripts/provider-live-smoke-helpers.mjs"
@@ -161,6 +163,10 @@ jobs:
             printf 'JWT_SECRET=%s\n' "$JWT_SECRET"
             printf 'DB_URL=%s\n' "$DB_URL"
           } >> "$GITHUB_ENV"
+      - name: Verify positive EXECUTE revocation path for existing RLS event-trigger function
+        env:
+          SUPABASE_DB_URL: ${{ env.DB_URL }}
+        run: node scripts/supabase-rls-auto-enable-privileges.test.mjs
       - name: Verify two-user RLS isolation using real Auth JWTs
         run: |
           SUPABASE_URL="$API_URL" \
