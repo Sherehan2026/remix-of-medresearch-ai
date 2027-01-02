@@ -417,15 +417,15 @@ async function main() {
     mobilePage.on("console", message => {
       if (message.type() === "error") mobileDiagnostics.push({ type: "console-error", message: message.text() });
     });
-    await mobilePage.route(/eutils\\.ncbi\\.nlm\\.nih\\.gov\\/entrez\\/eutils\\/esearch\\.fcgi/, route => route.fulfill({
+    await mobilePage.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/esearch\.fcgi/, route => route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ esearchresult: { count: "2", retmax: "2", retstart: "0", idlist: pmids } }),
     }));
-    await mobilePage.route(/eutils\\.ncbi\\.nlm\\.nih\\.gov\\/entrez\\/eutils\\/efetch\\.fcgi/, route => route.fulfill({
+    await mobilePage.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/efetch\.fcgi/, route => route.fulfill({
       status: 200, contentType: "application/xml; charset=utf-8", body: pubmedXml,
     }));
-    await mobilePage.route(/api\\.openalex\\.org|www\\.ebi\\.ac\\.uk\\/europepmc|api\\.crossref\\.org/, route => route.abort());
+    await mobilePage.route(/api\.openalex\.org|www\.ebi\.ac\.uk\/europepmc|api\.crossref\.org/, route => route.abort());
     await signIn(mobilePage, userC);
     await mobilePage.goto(`${baseUrl}/search`);
     await mobilePage.getByPlaceholder("e.g. vitamin D supplementation fracture prevention").waitFor({ state: "visible" });
