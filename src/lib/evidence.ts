@@ -331,7 +331,8 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
           || claimVerification.supportingSources.length === 0
           || claimVerification.contradictingSources.length === 0
           || claimVerification.supportingSources.some((pmid) => !citedStudies.has(pmid))
-          || claimVerification.contradictingSources.some((pmid) => !citedStudies.has(pmid))) fail();
+          || claimVerification.contradictingSources.some((pmid) => !citedStudies.has(pmid))
+          || claimVerification.supportingSources.some((pmid) => claimVerification.contradictingSources.includes(pmid))) fail();
       } else if (claimVerification && claimVerification.status !== "SUPPORTED") {
         fail();
       }
