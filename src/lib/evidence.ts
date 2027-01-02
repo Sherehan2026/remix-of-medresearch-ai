@@ -327,12 +327,14 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
         // Surface only a narrow, verbatim polarity conflict: one cited abstract
         // contains the exact claim and another contains its explicit negation.
         // This is lexical contradiction detection, not semantic study synthesis.
-        if (claimVerification?.status !== "CONTRADICTED"
-          || claimVerification.supportingSources.length === 0
-          || claimVerification.contradictingSources.length === 0
-          || claimVerification.supportingSources.some((pmid) => !citedStudies.has(pmid))
-          || claimVerification.contradictingSources.some((pmid) => !citedStudies.has(pmid))
-          || claimVerification.supportingSources.some((pmid) => claimVerification.contradictingSources.includes(pmid))) fail();
+        const supportingPmids = claimVerification.atomicClaims.flatMap((claim) => claim.supportingSources);
+        const contradictingPmids = claimVerification.atomicClaims.flatMap((claim) => claim.contradictingSources);
+        if (claimVerification.status !== "CONTRADICTED"
+          || supportingPmids.length === 0
+          || contradictingPmids.length === 0
+          || supportingPmids.some((pmid) => !citedStudies.has(pmid))
+          || contradictingPmids.some((pmid) => !citedStudies.has(pmid))
+          || supportingPmids.some((pmid) => contradictingPmids.includes(pmid))) fail();
       } else if (claimVerification && claimVerification.status !== "SUPPORTED") {
         fail();
       }
