@@ -217,6 +217,38 @@ async function waitForReactSearchHydration(page) {
   throw new Error(`React search route did not become interactive after 12 observable probes. Last observation: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
 }
 
+async function assertMobileViewport(page, expectedWidth, label) {
+  const metrics = await page.evaluate(() => {
+    const nav = document.querySelector("nav.fixed");
+    const links = nav ? Array.from(nav.querySelectorAll("a")) : [];
+    const boxes = links.map(link => {
+      const rect = link.getBoundingClientRect();
+      return { label: link.innerText.trim(), x: rect.x, y: rect.y, width: rect.width, height: rect.height, right: rect.right, bottom: rect.bottom };
+    });
+    return {
+      viewportWidth: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      bodyWidth: document.body.scrollWidth,
+      navPresent: Boolean(nav),
+      navLinks: boxes,
+      mainRight: document.querySelector("main")?.getBoundingClientRect().right ?? null,
+    };
+  });
+  assert.equal(metrics.viewportWidth, expectedWidth, `${label}: expected mobile viewport width`);
+  assert.ok(metrics.navPresent, `${label}: bottom mobile navigation must be present`);
+  assert.deepEqual(metrics.navLinks.map(link => link.label), ["Dashboard", "Search", "Compare", "Planner", "Saved", "Account"], `${label}: all six mobile navigation destinations must remain visible`);
+  assert.ok(metrics.documentWidth <= expectedWidth, `${label}: page must not overflow horizontally (document ${metrics.documentWidth}px > viewport ${expectedWidth}px)`);
+  assert.ok(metrics.bodyWidth <= expectedWidth, `${label}: body must not overflow horizontally (body ${metrics.bodyWidth}px > viewport ${expectedWidth}px)`);
+  for (const link of metrics.navLinks) {
+    assert.ok(link.x >= 0 && link.right <= expectedWidth, `${label}: ${link.label} navigation item must remain inside the viewport`);
+    assert.ok(link.height >= 36, `${label}: ${link.label} navigation tap target must be at least 36px high`);
+  }
+  for (let index = 1; index < metrics.navLinks.length; index += 1) {
+    assert.ok(metrics.navLinks[index - 1].right <= metrics.navLinks[index].x + 1, `${label}: mobile navigation items must not overlap`);
+  }
+  return metrics;
+}
+
 async function main() {
   const browserDiagnostics = [];
   const emptySearchGetRequests = [];
@@ -227,6 +259,7 @@ async function main() {
   try {
     const userA = await createUser(userAEmail);
     const userB = await createUser(userBEmail);
+    const userC = await createUser(`e2e-mobile-${randomUUID()}@example.test`);
     browser = await chromium.launch({ headless: true });
     contextA = await browser.newContext({ acceptDownloads: true });
     pageA = await contextA.newPage();
@@ -366,6 +399,98 @@ async function main() {
     await pageA.getByText("2 / 4", { exact: true }).waitFor();
     const compareText = await pageA.locator("main").innerText();
     for (const title of titles) assert.ok(compareText.includes(title), "comparison must retain both separate study titles");
+
+    // Dedicated touch-enabled mobile browser journey at two common Android viewport widths.
+    // This uses a separate account so save/readback assertions are independent of the desktop journey.
+    const mobileContext = await browser.newContext({
+      viewport: { width: 360, height: 800 },
+      screen: { width: 360, height: 800 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+      acceptDownloads: true,
+    });
+    const mobilePage = await mobileContext.newPage();
+    const mobileDiagnostics = [];
+    mobilePage.on("pageerror", error => mobileDiagnostics.push({ type: "pageerror", message: error.message }));
+    mobilePage.on("console", message => {
+      if (message.type() === "error") mobileDiagnostics.push({ type: "console-error", message: message.text() });
+    });
+    await mobilePage.route(/eutils\\.ncbi\\.nlm\\.nih\\.gov\\/entrez\\/eutils\\/esearch\\.fcgi/, route => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ esearchresult: { count: "2", retmax: "2", retstart: "0", idlist: pmids } }),
+    }));
+    await mobilePage.route(/eutils\\.ncbi\\.nlm\\.nih\\.gov\\/entrez\\/eutils\\/efetch\\.fcgi/, route => route.fulfill({
+      status: 200, contentType: "application/xml; charset=utf-8", body: pubmedXml,
+    }));
+    await mobilePage.route(/api\\.openalex\\.org|www\\.ebi\\.ac\\.uk\\/europepmc|api\\.crossref\\.org/, route => route.abort());
+    await signIn(mobilePage, userC);
+    await mobilePage.goto(`${baseUrl}/search`);
+    await mobilePage.getByPlaceholder("e.g. vitamin D supplementation fracture prevention").waitFor({ state: "visible" });
+    await assertMobileViewport(mobilePage, 360, "Search at 360x800");
+    const mobileSearchInput = mobilePage.getByPlaceholder("e.g. vitamin D supplementation fracture prevention");
+    const searchBox = await mobileSearchInput.boundingBox();
+    const searchButtonBox = await mobilePage.getByRole("button", { name: "Search", exact: true }).boundingBox();
+    assert.ok(searchBox && searchBox.width >= 180 && searchBox.x >= 0 && searchBox.x + searchBox.width <= 360, "mobile search input must be visible and usable within 360px");
+    assert.ok(searchButtonBox && searchButtonBox.x >= 0 && searchButtonBox.x + searchButtonBox.width <= 360, "mobile Search button must remain within 360px");
+    await mobileSearchInput.fill("malaria");
+    await mobilePage.getByRole("button", { name: "Search", exact: true }).tap();
+    await mobilePage.waitForURL(url => url.pathname === "/search" && url.searchParams.get("q") === "malaria", { timeout: 5000 });
+    for (const title of titles) await mobilePage.getByRole("heading", { name: title, exact: true }).waitFor({ state: "visible", timeout: 20000 });
+    const mobileArticle = mobilePage.locator("article").filter({ has: mobilePage.getByRole("heading", { name: titles[0], exact: true }) });
+    const mobileSaveButtonBox = await mobileArticle.getByRole("button", { name: "Save Study", exact: true }).boundingBox();
+    assert.ok(mobileSaveButtonBox && mobileSaveButtonBox.x >= 0 && mobileSaveButtonBox.x + mobileSaveButtonBox.width <= 360, "mobile Save Study control must remain within the viewport");
+    await mobileArticle.getByRole("button", { name: "Save Study", exact: true }).tap();
+    await mobileArticle.getByRole("button", { name: "Unsave study", exact: true }).waitFor({ state: "visible", timeout: 15000 });
+    await mobilePage.getByRole("link", { name: "Saved", exact: true }).tap();
+    await mobilePage.getByRole("heading", { name: "Saved References" }).waitFor();
+    await mobilePage.getByRole("status").waitFor({ state: "hidden", timeout: 15000 });
+    assert.equal(await mobilePage.locator("ol li").count(), 1, "mobile saved references must restore the saved study");
+    await mobilePage.getByRole("button", { name: "Copy all (Vancouver)" }).tap();
+    const mobileVancouver = await mobilePage.evaluate(() => navigator.clipboard.readText());
+    assert.ok(mobileVancouver.includes(titles[0]), "mobile Vancouver copy must preserve the saved study title");
+    const [mobileRisDownload] = await Promise.all([
+      mobilePage.waitForEvent("download"),
+      mobilePage.getByRole("button", { name: "Export RIS" }).tap(),
+    ]);
+    const mobileRisPath = await mobileRisDownload.path();
+    assert.ok(mobileRisPath, "mobile RIS export must produce a download");
+    const mobileRis = await readFile(mobileRisPath, "utf8");
+    assert.ok(mobileRis.includes(`AN  - PMID: ${pmids[0]}`), "mobile RIS export must preserve the PMID");
+    await mobilePage.getByRole("link", { name: "Compare", exact: true }).tap();
+    await mobilePage.getByRole("heading", { name: "Compare Evidence" }).waitFor();
+    await mobilePage.getByRole("checkbox").waitFor({ state: "visible", timeout: 15000 });
+    await mobilePage.getByRole("checkbox").check();
+    await mobilePage.getByText("1 / 4", { exact: true }).waitFor();
+    const mobileCompareText = await mobilePage.locator("main").innerText();
+    assert.ok(mobileCompareText.includes(titles[0]), "mobile comparison must show the selected saved study");
+    await assertMobileViewport(mobilePage, 360, "Compare at 360x800");
+    await mobilePage.setViewportSize({ width: 390, height: 844 });
+    await assertMobileViewport(mobilePage, 390, "Compare at 390x844");
+    await mobilePage.screenshot({ path: "e2e-artifacts/mobile-compare-390x844.png", fullPage: true });
+    assert.deepEqual(mobileDiagnostics, [], "mobile research journey must not produce browser page or console errors");
+    await writeFile(
+      "e2e-artifacts/mobile-e2e-success.json",
+      JSON.stringify({
+        status: "passed",
+        viewports: ["360x800", "390x844"],
+        checks: {
+          touchEnabledMobileContext: true,
+          sixNavigationDestinationsVisible: true,
+          noHorizontalOverflow: true,
+          navigationTargetsInsideViewportAndNonOverlapping: true,
+          searchInputAndButtonUsable: true,
+          saveStudyByTouch: true,
+          savedReferenceReadback: true,
+          vancouverClipboardCopy: true,
+          risDownloadAndPmidProvenance: true,
+          compareSavedStudyByTouch: true,
+          mobileBrowserErrors: mobileDiagnostics.length,
+        },
+      }, null, 2),
+    );
+    await mobileContext.close();
 
     const contextB = await browser.newContext();
     const pageB = await contextB.newPage();
@@ -613,6 +738,7 @@ async function main() {
         status: "passed",
         headSha: process.env.GITHUB_SHA ?? null,
         checks: {
+          mobileJourney: true,
           authenticatedLoginAndReloadedSession: true,
           twoDistinctPubMedStudyIdentities: 2,
           savedStudiesPersistedAndRestored: 2,
