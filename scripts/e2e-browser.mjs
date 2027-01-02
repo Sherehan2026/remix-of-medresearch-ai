@@ -430,6 +430,10 @@ async function main() {
     }));
     await signIn(mobilePage, userC);
     await mobilePage.getByText("Synced to your MedResearch account.", { exact: false }).waitFor({ state: "visible" });
+    // The Saved route starts an authenticated read after the session label renders.
+    // Let that read settle before navigating away, otherwise Chromium aborts the
+    // in-flight Auth request and the store correctly reports a failed load.
+    await mobilePage.getByRole("status").waitFor({ state: "hidden", timeout: 15000 });
     const mobileDiagnostics = [];
     mobilePage.on("pageerror", error => mobileDiagnostics.push({ type: "pageerror", message: error.message }));
     mobilePage.on("console", message => {
