@@ -327,6 +327,7 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
         // Surface only a narrow, verbatim polarity conflict: one cited abstract
         // contains the exact claim and another contains its explicit negation.
         // This is lexical contradiction detection, not semantic study synthesis.
+        if (!claimVerification) fail();
         const supportingPmids = claimVerification.atomicClaims.flatMap((claim) => claim.supportingSources);
         const contradictingPmids = claimVerification.atomicClaims.flatMap((claim) => claim.contradictingSources);
         if (claimVerification.status !== "CONTRADICTED"
