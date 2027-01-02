@@ -105,6 +105,84 @@ jobs:
       - name: Install Chromium
         run: bunx playwright install --with-deps chromium
 
+      - name: Extend local JWT lifetime for the long browser journey
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Browser E2E deliberately spans multiple minutes and does not test token expiry.
+          # Keep the 60-second expiry in the separate RLS workflow, which tests short-lived Auth JWTs.
+          sed -i 's/^jwt_expiry = 60$/jwt_expiry = 3600/' supabase/config.toml
+          grep -q '^jwt_expiry = 3600        shell: bash
+        run: |
+          set -euo pipefail
+          if ! supabase start -x studio,mailpit,edge-runtime,logflare,vector,postgres-meta,realtime,storage-api,imgproxy,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1; then
+            mkdir -p e2e-artifacts
+            sed -E 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/[REDACTED_JWT]/g' "$RUNNER_TEMP/supabase-start.log" > e2e-artifacts/supabase-start.redacted.log
+            echo "::error::Local Supabase failed to start. Redacted startup diagnostics follow."
+            tail -n 160 e2e-artifacts/supabase-start.redacted.log
+            exit 1
+          fi
+          supabase status -o env > "$RUNNER_TEMP/supabase.env"
+          set -a
+          source "$RUNNER_TEMP/supabase.env"
+          set +a
+          {
+            printf 'SUPABASE_URL=%s\n' "$API_URL"
+            printf 'SUPABASE_ANON_KEY=%s\n' "$ANON_KEY"
+            printf 'SUPABASE_PUBLISHABLE_KEY=%s\n' "$ANON_KEY"
+            printf 'SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SERVICE_ROLE_KEY"
+            printf 'JWT_SECRET=%s\n' "$JWT_SECRET"
+            printf 'VITE_SUPABASE_URL=%s\n' "$API_URL"
+            printf 'VITE_SUPABASE_PUBLISHABLE_KEY=%s\n' "$ANON_KEY"
+          } >> "$GITHUB_ENV"
+
+      - name: Apply migrations to the ephemeral local database
+        run: supabase db reset --local
+      - name: Record applied local Supabase migrations
+        run: supabase migration list --local
+
+      - name: Run local Supabase auth and quota integration tests
+        run: bunx vitest run src/test/evidence-auth.integration.test.ts src/test/ai-quota.integration.test.ts
+
+      - name: Build production application
+        run: bun run build
+
+      - name: Start production Nitro build for real browser journey
+        shell: bash
+        run: |
+          set -euo pipefail
+          nohup bunx --yes wrangler@4 dev --config .output/server/wrangler.json --compatibility-date 2026-12-31 --ip 127.0.0.1 --port 4173 > "$RUNNER_TEMP/medresearch-preview.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/medresearch-dev.pid"
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:4173/ > /dev/null; then
+              echo "E2E_BASE_URL=http://127.0.0.1:4173" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Local MedResearch server did not become ready."
+          tail -n 100 "$RUNNER_TEMP/medresearch-preview.log"
+          exit 1
+
+      - name: Run real Chromium research workflow
+        run: bun scripts/e2e-browser.mjs
+
+      - name: Upload browser failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-e2e-diagnostics-${{ github.run_id }}
+          path: e2e-artifacts/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Stop isolated services
+        if: always()
+        run: |
+          supabase stop --no-backup || true
+          if [ -f "$RUNNER_TEMP/medresearch-dev.pid" ]; then kill "$(cat "$RUNNER_TEMP/medresearch-dev.pid")" 2>/dev/null || true; fi
+ supabase/config.toml
+
       - name: Start isolated local Supabase and apply migrations
         shell: bash
         run: |
