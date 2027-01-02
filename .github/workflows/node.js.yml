@@ -2,27 +2,170 @@ name: Node.js CI
 
 on:
   push:
-    branches: [ "main", "integration/verified-search-fallback-with-identity-guards" ]
+    branches: [ "main", "integration/verified-search-fallback-with-identity-guards", "feature/guest-demo-mode-phase-4" ]
   pull_request:
-    branches: [ "main", "integration/verified-search-fallback-with-identity-guards" ]
+    branches: [ "main", "integration/verified-search-fallback-with-identity-guards", "security/vite-cve-2026-140097-validation" ]
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         node-version: [22.x, 24.x]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Verify branch and immutable workflow SHA
+        shell: bash
+        env:
+          EXPECTED_PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          EXPECTED_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EXPECTED_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          EXPECTED_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          checkout_sha="$(git rev-parse HEAD)"
+
+          echo "CI_EVENT_TYPE=$GITHUB_EVENT_NAME"
+          echo "CI_GITHUB_REF=$GITHUB_REF"
+          echo "CI_GITHUB_SHA=$GITHUB_SHA"
+          echo "CI_CHECKOUT_SHA=$checkout_sha"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            echo "CI_PR_NUMBER=$EXPECTED_PR_NUMBER"
+            echo "CI_PR_MERGE_SHA=$GITHUB_SHA"
+          fi
+
+          if [ "$checkout_sha" != "$GITHUB_SHA" ]; then
+            echo "::error::Refusing to run: checked-out SHA differs from the workflow event SHA"
+            exit 1
+          fi
+
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            case "$GITHUB_REF" in
+              refs/heads/*) ;;
+              *)
+                echo "::error::Refusing to run: push event does not reference a branch"
+                exit 1
+                ;;
+            esac
+            remote_sha="$(git ls-remote --exit-code origin "$GITHUB_REF" | awk '{print $1}')"
+            if [ -z "$remote_sha" ] || [ "$remote_sha" != "$GITHUB_SHA" ]; then
+              echo "::error::Refusing to run: remote branch HEAD differs from the workflow event SHA"
+              exit 1
+            fi
+          elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            if [ -z "$EXPECTED_PR_NUMBER" ]; then
+              echo "::error::Refusing to run: pull_request number is unavailable"
+              exit 1
+            fi
+            expected_ref="refs/pull/$EXPECTED_PR_NUMBER/merge"
+            if [ "$EXPECTED_PR_NUMBER" != "32" ] ||
+               [ "$EXPECTED_PR_HEAD_REF" != "feature/guest-demo-mode-phase-4" ] ||
+               [ "$EXPECTED_PR_BASE_REF" != "security/vite-cve-2026-140097-validation" ] ||
+               [ "$EXPECTED_PR_BASE_SHA" != "0b9cdb28649a9fbb70e792b7d94f2a5ca46f02f9" ] ||
+               [ "$GITHUB_REF" != "$expected_ref" ]; then
+              echo "::error::Refusing to run: PR number, exact head/base refs, base SHA or merge ref differs from the authorized PR."
+              exit 1
+            fi
+            parent_line="$(git rev-list --parents -n 1 "$GITHUB_SHA")"
+            read -r merge_sha base_parent head_parent extra_parent <<< "$parent_line"
+            test "$merge_sha" = "$GITHUB_SHA"
+            test "$base_parent" = "$EXPECTED_PR_BASE_SHA"
+            test "$head_parent" = "$EXPECTED_PR_HEAD_SHA"
+            test -z "${extra_parent:-}"
+            echo "ARCHIVE_BASE_SHA=$base_parent" >> "$GITHUB_ENV"
+            echo "ARCHIVE_HEAD_SHA=$head_parent" >> "$GITHUB_ENV"
+          else
+            echo "::error::Refusing to run: unsupported event $GITHUB_EVENT_NAME"
+            exit 1
+          fi
+
+          echo "PASS: event type, exact event ref, checkout SHA, and event SHA checks passed."
+
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ matrix.node-version }}
-      - uses: oven-sh/setup-bun@v2
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+
+      - name: Prepare immutable base lockfile for archive verification
+        if: github.event_name == 'pull_request' && matrix.node-version == '22.x'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$ARCHIVE_BASE_SHA" = "0b9cdb28649a9fbb70e792b7d94f2a5ca46f02f9"
+          git show "$ARCHIVE_BASE_SHA:bun.lock" > "$RUNNER_TEMP/bun.lock"
+          mkdir -p verification-output
+
+      - name: Record Bun version and run production-only vulnerability audit
+        id: production_audit
+        if: github.event_name == 'pull_request' && matrix.node-version == '22.x'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun --version | tee verification-output/bun-version.txt
+          date -u +%Y-%m-%dT%H:%M:%SZ > verification-output/bun-audit-checked-at.txt
+          set +e
+          bun audit --prod --json > verification-output/bun-audit-production.json 2> verification-output/bun-audit-production.stderr
+          audit_status=$?
+          set -e
+          printf '%s\n' "$audit_status" > verification-output/bun-audit-exit-code.txt
+          exit "$audit_status"
+
+      - name: Verify locked archives with independent SHA-512
+        id: archive_verification
+        if: github.event_name == 'pull_request' && matrix.node-version == '22.x'
+        continue-on-error: true
+        shell: bash
+        env:
+          LOCK_FILE: ${{ runner.temp }}/bun.lock
+          OUTPUT_DIR: verification-output
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: feature/guest-demo-mode-phase-4
+          BASE_SHA: ${{ env.ARCHIVE_BASE_SHA }}
+          WORKFLOW_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: node .github/scripts/verify-locked-archives.mjs
+
       - run: bun install --frozen-lockfile
       - run: bun run build
       - name: Scan production browser assets for server-only secrets
         run: node scripts/check-client-bundle.mjs
+      - name: Scan production Nitro SSR output for embedded credentials
+        run: node scripts/check-server-bundle.mjs
       - run: bunx tsc --noEmit
       - run: bun run test
       - run: bun run lint
+
+      - name: Upload production audit and archive verification evidence
+        if: always() && github.event_name == 'pull_request' && matrix.node-version == '22.x'
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-security-evidence-${{ github.sha }}-${{ github.run_id }}
+          path: verification-output/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Enforce clean production audit and complete archive verification
+        if: always() && github.event_name == 'pull_request' && matrix.node-version == '22.x'
+        shell: bash
+        env:
+          AUDIT_OUTCOME: ${{ steps.production_audit.outcome }}
+          ARCHIVE_OUTCOME: ${{ steps.archive_verification.outcome }}
+        run: |
+          set -euo pipefail
+          test "$AUDIT_OUTCOME" = "success"
+          test "$ARCHIVE_OUTCOME" = "success"
+          test "$(cat verification-output/bun-audit-exit-code.txt)" = "0"
+          echo "PASS: production-only audit and all archive SHA-512 checks passed."

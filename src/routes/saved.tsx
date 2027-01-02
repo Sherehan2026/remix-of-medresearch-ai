@@ -5,6 +5,7 @@ import { removeSaved, retrySavedLoad, useSaved, useSavedLoaded, useSavedStatus }
 import { vancouver } from "@/lib/pubmed";
 import { toBibTeX, toRis } from "@/lib/citation-export";
 import { PageHeader } from "@/components/AppShell";
+import { useAuthLifecycle } from "@/lib/auth-lifecycle";
 
 const UNVERIFIED_COPY_WARNING = "[UNVERIFIED SOURCE RECORD — VERIFY ORIGINAL]";
 
@@ -26,6 +27,7 @@ export function SavedReferencesPage() {
   const saved = useSaved();
   const loaded = useSavedLoaded();
   const loadError = useSavedStatus();
+  const auth = useAuthLifecycle();
   const [copied, setCopied] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState("");
   const citationForCopy = (study: (typeof saved)[number]) =>
@@ -53,9 +55,20 @@ export function SavedReferencesPage() {
   const all = saved.map((s, i) => `${i + 1}. ${citationForCopy(s)}`).join("\n");
   return (
     <div>
-      <PageHeader title="Saved References" sub="Synced to your MedResearch account. Citations use source metadata — verify before submission." />
+      <PageHeader title="Saved References" sub={auth.status === "authenticated" ? "Synced to your MedResearch account. Citations use source metadata — verify before submission." : "Sign in to access references saved to your account."} />
       {removeError && <p role="alert" className="mb-3 text-sm text-destructive">{removeError}</p>}
-      {loadError ? (
+      {auth.status === "loading" ? (
+        <div role="status" className="rounded-lg border p-6 text-center text-sm text-muted-foreground">Checking your account…</div>
+      ) : auth.status !== "authenticated" ? (
+        <div className="rounded-lg border p-6 text-center">
+          <p className="font-medium">Saved references are available with a MedResearch account.</p>
+          {auth.status === "error" && <p role="alert" className="mt-2 text-sm text-destructive">We could not verify your account session. Please sign in again.</p>}
+          <div className="mt-4 flex flex-wrap justify-center gap-3 text-sm">
+            <Link to="/auth" className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground">Sign in or create an account</Link>
+            <Link to="/search" className="rounded-md border px-4 py-2 font-medium">Continue searching</Link>
+          </div>
+        </div>
+      ) : loadError ? (
         <div role="alert" className="rounded-lg border border-destructive/40 p-6 text-center text-sm text-destructive">Could not load your saved references. They have not been deleted. Please retry after checking your connection. <button onClick={() => { void retrySavedLoad(); }} className="ml-1 underline">Retry</button></div>
       ) : !loaded ? (
         <div role="status" className="rounded-lg border p-6 text-center text-sm text-muted-foreground">Loading your saved references…</div>

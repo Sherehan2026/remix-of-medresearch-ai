@@ -1,0 +1,149 @@
+name: Cloudflare Read-Only Deployment Audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-readonly-audit
+  cancel-in-progress: false
+
+jobs:
+  inspect-deployments:
+    name: Inspect Worker deployments (read-only)
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/feature/guest-demo-mode-phase-4'
+    timeout-minutes: 5
+    steps:
+      - name: Validate required configuration
+        env:
+          ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${ACCOUNT_ID}" ]]; then
+            echo "::error::Missing repository variable CLOUDFLARE_ACCOUNT_ID."
+            exit 1
+          fi
+          if [[ -z "${API_TOKEN}" ]]; then
+            echo "::error::Missing repository secret CLOUDFLARE_API_TOKEN."
+            exit 1
+          fi
+          if [[ ! "${ACCOUNT_ID}" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            echo "::error::CLOUDFLARE_ACCOUNT_ID must be a 32-character hexadecimal account ID."
+            exit 1
+          fi
+          echo "Required configuration is present."
+
+      - name: Read Worker deployment metadata
+        env:
+          ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WORKER_NAME: remix-of-medresearch-ai
+        shell: bash
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+            --request GET \
+            "https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts/${WORKER_NAME}/deployments?per_page=100" \
+            --header "Authorization: Bearer ${API_TOKEN}" \
+            --header "Accept: application/json")"
+          if [[ "$status" != "200" ]]; then
+            echo "::error::Cloudflare read request failed with HTTP $status. Response details are withheld to avoid exposing account data."
+            exit 1
+          fi
+          if ! jq -e '.success == true and (.result.deployments | type == "array")' "$response_file" >/dev/null; then
+            echo "::error::Cloudflare returned an unsuccessful or unexpected response."
+            exit 1
+          fi
+          echo "Cloudflare API read succeeded. Deployment metadata:"
+          jq -r '
+            .result.deployments[] |
+            [
+              (.id // "unknown"),
+              (.created_on // "unknown"),
+              (.source // "unknown"),
+              ((.versions // []) | map((.version_id // "unknown") + ":" + ((.percentage // 0)|tostring) + "%") | join(","))
+            ] | @tsv
+          ' "$response_file"
+          echo "No deployment, Worker setting, secret, route, or traffic configuration was modified."
+
+      - name: Read Worker URL and Preview configuration (read-only)
+        env:
+          ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WORKER_NAME: remix-of-medresearch-ai
+        shell: bash
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+            --request GET \
+            "https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts/${WORKER_NAME}/subdomain" \
+            --header "Authorization: Bearer ${API_TOKEN}" \
+            --header "Accept: application/json")"
+          if [[ "$status" != "200" ]]; then
+            echo "::error::Cloudflare Worker configuration read failed with HTTP $status. Response details are withheld."
+            exit 1
+          fi
+          if ! jq -e '.success == true and (.result | type == "object")' "$response_file" >/dev/null; then
+            echo "::error::Cloudflare returned an unsuccessful or unexpected Worker configuration response."
+            exit 1
+          fi
+          echo "Worker URL and Preview configuration (read-only):"
+          jq -r '
+            "workers.dev enabled: " + ((.result.enabled // false) | tostring),
+            "Preview URLs enabled: " + ((.result.previews_enabled // false) | tostring),
+            "Preview URL: not returned by the script subdomain endpoint"
+          ' "$response_file"
+          echo "This read did not enable Preview URLs or modify Worker settings, domains, routes, deployments, or traffic."
+
+      - name: Read matching Cloudflare Preview URL (read-only)
+        env:
+          ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WORKER_NAME: remix-of-medresearch-ai
+          PREVIEW_BRANCH: feature/guest-demo-mode-phase-4
+        shell: bash
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+            --request GET \
+            "https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/workers/${WORKER_NAME}/previews?per_page=100&order_by=deployed_on&order=desc" \
+            --header "Authorization: Bearer ${API_TOKEN}" \
+            --header "Accept: application/json")"
+          if [[ "$status" != "200" ]]; then
+            echo "::error::Cloudflare Preview list read failed with HTTP $status. Response details are withheld."
+            exit 1
+          fi
+          if ! jq -e '.success == true and (.result | type == "array")' "$response_file" >/dev/null; then
+            echo "::error::Cloudflare returned an unsuccessful or unexpected Preview list response."
+            exit 1
+          fi
+          echo "Matching Cloudflare Preview records (read-only):"
+          jq -r --arg branch "$PREVIEW_BRANCH" '
+            [.result[] | select(
+              (.name // "") == $branch or
+              (.slug // "") == "feature-guest-demo-mode-phase-4" or
+              ((.name // "") | contains("guest-demo-mode-phase-4")) or
+              ((.slug // "") | contains("guest-demo-mode-phase-4"))
+            )] |
+            if length == 0 then
+              "No matching Cloudflare Preview currently exists for " + $branch
+            else
+              .[] |
+              "name: " + (.name // "unknown"),
+              "slug: " + (.slug // "unknown"),
+              "deployed_on: " + (.deployed_on // "not deployed"),
+              "URL(s): " + ((.urls // []) | join(", "))
+            end
+          ' "$response_file"
+          echo "This GET request did not create, update, deploy, or enable any Preview."

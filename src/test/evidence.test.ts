@@ -1073,6 +1073,66 @@ describe("Evidence safeguards", () => {
     expect(() => validateEvidenceAnalysis(unsupported, studies)).toThrow();
   });
 
+  it("accepts a narrowly verified disagreement when one abstract states and another explicitly negates the same claim", () => {
+    const selected: [EvidenceStudy, EvidenceStudy] = [
+      { ...studies[0], abstract: [{ label: "Results", text: "Treatment was effective. The outcome was measured at follow-up." }] },
+      { ...studies[1], abstract: [{ label: "Results", text: "Treatment was not effective. The outcome was measured at follow-up." }] },
+    ];
+    const candidate = {
+      ...output(),
+      studies: selected.map((study) => ({
+        pmid: study.pmid,
+        ...Object.fromEntries(Object.keys(studyFields).map((key) => [key, null])),
+        evidenceType: "unclear" as const,
+        evidenceQuote: null,
+      })),
+      disagreements: [{
+        text: "Treatment was effective.",
+        sources: [
+          { pmid: "123", quote: selected[0].abstract[0]!.text },
+          { pmid: "456", quote: selected[1].abstract[0]!.text },
+        ],
+      }],
+    };
+    expect(validateEvidenceAnalysis(candidate, selected).disagreements).toHaveLength(1);
+  });
+
+  it("does not treat opposite-polarity sentences within one study as a cross-study disagreement", () => {
+    const selected: [EvidenceStudy, EvidenceStudy] = [
+      { ...studies[0], abstract: [{ label: "Results", text: "Treatment was effective. Treatment was not effective." }] },
+      { ...studies[1], abstract: [{ label: "Results", text: "The participants completed the assessment." }] },
+    ];
+    const candidate = {
+      ...output(),
+      disagreements: [{
+        text: "Treatment was effective.",
+        sources: [
+          { pmid: "123", quote: selected[0].abstract[0]!.text },
+          { pmid: "456", quote: selected[1].abstract[0]!.text },
+        ],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(candidate, selected)).toThrow();
+  });
+
+  it("does not label merely different or unrelated excerpts as a verified disagreement", () => {
+    const selected: [EvidenceStudy, EvidenceStudy] = [
+      { ...studies[0], abstract: [{ label: "Results", text: "Treatment was effective. The outcome was measured at follow-up." }] },
+      { ...studies[1], abstract: [{ label: "Results", text: "The participants completed the assessment. The outcome was measured at follow-up." }] },
+    ];
+    const candidate = {
+      ...output(),
+      disagreements: [{
+        text: "Treatment was effective.",
+        sources: [
+          { pmid: "123", quote: selected[0].abstract[0]!.text },
+          { pmid: "456", quote: selected[1].abstract[0]!.text },
+        ],
+      }],
+    };
+    expect(() => validateEvidenceAnalysis(candidate, selected)).toThrow();
+  });
+
   it("rejects an agreement claim that is not present verbatim in every cited abstract", () => {
     const unsupported = {
       ...output(),

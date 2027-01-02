@@ -15,7 +15,7 @@ export async function runPicoRefinement(apiKey: string, draft: string, signal: A
     supabaseAdmin.from("ai_access_blocks").select("status,updated_at").eq("status", 402).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const accessDecision = resolveAiAccessBlock(featureBlockResult, providerBlockResult);
-  if (accessDecision.kind === "unavailable") return { ok: false as const, status: 503, message: "AI access could not be checked. Your draft is unchanged." };
+  if (accessDecision.kind === "unavailable") return { ok: false as const, quotaOutcome: "refund" as const, status: 503, message: "AI access could not be checked. Your draft is unchanged." };
   if (accessDecision.kind === "blocked") {
     const block = accessDecision;
     const message = block.status === 402
@@ -23,9 +23,9 @@ export async function runPicoRefinement(apiKey: string, draft: string, signal: A
       : block.status === 401 || block.status === 403
         ? "The AI provider denied access. The original research data remain available."
         : "The requested AI model or service is unavailable. The original research data remain available.";
-    return { ok: false as const, status: block.status, message };
+    return { ok: false as const, quotaOutcome: "refund" as const, status: block.status, message };
   }
-  if (signal.aborted) return { ok: false as const, status: 499, message: "Suggestion stopped. Your draft is unchanged." };
+  if (signal.aborted) return { ok: false as const, quotaOutcome: "refund" as const, status: 499, message: "Suggestion stopped. Your draft is unchanged." };
   const run = createLovableAiGatewayRunIdFetch();
   const provider = createOpenAI({
     baseURL: "https://ai.gateway.lovable.dev/v1", apiKey,
@@ -46,9 +46,9 @@ export async function runPicoRefinement(apiKey: string, draft: string, signal: A
       if (part.type === "error") throw part.error;
     }
     const suggestion = asPlanningSuggestion(await result.output);
-    return { ok: true as const, suggestion, runId: run.getRunId() };
+    return { ok: true as const, quotaOutcome: "consume" as const, suggestion, runId: run.getRunId() };
   } catch (error) {
-    if (signal.aborted) return { ok: false as const, status: 499, message: "Suggestion stopped. Your draft is unchanged." };
+    if (signal.aborted) return { ok: false as const, quotaOutcome: "consume" as const, status: 499, message: "Suggestion stopped. Your draft is unchanged." };
     let status = 500;
     let message = "The AI could not provide a planning suggestion. Your draft is unchanged.";
     if (APICallError.isInstance(error)) {
@@ -66,6 +66,6 @@ export async function runPicoRefinement(apiKey: string, draft: string, signal: A
         if (saveError) console.error("Unable to persist AI access block", saveError.code);
       }
     }
-    return { ok: false as const, status, message };
+    return { ok: false as const, quotaOutcome: "consume" as const, status, message };
   }
 }

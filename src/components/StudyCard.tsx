@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
+import { Bookmark, BookmarkCheck, ExternalLink, GitCompare } from "lucide-react";
 import { formatPublicationTypeLabel, studyIdentifierLabel, verifiedStudyFieldSourceUrl, verifiedStudyAbstractSourceUrl, verifiedStudyDoiUrl, verifiedStudyPrimarySourceUrl, type PubMedEditorialFlag, type Study, type StudyField } from "@/lib/pubmed";
 import { toggleSaved, useSaved } from "@/lib/library";
+import { useAuthLifecycle } from "@/lib/auth-lifecycle";
+import { guestComparisonLimit, toggleGuestComparison, useGuestComparison } from "@/lib/guest-comparison";
 import { Button } from "@/components/ui/button";
 
 function formatPubMedPublicationDate(date: { year: string; month?: string; day?: string; medlineDate?: string }): string {
@@ -21,7 +23,10 @@ const editorialFlagLabels: Record<PubMedEditorialFlag, string> = {
 };
 
 export function StudyCard({ s }: { s: Study }) {
+  const auth = useAuthLifecycle();
   const saved = useSaved().some((x) => x.pmid === s.pmid);
+  const guestComparison = useGuestComparison();
+  const guestSelected = guestComparison.some((x) => x.pmid === s.pmid);
   const [open, setOpen] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -64,11 +69,18 @@ export function StudyCard({ s }: { s: Study }) {
     <article className="rounded-lg border bg-card p-4 md:p-5">
       <div className="flex gap-3">
         <h3 className="flex-1 text-base font-semibold leading-snug md:text-lg">{conflictedFields.has("title") ? "Title withheld — source records disagree" : s.title}</h3>
-        <Button onClick={save} disabled={saving || s.identityStatus === "unresolved"} aria-label={saved ? "Unsave study" : "Save Study"} aria-pressed={saved} variant={saved ? "secondary" : "outline"} size="sm" className="h-fit shrink-0 px-2 py-2" title={s.identityStatus === "unresolved" ? "This source record has an unresolved identity conflict and cannot be saved as a verified study." : saved ? "Remove from Saved References" : "Save to Saved References"}>
-          {saved ? <BookmarkCheck /> : <Bookmark />}<span>{saved ? "Saved" : "Save Study"}</span>
-        </Button>
+        {auth.status === "authenticated" ? (
+          <Button onClick={save} disabled={saving || s.identityStatus === "unresolved"} aria-label={saved ? "Unsave study" : "Save Study"} aria-pressed={saved} variant={saved ? "secondary" : "outline"} size="sm" className="h-fit shrink-0 px-2 py-2" title={s.identityStatus === "unresolved" ? "This source record has an unresolved identity conflict and cannot be saved as a verified study." : saved ? "Remove from Saved References" : "Save to Saved References"}>
+            {saved ? <BookmarkCheck /> : <Bookmark />}<span>{saved ? "Saved" : "Save Study"}</span>
+          </Button>
+        ) : (
+          <a href="/auth" className="inline-flex h-fit shrink-0 items-center gap-2 rounded-md border px-2 py-2 text-sm font-medium" aria-label="Sign in to save study" title="Sign in to save this study to your private references">
+            <Bookmark /><span>Sign in to save</span>
+          </a>
+        )}
       </div>
       {saveError && <p role="alert" className="mt-2 text-xs text-destructive">{saveError} <Link to="/auth" className="underline">Sign in</Link></p>}
+      <div className="mt-2 flex flex-wrap items-center gap-2"><Button variant={guestSelected ? "secondary" : "outline"} size="sm" onClick={() => toggleGuestComparison(s)} disabled={!guestSelected && guestComparison.length >= guestComparisonLimit} aria-pressed={guestSelected}><GitCompare />{guestSelected ? "Remove from temporary comparison" : "Add to temporary comparison"}</Button><span className="text-xs text-muted-foreground">Temporary · up to {guestComparisonLimit} studies · not saved</span></div>
       <p className="mt-1 text-sm text-muted-foreground">{authors || "No authors listed"}</p>
       {s.identityStatus === "unresolved" && <p role="status" className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Unresolved identity conflict: this provider record is preserved for review and is not linked to a verified PMID publication.</p>}
       {s.metadataConflicts?.length ? (

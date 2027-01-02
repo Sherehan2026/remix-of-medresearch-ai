@@ -309,7 +309,7 @@ async function loadSaved() {
     throw authError;
   }
   if (version !== loadVersion) return;
-  if (!auth.user) { cache = []; loadError = null; loaded = true; emit(); return; }
+  if (!auth.user || auth.user.is_anonymous) { cache = []; loadError = null; loaded = true; emit(); return; }
   const { data, error } = await supabase.from("saved_studies").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false });
   if (error) throw error;
   // A slower response from a previous account must never overwrite the current account cache.
@@ -406,7 +406,7 @@ async function toggleSavedUnlocked(study: Study, expectedUserId: string) {
   }
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
-  if (!auth.user) throw new Error("Sign in to save references to your account.");
+  if (!auth.user || auth.user.is_anonymous) throw new Error("Sign in with a registered account to save references.");
   if (auth.user.id !== expectedUserId) throw new Error("Your account changed before this save completed. Please retry.");
   const { data: existing, error: findError } = await supabase.from("saved_studies").select("id").eq("user_id", auth.user.id).eq("pmid", study.pmid).maybeSingle();
   if (findError) throw findError;
@@ -459,7 +459,7 @@ async function removeSavedUnlocked(pmid: string, expectedUserId: string) {
   pmid = normalizedPmid;
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
-  if (!auth.user) throw new Error("Sign in to manage saved references.");
+  if (!auth.user || auth.user.is_anonymous) throw new Error("Sign in with a registered account to manage saved references.");
   if (auth.user.id !== expectedUserId) throw new Error("Your account changed before this removal completed. Please retry.");
   const { error } = await supabase.from("saved_studies").delete().eq("user_id", auth.user.id).eq("pmid", pmid);
   if (error) throw error;

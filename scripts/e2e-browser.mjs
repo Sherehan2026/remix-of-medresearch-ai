@@ -23,7 +23,14 @@ const titles = [
   "Impact of environmental determinants on malaria incidence: a systematic review",
   "Seasonal Variation and Abundance of Mosquito Fauna in Poultry Farms in Peninsular Malaysia",
 ];
+const guestTitles = [
+  ...titles,
+  "Guest E2E synthetic study 3",
+  "Guest E2E synthetic study 4",
+  "Guest E2E synthetic study 5",
+];
 const pmids = ["43212500", "43200230"];
+const guestPmids = [...pmids, "99990003", "99990004", "99990005"];
 
 const pubmedXml = `<?xml version="1.0" encoding="UTF-8"?>
 <PubmedArticleSet>
@@ -75,6 +82,22 @@ const pubmedXml = `<?xml version="1.0" encoding="UTF-8"?>
   </PubmedArticle>
 </PubmedArticleSet>`;
 
+const syntheticGuestArticles = [3, 4, 5].map((number) => {
+  const pmid = `9999000${number}`;
+  return `<PubmedArticle>
+    <MedlineCitation><PMID Version="1">${pmid}</PMID><Article PubModel="Electronic">
+      <Journal><JournalIssue><PubDate><Year>2026</Year></PubDate></JournalIssue><Title>Guest E2E Test Journal</Title><ISOAbbreviation>Guest E2E Test J</ISOAbbreviation></Journal>
+      <ArticleTitle>Guest E2E synthetic study ${number}</ArticleTitle>
+      <AuthorList CompleteYN="Y"><Author ValidYN="Y"><LastName>Fixture</LastName><ForeName>Author ${number}</ForeName><Initials>FA</Initials></Author></AuthorList>
+      <Language>eng</Language>
+      <PublicationTypeList><PublicationType UI="D016428">Journal Article</PublicationType></PublicationTypeList>
+      <Abstract><AbstractText Label="BACKGROUND">Synthetic browser test fixture for temporary comparison limits.</AbstractText></Abstract>
+    </Article></MedlineCitation>
+    <PubmedData><ArticleIdList><ArticleId IdType="pubmed">${pmid}</ArticleId></ArticleIdList></PubmedData>
+  </PubmedArticle>`;
+}).join("");
+const guestPubmedXml = pubmedXml.replace("</PubmedArticleSet>", `${syntheticGuestArticles}</PubmedArticleSet>`);
+
 function createExpiredJwt(subject) {
   const now = Math.floor(Date.now() / 1000);
   const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
@@ -91,8 +114,8 @@ async function createUser(email) {
   return { id: result.data.user.id, email };
 }
 
-async function signIn(page, user) {
-  await page.goto(`${baseUrl}/auth`);
+async function signIn(page, user, { navigateToAuth = true, reloadAfterSignIn = true } = {}) {
+  if (navigateToAuth) await page.goto(`${baseUrl}/auth`);
 
   // A Playwright click can occur before React attaches handlers. Prove the
   // client-side mode transition by observing the submit button change, retrying
@@ -158,8 +181,10 @@ async function signIn(page, user) {
 
   // Reload proves that the authenticated session survives a full document
   // navigation rather than merely keeping client-side route state.
-  await page.reload();
-  await page.waitForURL(url => url.pathname === "/saved", { timeout: 10000 });
+  if (reloadAfterSignIn) {
+    await page.reload();
+    await page.waitForURL(url => url.pathname === "/saved", { timeout: 10000 });
+  }
 }
 
 async function waitForReactSearchHydration(page) {
@@ -192,14 +217,53 @@ async function waitForReactSearchHydration(page) {
   throw new Error(`React search route did not become interactive after 12 observable probes. Last observation: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
 }
 
+async function assertMobileViewport(page, expectedWidth, label) {
+  const metrics = await page.evaluate(() => {
+    const nav = document.querySelector("nav.fixed");
+    const links = nav ? Array.from(nav.querySelectorAll("a")) : [];
+    const boxes = links.map(link => {
+      const rect = link.getBoundingClientRect();
+      return { label: link.innerText.trim(), x: rect.x, y: rect.y, width: rect.width, height: rect.height, right: rect.right, bottom: rect.bottom };
+    });
+    return {
+      viewportWidth: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      bodyWidth: document.body.scrollWidth,
+      navPresent: Boolean(nav),
+      navLinks: boxes,
+      mainRight: document.querySelector("main")?.getBoundingClientRect().right ?? null,
+    };
+  });
+  assert.equal(metrics.viewportWidth, expectedWidth, `${label}: expected mobile viewport width`);
+  assert.ok(metrics.navPresent, `${label}: bottom mobile navigation must be present`);
+  assert.deepEqual(metrics.navLinks.map(link => link.label), ["Dashboard", "Search", "Compare", "Planner", "Saved", "Account"], `${label}: all six mobile navigation destinations must remain visible`);
+  assert.ok(metrics.documentWidth <= expectedWidth, `${label}: page must not overflow horizontally (document ${metrics.documentWidth}px > viewport ${expectedWidth}px)`);
+  assert.ok(metrics.bodyWidth <= expectedWidth, `${label}: body must not overflow horizontally (body ${metrics.bodyWidth}px > viewport ${expectedWidth}px)`);
+  for (const link of metrics.navLinks) {
+    assert.ok(link.x >= 0 && link.right <= expectedWidth, `${label}: ${link.label} navigation item must remain inside the viewport`);
+    assert.ok(link.height >= 36, `${label}: ${link.label} navigation tap target must be at least 36px high`);
+  }
+  for (let index = 1; index < metrics.navLinks.length; index += 1) {
+    assert.ok(metrics.navLinks[index - 1].right <= metrics.navLinks[index].x + 1, `${label}: mobile navigation items must not overlap`);
+  }
+  return metrics;
+}
+
 async function main() {
-  const userA = await createUser(userAEmail);
-  const userB = await createUser(userBEmail);
-  const browser = await chromium.launch({ headless: true });
-  const contextA = await browser.newContext({ acceptDownloads: true });
-  const pageA = await contextA.newPage();
   const browserDiagnostics = [];
   const emptySearchGetRequests = [];
+  let browser;
+  let contextA;
+  let pageA;
+  let diagnosticPage;
+  try {
+    const userA = await createUser(userAEmail);
+    const userB = await createUser(userBEmail);
+    const userC = await createUser(`e2e-mobile-${randomUUID()}@example.test`);
+    browser = await chromium.launch({ headless: true });
+    contextA = await browser.newContext({ acceptDownloads: true });
+    pageA = await contextA.newPage();
+    diagnosticPage = pageA;
   pageA.on("request", request => {
     const rawUrl = request.url();
     const url = new URL(rawUrl);
@@ -247,7 +311,6 @@ async function main() {
   }));
   await pageA.route(/api\.openalex\.org|www\.ebi\.ac\.uk\/europepmc|api\.crossref\.org/, route => route.abort());
 
-  try {
     await signIn(pageA, userA);
     await pageA.goto(`${baseUrl}/search`);
     await waitForReactSearchHydration(pageA);
@@ -337,6 +400,111 @@ async function main() {
     const compareText = await pageA.locator("main").innerText();
     for (const title of titles) assert.ok(compareText.includes(title), "comparison must retain both separate study titles");
 
+    // Dedicated touch-enabled mobile browser journey at two common Android viewport widths.
+    // This uses a separate account so save/readback assertions are independent of the desktop journey.
+    const mobileContext = await browser.newContext({
+      viewport: { width: 360, height: 800 },
+      screen: { width: 360, height: 800 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+      acceptDownloads: true,
+    });
+    const mobilePage = await mobileContext.newPage();
+    await mobileContext.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await mobilePage.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/esearch\.fcgi/, route => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ esearchresult: { count: "2", retmax: "2", retstart: "0", idlist: pmids } }),
+    }));
+    await mobilePage.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/efetch\.fcgi/, route => route.fulfill({
+      status: 200, contentType: "application/xml; charset=utf-8", body: pubmedXml,
+    }));
+    // Keep the mobile run deterministic and offline for secondary providers.
+    // Empty successful responses avoid Chromium's generic ERR_FAILED console noise
+    // caused by intentionally aborting these requests.
+    await mobilePage.route(/api\.openalex\.org|www\.ebi\.ac\.uk\/europepmc|api\.crossref\.org/, route => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({}),
+    }));
+    await signIn(mobilePage, userC);
+    await mobilePage.getByText("Synced to your MedResearch account.", { exact: false }).waitFor({ state: "visible" });
+    // The Saved route starts an authenticated read after the session label renders.
+    // Let that read settle before navigating away, otherwise Chromium aborts the
+    // in-flight Auth request and the store correctly reports a failed load.
+    await mobilePage.getByRole("status").waitFor({ state: "hidden", timeout: 15000 });
+    const mobileDiagnostics = [];
+    mobilePage.on("pageerror", error => mobileDiagnostics.push({ type: "pageerror", message: error.message }));
+    mobilePage.on("console", message => {
+      if (message.type() === "error") mobileDiagnostics.push({ type: "console-error", message: message.text() });
+    });
+    await mobilePage.goto(`${baseUrl}/search`);
+    await mobilePage.getByPlaceholder("e.g. vitamin D supplementation fracture prevention").waitFor({ state: "visible" });
+    await assertMobileViewport(mobilePage, 360, "Search at 360x800");
+    const mobileSearchInput = mobilePage.getByPlaceholder("e.g. vitamin D supplementation fracture prevention");
+    const searchBox = await mobileSearchInput.boundingBox();
+    const searchButtonBox = await mobilePage.getByRole("button", { name: "Search", exact: true }).boundingBox();
+    assert.ok(searchBox && searchBox.width >= 180 && searchBox.x >= 0 && searchBox.x + searchBox.width <= 360, "mobile search input must be visible and usable within 360px");
+    assert.ok(searchButtonBox && searchButtonBox.x >= 0 && searchButtonBox.x + searchButtonBox.width <= 360, "mobile Search button must remain within 360px");
+    await mobileSearchInput.fill("malaria");
+    await mobilePage.getByRole("button", { name: "Search", exact: true }).tap();
+    await mobilePage.waitForURL(url => url.pathname === "/search" && url.searchParams.get("q") === "malaria", { timeout: 5000 });
+    for (const title of titles) await mobilePage.getByRole("heading", { name: title, exact: true }).waitFor({ state: "visible", timeout: 20000 });
+    const mobileArticle = mobilePage.locator("article").filter({ has: mobilePage.getByRole("heading", { name: titles[0], exact: true }) });
+    const mobileSaveButtonBox = await mobileArticle.getByRole("button", { name: "Save Study", exact: true }).boundingBox();
+    assert.ok(mobileSaveButtonBox && mobileSaveButtonBox.x >= 0 && mobileSaveButtonBox.x + mobileSaveButtonBox.width <= 360, "mobile Save Study control must remain within the viewport");
+    await mobileArticle.getByRole("button", { name: "Save Study", exact: true }).tap();
+    await mobileArticle.getByRole("button", { name: "Unsave study", exact: true }).waitFor({ state: "visible", timeout: 15000 });
+    await mobilePage.getByRole("link", { name: "Saved", exact: true }).tap();
+    await mobilePage.getByRole("heading", { name: "Saved References" }).waitFor();
+    await mobilePage.getByRole("status").waitFor({ state: "hidden", timeout: 15000 });
+    assert.equal(await mobilePage.locator("ol li").count(), 1, "mobile saved references must restore the saved study");
+    await mobilePage.getByRole("button", { name: "Copy all (Vancouver)" }).tap();
+    const mobileVancouver = await mobilePage.evaluate(() => navigator.clipboard.readText());
+    assert.ok(mobileVancouver.includes(titles[0]), "mobile Vancouver copy must preserve the saved study title");
+    const [mobileRisDownload] = await Promise.all([
+      mobilePage.waitForEvent("download"),
+      mobilePage.getByRole("button", { name: "Export RIS" }).tap(),
+    ]);
+    const mobileRisPath = await mobileRisDownload.path();
+    assert.ok(mobileRisPath, "mobile RIS export must produce a download");
+    const mobileRis = await readFile(mobileRisPath, "utf8");
+    assert.ok(mobileRis.includes(`AN  - PMID: ${pmids[0]}`), "mobile RIS export must preserve the PMID");
+    await mobilePage.getByRole("link", { name: "Compare", exact: true }).tap();
+    await mobilePage.getByRole("heading", { name: "Compare Evidence" }).waitFor();
+    await mobilePage.getByRole("checkbox").waitFor({ state: "visible", timeout: 15000 });
+    await mobilePage.getByRole("checkbox").check();
+    await mobilePage.getByText("1 / 4", { exact: true }).waitFor();
+    const mobileCompareText = await mobilePage.locator("main").innerText();
+    assert.ok(mobileCompareText.includes(titles[0]), "mobile comparison must show the selected saved study");
+    await assertMobileViewport(mobilePage, 360, "Compare at 360x800");
+    await mobilePage.setViewportSize({ width: 390, height: 844 });
+    await assertMobileViewport(mobilePage, 390, "Compare at 390x844");
+    await mobilePage.screenshot({ path: "e2e-artifacts/mobile-compare-390x844.png", fullPage: true });
+    assert.deepEqual(mobileDiagnostics, [], "mobile research journey must not produce browser page or console errors");
+    await writeFile(
+      "e2e-artifacts/mobile-e2e-success.json",
+      JSON.stringify({
+        status: "passed",
+        viewports: ["360x800", "390x844"],
+        checks: {
+          touchEnabledMobileContext: true,
+          sixNavigationDestinationsVisible: true,
+          noHorizontalOverflow: true,
+          navigationTargetsInsideViewportAndNonOverlapping: true,
+          searchInputAndButtonUsable: true,
+          saveStudyByTouch: true,
+          savedReferenceReadback: true,
+          vancouverClipboardCopy: true,
+          risDownloadAndPmidProvenance: true,
+          compareSavedStudyByTouch: true,
+          mobileBrowserErrors: mobileDiagnostics.length,
+        },
+      }, null, 2),
+    );
+    await mobileContext.close();
+
     const contextB = await browser.newContext();
     const pageB = await contextB.newPage();
     await signIn(pageB, userB);
@@ -376,7 +544,8 @@ async function main() {
     );
     assert.deepEqual(authStorageAfterSignOut, [], "sign-out must remove persisted Supabase auth tokens from the same browser context");
     await pageA.goto(`${baseUrl}/saved`);
-    await pageA.getByText("No saved references yet.", { exact: false }).waitFor({ state: "visible" });
+    await pageA.getByText("Saved references are available with a MedResearch account.").waitFor({ state: "visible" });
+    await pageA.getByRole("link", { name: "Sign in or create an account", exact: true }).waitFor({ state: "visible" });
     const userARows = await admin.from("saved_studies").select("pmid").eq("user_id", userA.id).order("pmid");
     assert.ifError(userARows.error);
     assert.deepEqual(userARows.data.map(row => row.pmid), [...pmids].sort(), "first account's records must persist after sign-out");
@@ -387,9 +556,175 @@ async function main() {
     await pageA.goto(`${baseUrl}/saved`);
     await pageA.getByText("No saved references yet.", { exact: false }).waitFor({ state: "visible" });
     assert.equal(await pageA.locator("ol li").count(), 0, "switching accounts in the same browser context must not reveal the previous account's saved studies");
-    const switchedAccountRows = await admin.from("saved_studies").select("pmid").eq("user_id", userB.id);
-    assert.ifError(switchedAccountRows.error);
-    assert.deepEqual(switchedAccountRows.data, [], "second account must remain empty after same-context account switch");
+    const guestContext = await browser.newContext();
+    const guestPage = await guestContext.newPage();
+    const guestPageErrors = [];
+    const guestSupabaseRequests = [];
+    const guestServerPostRequests = [];
+    const guestAiRequests = [];
+    const guestNetworkDiagnostics = [];
+    const guestWebSocketDiagnostics = [];
+    const guestWorkerDiagnostics = [];
+    const guestServiceWorkerDiagnostics = [];
+    const classifyGuestNetwork = rawUrl => {
+      const url = new URL(rawUrl);
+      const host = url.hostname.toLowerCase();
+      if (url.origin === new URL(supabaseUrl).origin) return "supabase";
+      if (url.origin === new URL(baseUrl).origin) return "same-origin";
+      if (host === "ai.gateway.lovable.dev" || host === "api.openai.com" ||
+          host === "api.anthropic.com" || host === "generativelanguage.googleapis.com" ||
+          host === "api.groq.com" || host === "api.together.xyz" ||
+          host === "api.deepseek.com" || host === "api.mistral.ai" ||
+          host === "gateway.ai.cloudflare.com") return "ai-provider";
+      if (host === "eutils.ncbi.nlm.nih.gov" || host === "pubmed.ncbi.nlm.nih.gov") return "pubmed";
+      if (host === "www.ebi.ac.uk" || host.endsWith(".ebi.ac.uk")) return "europe-pmc";
+      if (host === "api.openalex.org") return "openalex";
+      if (host === "api.crossref.org") return "crossref";
+      return "other-external";
+    };
+    const recordGuestNetwork = (type, request, status) => {
+      const url = new URL(request.url());
+      const category = classifyGuestNetwork(request.url());
+      const entry = { type, category, method: request.method(), path: url.pathname };
+      if (typeof status === "number") entry.status = status;
+      guestNetworkDiagnostics.push(entry);
+      if (category === "supabase" && (url.pathname.startsWith("/auth/v1/") || url.pathname.startsWith("/rest/v1/"))) {
+        guestSupabaseRequests.push({ method: request.method(), path: url.pathname });
+      }
+      if (category === "same-origin" && request.method() === "POST") {
+        guestServerPostRequests.push({ method: request.method(), path: url.pathname });
+      }
+      if (category === "ai-provider") guestAiRequests.push({ method: request.method(), host: url.hostname, path: url.pathname });
+    };
+    guestPage.on("pageerror", error => guestPageErrors.push(error.message));
+    // BrowserContext events cover every page in this guest session, not only
+    // the first page. Record paths and categories only; never record query
+    // strings, headers, request bodies, tokens, or medical search terms.
+    guestContext.on("request", request => recordGuestNetwork("request", request));
+    guestContext.on("response", response => recordGuestNetwork("response", response.request(), response.status()));
+    guestContext.on("requestfailed", request => recordGuestNetwork("requestfailed", request));
+    guestPage.on("websocket", socket => {
+      const url = new URL(socket.url());
+      guestWebSocketDiagnostics.push({ category: classifyGuestNetwork(socket.url()), host: url.hostname, path: url.pathname });
+    });
+    guestContext.on("serviceworker", worker => {
+      const url = new URL(worker.url());
+      guestServiceWorkerDiagnostics.push({ host: url.hostname, path: url.pathname });
+    });
+    guestPage.on("worker", worker => {
+      const url = new URL(worker.url());
+      guestWorkerDiagnostics.push({ host: url.hostname, path: url.pathname });
+    });
+
+    // Guest-only route transitions must stay within the SPA so module-memory
+    // comparison state survives until the authentication lifecycle clears it.
+    diagnosticPage = guestPage;
+    // Verify the dashboard exposes the no-account entry point and routes guests into search.
+    await guestPage.goto(`${baseUrl}/`);
+    await guestPage.getByRole("link", { name: "Try as guest", exact: true }).click();
+    await guestPage.waitForURL(url => url.pathname === "/search", { timeout: 10000 });
+    // Guest Saved References must explain the account requirement and offer a clear sign-in path.
+    await guestPage.goto(`${baseUrl}/saved`);
+    await guestPage.getByText("Saved references are available with a MedResearch account.").waitFor({ state: "visible" });
+    await guestPage.getByRole("link", { name: "Sign in or create an account", exact: true }).waitFor({ state: "visible" });
+    await guestPage.getByRole("link", { name: "Continue searching", exact: true }).waitFor({ state: "visible" });
+    // Verify that Guest Planner drafts remain usable in memory only and disappear on reload.
+    await guestPage.goto(`${baseUrl}/planner`);
+    await guestPage.waitForFunction(() => {
+      const input = document.querySelector('input[placeholder="e.g. adults with type 2 diabetes"]');
+      return input instanceof HTMLInputElement && !input.disabled;
+    }, undefined, { timeout: 15000 });
+    await guestPage.getByLabel("Population / Problem").fill("Adults with type 2 diabetes");
+    await guestPage.getByLabel("Intervention / Exposure").fill("SGLT2 inhibitors");
+    await guestPage.getByLabel("Outcome").fill("hospitalization for heart failure");
+    await guestPage.getByText("In Adults with type 2 diabetes, does SGLT2 inhibitors affect hospitalization for heart failure?").waitFor();
+    const guestDraftStorageContainsPico = await guestPage.evaluate((draftValues) => {
+      const entries = [
+        ...Object.entries(localStorage),
+        ...Object.entries(sessionStorage),
+      ];
+      return draftValues.some((draftValue) =>
+        entries.some(([key, value]) => key.includes(draftValue) || value.includes(draftValue)),
+      );
+    }, [
+      "Adults with type 2 diabetes",
+      "SGLT2 inhibitors",
+      "hospitalization for heart failure",
+    ]);
+    assert.equal(guestDraftStorageContainsPico, false, "Guest Planner PICO content must not be persisted in browser storage");
+    await guestPage.reload();
+    await guestPage.waitForFunction(() => {
+      const input = document.querySelector('input[placeholder="e.g. adults with type 2 diabetes"]');
+      return input instanceof HTMLInputElement && !input.disabled;
+    }, undefined, { timeout: 15000 });
+    assert.equal(await guestPage.getByLabel("Population / Problem").inputValue(), "", "reloading Guest Planner must clear the in-memory draft");
+
+    // Search and compare four source-linked studies as a guest, then verify a fifth is blocked.
+    await guestPage.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/esearch\.fcgi/, route => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ esearchresult: { count: String(guestPmids.length), retmax: String(guestPmids.length), retstart: "0", idlist: guestPmids } }),
+    }));
+    await guestPage.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/efetch\.fcgi/, route => route.fulfill({
+      status: 200, contentType: "application/xml; charset=utf-8", body: guestPubmedXml,
+    }));
+    await guestPage.route(/api\.openalex\.org|www\.ebi\.ac\.uk\/europepmc|api\.crossref\.org/, route => route.abort());
+    await guestPage.goto(`${baseUrl}/search`);
+    await waitForReactSearchHydration(guestPage);
+    const guestSearchInput = guestPage.getByPlaceholder("e.g. vitamin D supplementation fracture prevention");
+    await guestSearchInput.fill("malaria");
+    await guestPage.getByRole("button", { name: "Search", exact: true }).click();
+    await guestPage.waitForURL(url => url.pathname === "/search" && url.searchParams.get("q") === "malaria", { timeout: 5000 });
+    for (const title of guestTitles.slice(0, 4)) {
+      await guestPage.getByRole("heading", { name: title, exact: true }).waitFor({ state: "visible", timeout: 20000 });
+      const article = guestPage.locator("article").filter({ has: guestPage.getByRole("heading", { name: title, exact: true }) });
+      await article.getByRole("button", { name: "Add to temporary comparison", exact: true }).click();
+      await article.getByRole("button", { name: "Remove from temporary comparison", exact: true }).waitFor({ state: "visible" });
+    }
+    await guestPage.getByRole("heading", { name: guestTitles[4], exact: true }).waitFor({ state: "visible", timeout: 20000 });
+    const fifthGuestArticle = guestPage.locator("article").filter({ has: guestPage.getByRole("heading", { name: guestTitles[4], exact: true }) });
+    assert.equal(await fifthGuestArticle.getByRole("button", { name: "Add to temporary comparison", exact: true }).isDisabled(), true, "a fifth guest study must be blocked when four are already selected");
+    await guestPage.getByRole("link", { name: "Compare", exact: true }).click();
+    await guestPage.getByRole("heading", { name: "Compare Evidence" }).waitFor();
+    const guestCompareCheckboxes = guestPage.getByRole("checkbox");
+    await guestCompareCheckboxes.nth(3).waitFor({ state: "visible", timeout: 10000 });
+    assert.equal(await guestCompareCheckboxes.count(), 4, "Guest comparison must display exactly four selected temporary source-linked studies");
+    await guestPage.getByText(/AI interpretation and statistical pooling remain account-only/).waitFor();
+    assert.equal(await guestPage.getByRole("navigation", { name: "Evidence workflow" }).count(), 0, "account-only evidence workflow must not be rendered for guests");
+
+    // A full document reload must reset the module-memory guest comparison.
+    await guestPage.reload();
+    await guestPage.getByRole("heading", { name: "Compare Evidence" }).waitFor();
+    await guestPage.getByText(/Add studies from Search/).waitFor({ state: "visible" });
+    assert.equal(await guestPage.getByRole("checkbox").count(), 0, "guest comparison selections must disappear after a full document reload");
+
+    // Restore four selections so the following identity-transition assertion
+    // proves that sign-in clears an active guest comparison, not an empty one.
+    await guestPage.goto(`${baseUrl}/search?q=malaria`);
+    for (const title of guestTitles.slice(0, 4)) {
+      const article = guestPage.locator("article").filter({ has: guestPage.getByRole("heading", { name: title, exact: true }) });
+      await article.getByRole("button", { name: "Add to temporary comparison", exact: true }).click();
+    }
+    await guestPage.getByRole("link", { name: "Compare", exact: true }).click();
+    await guestPage.getByRole("heading", { name: "Compare Evidence" }).waitFor();
+    assert.equal(await guestPage.getByRole("checkbox").count(), 4, "four guest selections must be repopulated before the sign-in cleanup test");
+    assert.deepEqual(guestSupabaseRequests, [], "guest Planner, Search, and Compare must not call Supabase Auth or REST endpoints");
+    assert.deepEqual(guestServerPostRequests, [], "guest Planner, Search, and Compare must not issue same-origin POST/server-function mutations");
+    assert.deepEqual(guestAiRequests, [], "guest Planner, Search, and Compare must not contact AI gateways or model-provider APIs");
+    assert.deepEqual(guestWebSocketDiagnostics.filter(entry => entry.category === "ai-provider" || entry.category === "supabase"), [], "guest routes must not open AI-provider or Supabase WebSockets");
+
+    // Keep this document alive through sign-in: clearing must come from the
+    // auth identity transition, not from a full reload resetting module memory.
+    await guestPage.getByRole("link", { name: "Account", exact: true }).click();
+    await signIn(guestPage, userB, { navigateToAuth: false, reloadAfterSignIn: false });
+    await guestPage.getByRole("link", { name: "Compare", exact: true }).click();
+    await guestPage.getByText(/Add studies from Search/).waitFor({ state: "visible" });
+    assert.equal(await guestPage.getByRole("checkbox").count(), 0, "guest comparison selections must be cleared when an account signs in");
+    for (const title of guestTitles.slice(0, 4)) {
+      assert.equal(await guestPage.getByRole("heading", { name: title, exact: true }).count(), 0, "guest comparison must not leak into the authenticated account");
+    }
+    assert.deepEqual(guestPageErrors, [], "Guest Planner and Compare journeys must not produce uncaught browser errors");
+    await guestContext.close();
 
     const expired = await fetch(`${supabaseUrl}/auth/v1/user`, {
       headers: { apikey: anonKey, Authorization: `Bearer ${createExpiredJwt(userA.id)}` },
@@ -402,6 +737,9 @@ async function main() {
     const anonymousRows = await anonymous.from("saved_studies").select("id");
     assert.ifError(anonymousRows.error);
     assert.deepEqual(anonymousRows.data, [], "anonymous browser-equivalent client must not read saved references");
+    const anonymousProjects = await anonymous.from("research_projects").select("id");
+    assert.ifError(anonymousProjects.error);
+    assert.deepEqual(anonymousProjects.data, [], "anonymous browser-equivalent client must not read private research projects");
 
     const uncaughtPageErrors = browserDiagnostics.filter(entry => entry.type === "pageerror");
     assert.deepEqual(uncaughtPageErrors, [], "the browser journey must not produce uncaught page errors");
@@ -413,6 +751,7 @@ async function main() {
         status: "passed",
         headSha: process.env.GITHUB_SHA ?? null,
         checks: {
+          mobileJourney: true,
           authenticatedLoginAndReloadedSession: true,
           twoDistinctPubMedStudyIdentities: 2,
           savedStudiesPersistedAndRestored: 2,
@@ -420,6 +759,12 @@ async function main() {
           risExport: true,
           bibtexExport: true,
           comparisonOfBothStudies: true,
+          guestPlannerDraftMemoryOnly: true,
+          guestPlannerReloadClearedDraft: true,
+          guestTemporaryComparisonStudies: 4,
+           guestFifthComparisonStudyBlocked: true,
+          guestComparisonClearedOnSignIn: true,
+          guestAccountOnlyEvidenceWorkflowHidden: true,
           accountASeedRowsBeforeRlsProbe: userARlsFixture.data.length,
           accountBUnfilteredRlsRowsVisible: userBUnfilteredRows.data.length,
           sameBrowserContextAccountSwitch: true,
@@ -427,18 +772,25 @@ async function main() {
           expiredJwtHttpStatus: expired.status,
           expiredJwtReasonVerified: /expired|expir/i.test(expiredBody),
           anonymousSavedStudyRowsVisible: anonymousRows.data.length,
-          uncaughtPageErrors: uncaughtPageErrors.length,
+          uncaughtPageErrors: uncaughtPageErrors.length + guestPageErrors.length,
+          guestPageErrors,
+          guestAiProviderRequests: guestAiRequests.length,
+          guestNetworkDiagnostics,
+          guestWebSocketDiagnostics,
+          guestWorkerDiagnostics,
+          guestServiceWorkerDiagnostics,
         },
         browserDiagnostics,
       }, null, 2),
     );
 
-    console.log("PASS: real Chromium browser journey covered live UI routing, PubMed result rendering and source links, separate study identities, authenticated saves and database readback, Vancouver clipboard, RIS and BibTeX downloads, comparison selection, unfiltered account-B RLS isolation, same-context account switch and auth-storage clearing, expired JWT rejection, and anonymous RLS.");
+    console.log("PASS: real Chromium browser journey covered live UI routing, PubMed result rendering and source links, separate study identities, authenticated saves and database readback, Vancouver clipboard, RIS and BibTeX downloads, comparison selection, unfiltered account-B RLS isolation, same-context account switch and auth-storage clearing, expired JWT rejection, and anonymous RLS; Guest Planner memory-only behavior, four-study temporary comparison cap, fifth-study rejection, account-only workflow gating, and guest-to-account cleanup.");
     await contextB.close();
   } catch (error) {
     await mkdir("e2e-artifacts", { recursive: true });
-    await pageA.screenshot({ path: "e2e-artifacts/failure.png", fullPage: true }).catch(() => undefined);
-    const pageState = await pageA.evaluate(() => ({
+    const failurePage = diagnosticPage ?? pageA;
+    if (failurePage) await failurePage.screenshot({ path: "e2e-artifacts/failure.png", fullPage: true }).catch(() => undefined);
+    const pageState = failurePage ? await failurePage.evaluate(() => ({
       readyState: document.readyState,
       url: location.href,
       inputs: Array.from(document.querySelectorAll("input")).map(input => ({
@@ -455,16 +807,16 @@ async function main() {
       })),
       alerts: Array.from(document.querySelectorAll('[role="alert"]')).map(node => node.textContent?.trim() ?? ""),
       forms: document.querySelectorAll("form").length,
-    })).catch(() => null);
+    })).catch(() => null) : null;
     await (await import("node:fs/promises")).writeFile(
       "e2e-artifacts/browser-diagnostics.json",
-      JSON.stringify({ url: pageA.url(), error: error instanceof Error ? error.message : String(error), browserDiagnostics, pageState }, null, 2),
+      JSON.stringify({ url: failurePage?.url() ?? null, error: error instanceof Error ? error.message : String(error), browserDiagnostics, pageState }, null, 2),
     ).catch(() => undefined);
     console.error("Browser E2E diagnostic snapshot:", JSON.stringify(browserDiagnostics));
     throw error;
   } finally {
-    await contextA.close();
-    await browser.close();
+    await contextA?.close().catch(() => undefined);
+    await browser?.close().catch(() => undefined);
     for (const id of userIds) {
       const removed = await admin.auth.admin.deleteUser(id);
       if (removed.error) {

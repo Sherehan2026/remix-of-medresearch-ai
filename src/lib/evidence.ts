@@ -323,8 +323,24 @@ export function validateEvidenceAnalysis(input: unknown, studies: EvidenceStudy[
         })),
         { requireAllSources: group.needsMultipleStudies },
       );
-      if (claimVerification && claimVerification.status !== "SUPPORTED") fail();
-      if (group.items === parsed.disagreements) fail();
+      if (group.items === parsed.disagreements) {
+        // Surface only a narrow, verbatim polarity conflict: one cited abstract
+        // contains the exact claim and another contains its explicit negation.
+        // This is lexical contradiction detection, not semantic study synthesis.
+        if (claimVerification === null) {
+          throw new Error("The AI analysis could not be verified against the selected study data. No analysis has been displayed.");
+        }
+        const supportingPmids = claimVerification.atomicClaims.flatMap((claim) => claim.supportingSources);
+        const contradictingPmids = claimVerification.atomicClaims.flatMap((claim) => claim.contradictingSources);
+        if (claimVerification.status !== "CONTRADICTED"
+          || supportingPmids.length === 0
+          || contradictingPmids.length === 0
+          || supportingPmids.some((pmid) => !citedStudies.has(pmid))
+          || contradictingPmids.some((pmid) => !citedStudies.has(pmid))
+          || supportingPmids.some((pmid) => contradictingPmids.includes(pmid))) fail();
+      } else if (claimVerification && claimVerification.status !== "SUPPORTED") {
+        fail();
+      }
       // Validate numeric values with context, sign, unit and statistical role.
       // A matching digit elsewhere in the abstract is not sufficient evidence.
       const numericVerification = verifyClaimNumericalIntegrity(

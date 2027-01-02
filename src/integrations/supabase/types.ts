@@ -67,6 +67,39 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_usage_reservations: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          expires_at: string
+          feature: string
+          id: string
+          quota_date: string
+          status: string
+          user_id: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          expires_at: string
+          feature: string
+          id?: string
+          quota_date: string
+          status: string
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          feature?: string
+          id?: string
+          quota_date?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       saved_studies: {
         Row: {
           abstract: string | null
@@ -126,7 +159,26 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      reserve_ai_usage: {
+        Args: {
+          p_feature: string
+          p_user_id: string
+        }
+        Returns: {
+          allowed: boolean
+          remaining: number
+          reservation_id: string | null
+          resets_at: string
+          used: number
+        }[]
+      }
+      settle_ai_usage: {
+        Args: {
+          p_outcome: string
+          p_reservation_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never

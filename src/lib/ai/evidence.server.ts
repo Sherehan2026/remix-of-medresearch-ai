@@ -19,7 +19,7 @@ export async function runEvidenceAnalysis(apiKey: string, studies: EvidenceStudy
     supabaseAdmin.from("ai_access_blocks").select("status,updated_at").eq("status", 402).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const accessDecision = resolveAiAccessBlock(featureBlockResult, providerBlockResult);
-  if (accessDecision.kind === "unavailable") return { ok: false as const, status: 503, message: "AI availability could not be checked. The original study comparison is still available." };
+  if (accessDecision.kind === "unavailable") return { ok: false as const, quotaOutcome: "refund" as const, status: 503, message: "AI availability could not be checked. The original study comparison is still available." };
   if (accessDecision.kind === "blocked") {
     const block = accessDecision;
     const message = block.status === 402
@@ -27,9 +27,9 @@ export async function runEvidenceAnalysis(apiKey: string, studies: EvidenceStudy
       : block.status === 401 || block.status === 403
         ? "The AI provider denied access. The original research data remain available."
         : "The requested AI model or service is unavailable. The original research data remain available.";
-    return { ok: false as const, status: block.status, message };
+    return { ok: false as const, quotaOutcome: "refund" as const, status: block.status, message };
   }
-  if (signal.aborted) return { ok: false as const, status: 499, message: "Analysis stopped. Saved studies are unchanged." };
+  if (signal.aborted) return { ok: false as const, quotaOutcome: "refund" as const, status: 499, message: "Analysis stopped. Saved studies are unchanged." };
   const run = createLovableAiGatewayRunIdFetch();
   // Adapted from the Responses SDK helper; the existing PICO client and model remain unchanged.
   const provider = createOpenAI({
@@ -50,9 +50,9 @@ export async function runEvidenceAnalysis(apiKey: string, studies: EvidenceStudy
       if (part.type === "error") throw part.error;
     }
     const analysis = validateEvidenceAnalysis(await result.output, studies);
-    return { ok: true as const, analysis, runId: run.getRunId() };
+    return { ok: true as const, quotaOutcome: "consume" as const, analysis, runId: run.getRunId() };
   } catch (error) {
-    if (signal.aborted) return { ok: false as const, status: 499, message: "Analysis stopped. Saved studies are unchanged." };
+    if (signal.aborted) return { ok: false as const, quotaOutcome: "consume" as const, status: 499, message: "Analysis stopped. Saved studies are unchanged." };
     let status = 500;
     let message = "The AI did not return a verifiable analysis. The original study comparison is still available.";
     if (APICallError.isInstance(error)) {
@@ -70,6 +70,6 @@ export async function runEvidenceAnalysis(apiKey: string, studies: EvidenceStudy
         if (saveError) console.error("Unable to persist evidence AI access block", saveError.code);
       }
     }
-    return { ok: false as const, status, message };
+    return { ok: false as const, quotaOutcome: "consume" as const, status, message };
   }
 }
