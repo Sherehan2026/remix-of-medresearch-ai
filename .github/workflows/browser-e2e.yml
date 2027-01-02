@@ -145,7 +145,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          nohup bunx --yes wrangler@4 dev --config .output/server/wrangler.json --ip 127.0.0.1 --port 4173 > "$RUNNER_TEMP/medresearch-preview.log" 2>&1 &
+          nohup bunx --yes wrangler@4 dev --config .output/server/wrangler.json --compatibility-date 2026-12-31 --ip 127.0.0.1 --port 4173 > "$RUNNER_TEMP/medresearch-preview.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/medresearch-dev.pid"
           for attempt in $(seq 1 60); do
             if curl --silent --fail http://127.0.0.1:4173/ > /dev/null; then
