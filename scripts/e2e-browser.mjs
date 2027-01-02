@@ -412,11 +412,6 @@ async function main() {
     });
     const mobilePage = await mobileContext.newPage();
     await mobileContext.grantPermissions(["clipboard-read", "clipboard-write"]);
-    const mobileDiagnostics = [];
-    mobilePage.on("pageerror", error => mobileDiagnostics.push({ type: "pageerror", message: error.message }));
-    mobilePage.on("console", message => {
-      if (message.type() === "error") mobileDiagnostics.push({ type: "console-error", message: message.text() });
-    });
     await mobilePage.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/esearch\.fcgi/, route => route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -425,8 +420,21 @@ async function main() {
     await mobilePage.route(/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/efetch\.fcgi/, route => route.fulfill({
       status: 200, contentType: "application/xml; charset=utf-8", body: pubmedXml,
     }));
-    await mobilePage.route(/api\.openalex\.org|www\.ebi\.ac\.uk\/europepmc|api\.crossref\.org/, route => route.abort());
+    // Keep the mobile run deterministic and offline for secondary providers.
+    // Empty successful responses avoid Chromium's generic ERR_FAILED console noise
+    // caused by intentionally aborting these requests.
+    await mobilePage.route(/api\.openalex\.org|www\.ebi\.ac\.uk\/europepmc|api\.crossref\.org/, route => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({}),
+    }));
     await signIn(mobilePage, userC);
+    await mobilePage.getByText("Synced to your MedResearch account.", { exact: false }).waitFor({ state: "visible" });
+    const mobileDiagnostics = [];
+    mobilePage.on("pageerror", error => mobileDiagnostics.push({ type: "pageerror", message: error.message }));
+    mobilePage.on("console", message => {
+      if (message.type() === "error") mobileDiagnostics.push({ type: "console-error", message: message.text() });
+    });
     await mobilePage.goto(`${baseUrl}/search`);
     await mobilePage.getByPlaceholder("e.g. vitamin D supplementation fracture prevention").waitFor({ state: "visible" });
     await assertMobileViewport(mobilePage, 360, "Search at 360x800");
