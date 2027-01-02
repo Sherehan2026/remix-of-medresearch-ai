@@ -411,6 +411,7 @@ async function main() {
       acceptDownloads: true,
     });
     const mobilePage = await mobileContext.newPage();
+    await mobileContext.grantPermissions(["clipboard-read", "clipboard-write"]);
     const mobileDiagnostics = [];
     mobilePage.on("pageerror", error => mobileDiagnostics.push({ type: "pageerror", message: error.message }));
     mobilePage.on("console", message => {
