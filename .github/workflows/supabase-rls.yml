@@ -143,8 +143,16 @@ jobs:
       - name: Start isolated local Supabase stack and apply migrations
         shell: bash
         run: |
+          set -euo pipefail
           if ! supabase start -x studio,mailpit,edge-runtime,logflare,vector,postgres-meta,realtime,storage-api,imgproxy,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1; then
-            echo "::error::Local Supabase failed to start. Diagnostic output was retained only in the runner's temporary directory to avoid exposing ephemeral credentials."
+            mkdir -p rls-artifacts
+            # Remove JWT-shaped values and common credential assignments before upload.
+            sed -E \
+              -e 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/[REDACTED_JWT]/g' \
+              -e 's/(ANON_KEY|SERVICE_ROLE_KEY|JWT_SECRET|DB_URL|PASSWORD)([=:][[:space:]]*)[^[:space:]]+/\1\2[REDACTED]/g' \
+              "$RUNNER_TEMP/supabase-start.log" > rls-artifacts/supabase-start.redacted.log
+            echo "::error::Local Supabase failed to start. Redacted startup diagnostics are attached as an artifact."
+            tail -n 120 rls-artifacts/supabase-start.redacted.log
             exit 1
           fi
       - name: Export ephemeral local API credentials
@@ -210,6 +218,14 @@ jobs:
             cat "$RUNNER_TEMP/evidence-auth-vitest.log" "$RUNNER_TEMP/ai-quota-vitest.log"
             exit 1
           fi
+      - name: Upload redacted Supabase startup diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: supabase-rls-startup-diagnostics-${{ github.run_id }}
+          path: rls-artifacts/supabase-start.redacted.log
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Stop isolated local Supabase stack
         if: always()
         run: supabase stop --no-backup
