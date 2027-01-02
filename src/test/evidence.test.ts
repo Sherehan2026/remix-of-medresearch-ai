@@ -1080,6 +1080,12 @@ describe("Evidence safeguards", () => {
     ];
     const candidate = {
       ...output(),
+      studies: selected.map((study) => ({
+        pmid: study.pmid,
+        ...Object.fromEntries(Object.keys(studyFields).map((key) => [key, null])),
+        evidenceType: "unclear" as const,
+        evidenceQuote: null,
+      })),
       disagreements: [{
         text: "Treatment was effective.",
         sources: [
